@@ -11,6 +11,7 @@ import '../styles/global.css';
 import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url';
 import { torneio } from '../data/torneio';
 import { paginaUnica } from '../data/ligacoes';
+import { diaDoMes } from '../scripts/datas';
 
 interface Props {
   title?: string;
@@ -24,7 +25,7 @@ const tituloPredefinido = paginaUnica
   ? `${torneio.nome} · 21–27 dez · Inscrições abertas`
   : `${torneio.nome} · ${torneio.subtitulo}`;
 const descricaoPredefinida = paginaUnica
-  ? `${torneio.edicao} do ${torneio.subtitulo}. 16 equipas, 5 dias de jogos, 450 € para o 1.º lugar. Inscrições até ${torneio.fimInscricoes}.`
+  ? `${torneio.edicao} do ${torneio.subtitulo}. 16 equipas, 5 dias de jogos, 450 € para o 1.º lugar. Inscrições até ${diaDoMes(torneio.fimInscricoes)}, sorteio a ${Number(torneio.sorteio.data.slice(8, 10))}.`
   : `${torneio.edicao} do ${torneio.subtitulo}: ${torneio.diasTexto}, no ${torneio.local}.`;
 const {
   title = tituloPredefinido,

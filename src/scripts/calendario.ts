@@ -36,6 +36,8 @@ export interface EventoJogo {
   inicio: string; // ISO
   titulo: string;
   descricao?: string;
+  /** Duração em minutos (por omissão, a de um jogo). */
+  duracaoMinutos?: number;
 }
 
 /** Torneio inteiro: um evento de dia inteiro por dia de jogo (antes de haver horários). */
@@ -73,7 +75,7 @@ export function criarIcsTorneio(uid: string, titulo: string, dias: string[]): st
 
 export function criarIcs(e: EventoJogo): string {
   const inicio = new Date(e.inicio);
-  const fim = new Date(inicio.getTime() + torneio.duracaoJogoMinutos * 60_000);
+  const fim = new Date(inicio.getTime() + (e.duracaoMinutos ?? torneio.duracaoJogoMinutos) * 60_000);
   const linhas = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -112,16 +114,29 @@ function descarregar(nome: string, conteudo: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+let ligado = false;
+/** Liga uma só vez, mesmo que vários componentes a chamem na mesma página. */
 export function ligarBotoesCalendario(): void {
+  if (ligado) return;
+  ligado = true;
   document.addEventListener('click', (ev) => {
     const botao = (ev.target as Element | null)?.closest<HTMLButtonElement>('button[data-ics]');
     if (!botao) return;
-    const { icsUid, icsInicio, icsTitulo, icsFicheiro, icsDias } = botao.dataset;
+    const { icsUid, icsInicio, icsTitulo, icsFicheiro, icsDias, icsDuracao, icsDescricao } = botao.dataset;
     if (!icsUid || !icsTitulo) return;
     if (icsDias) {
       descarregar(icsFicheiro || 'torneio.ics', criarIcsTorneio(icsUid, icsTitulo, icsDias.split(',')));
     } else if (icsInicio) {
-      descarregar(icsFicheiro || 'jogo.ics', criarIcs({ uid: icsUid, inicio: icsInicio, titulo: icsTitulo }));
+      descarregar(
+        icsFicheiro || 'jogo.ics',
+        criarIcs({
+          uid: icsUid,
+          inicio: icsInicio,
+          titulo: icsTitulo,
+          descricao: icsDescricao,
+          duracaoMinutos: icsDuracao ? Number(icsDuracao) : undefined,
+        }),
+      );
     }
   });
 }

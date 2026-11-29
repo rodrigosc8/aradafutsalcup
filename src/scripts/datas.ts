@@ -48,6 +48,25 @@ export function dataMedia(iso: string, agora = agoraSite()): string {
   return `${dia}, ${d} ${MESES[m - 1]}`;
 }
 
+/** "16 de dezembro" (dia em Lisboa). */
+export function diaDoMes(iso: string): string {
+  const [, m, d] = diaLisboa(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso)).split('-').map(Number);
+  return `${d} de ${MESES_LONGOS[m - 1]}`;
+}
+
+/** "sexta, 18 de dezembro" (dia da semana em minúsculas). */
+export function diaDaSemanaEMes(iso: string): string {
+  const [a, m, d] = diaLisboa(new Date(iso)).split('-').map(Number);
+  const semana = DIAS_LONGOS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()].toLowerCase();
+  return `${semana}, ${d} de ${MESES_LONGOS[m - 1]}`;
+}
+
+/** "20h" ou "20h30" (Lisboa). */
+export function horaCurta(iso: string): string {
+  const [h, min] = horaLisboa(iso).split(':');
+  return `${Number(h)}h${min === '00' ? '' : min}`;
+}
+
 export type PartesContagem =
   | { estado: 'antes'; dias: number; horas: number; minutos: number; segundos: number }
   | { estado: 'decorrer' }

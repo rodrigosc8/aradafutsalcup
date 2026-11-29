@@ -14,6 +14,8 @@ export interface Patrocinador {
   fundo?: string;
 }
 
+const LOCAL = 'Pavilhão Gimnodesportivo de Arada';
+
 export const torneio = {
   // Fase do site. Em 'pre-sorteio' nenhuma página pública usa equipas, jogadores ou jogos:
   // o Início mostra estados vazios. Mudar para 'grupos' depois do sorteio (com dados reais).
@@ -30,7 +32,7 @@ export const torneio = {
   edicao: '2.ª edição',
   subtitulo: 'Torneio de Futsal de Natal de Arada',
   organizacao: 'Junta de Freguesia de Arada',
-  local: 'Pavilhão Gimnodesportivo de Arada',
+  local: LOCAL,
   localCurto: 'Pavilhão de Arada',
   // Morada do pavilhão (rua, código postal, localidade). Enquanto vazia, não aparece.
   // O link do mapa está em links.comoChegar.
@@ -43,7 +45,10 @@ export const torneio = {
   datasCurtas: '21–27 dez 2026',
   // Início da contagem decrescente. Atualizar com a hora do 1.º jogo quando houver horários.
   inicio: '2026-12-21T00:00:00+00:00',
-  fimInscricoes: '19 de dezembro',
+  // Último dia de inscrições (AAAA-MM-DD). Os textos ("16 de dezembro") são gerados a partir daqui.
+  fimInscricoes: '2026-12-16',
+  // Sorteio dos grupos (hora de Lisboa: em dezembro, igual a UTC).
+  sorteio: { data: '2026-12-18T20:00:00+00:00', local: LOCAL, duracaoMinutos: 60 },
 
   numeros: [
     { valor: '16', rotulo: 'equipas' },

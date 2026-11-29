@@ -4,17 +4,21 @@ import Botao from '../Botao.astro';
 import Cromo from '../Cromo.astro';
 import TituloSeccao from './TituloSeccao.astro';
 import { torneio } from '../../data/torneio';
+import { diaDoMes, horaCurta } from '../../scripts/datas';
 import { atributosInscricao, inscricao } from '../../data/ligacoes';
+
+const fim = diaDoMes(torneio.fimInscricoes);
+const { sorteio } = torneio;
 
 const passos = [
   {
     titulo: 'Inscreve a equipa',
     texto:
-      'Preenche o formulário com até 12 jogadores: nome completo e número do Cartão de Cidadão. A inscrição paga-se no ato.',
+      `Preenche o formulário com até 12 jogadores: nome completo e número do Cartão de Cidadão. A inscrição paga-se no ato. Inscrições até ${fim}.`,
   },
   {
     titulo: 'Sorteio dos grupos',
-    texto: `Depois de ${torneio.fimInscricoes}, as 16 equipas são sorteadas em 4 grupos. O calendário sai nesse dia.`,
+    texto: `A ${diaDoMes(sorteio.data)}, às ${horaCurta(sorteio.data)}, no pavilhão, as 16 equipas são sorteadas em 4 grupos. O calendário dos jogos sai nessa noite.`,
   },
   {
     titulo: 'Entra em campo',
@@ -27,7 +31,7 @@ const passos = [
   <TituloSeccao
     id="titulo-inscricao"
     titulo="Da inscrição ao primeiro jogo"
-    apoio={`Inscrições abertas até ${torneio.fimInscricoes}, para 16 equipas.`}
+    apoio={`Inscrições abertas até ${fim}, para 16 equipas.`}
   >
     <Botao slot="acao" href={inscricao.href} {...atributosInscricao}>Inscrever equipa</Botao>
   </TituloSeccao>

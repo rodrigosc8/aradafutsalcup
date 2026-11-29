@@ -10,16 +10,19 @@
 // Com prefers-reduced-motion, nada se mexe.
 import { Picture } from 'astro:assets';
 import Botao from '../Botao.astro';
+import Icone from '../Icone.astro';
 import Logo from '../Logo.astro';
 import vencedores from '../../assets/img/vencedores-2025.jpg';
 import { torneio } from '../../data/torneio';
 import { atributosInscricao, inscricao } from '../../data/ligacoes';
-import { mosaicosContagem, partesContagem } from '../../scripts/datas';
+import { diaDaSemanaEMes, diaDoMes, horaCurta, mosaicosContagem, partesContagem } from '../../scripts/datas';
 import { agora } from '../../scripts/agora';
 
 const partes = partesContagem(torneio.inicio, agora());
 const mosaicos = mosaicosContagem(partes);
 const video = torneio.primeiraEdicao.video;
+const { sorteio } = torneio;
+const ano = torneio.dias[0].slice(0, 4);
 const CapsulaVideo = video ? 'a' : 'span';
 const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener noreferrer' } : {};
 ---
@@ -80,7 +83,23 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
         <Botao variante="branco" href={inscricao.href} {...atributosInscricao}>Inscrever equipa</Botao>
         <Botao variante="claro" href={torneio.links.regulamento}>Ver o regulamento</Botao>
       </div>
-      <p class="prazo entra entra-3">Inscrições abertas até {torneio.fimInscricoes}.</p>
+      <p class="prazo entra entra-3">Inscrições abertas até {diaDoMes(torneio.fimInscricoes)}.</p>
+      <p class="sorteio entra entra-3">
+        Sorteio dos grupos: {diaDaSemanaEMes(sorteio.data)}, às {horaCurta(sorteio.data)}, no pavilhão.{' '}
+        <button
+          type="button"
+          class="link-calendario"
+          data-ics
+          data-ics-uid={`sorteio-${ano}`}
+          data-ics-inicio={sorteio.data}
+          data-ics-duracao={sorteio.duracaoMinutos}
+          data-ics-titulo={`Sorteio dos grupos · ${torneio.nome}`}
+          data-ics-descricao={`Sorteio dos 4 grupos da ${torneio.edicao} do ${torneio.subtitulo}, no ${sorteio.local}.`}
+          data-ics-ficheiro={`sorteio-dos-grupos-${ano}.ics`}
+        >
+          Adicionar ao calendário<Icone nome="seta" tamanho={13} />
+        </button>
+      </p>
     </div>
   </div>
 
@@ -91,7 +110,9 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
 
 <script>
   import { atualizarQuando } from '../../scripts/datas';
+  import { ligarBotoesCalendario } from '../../scripts/calendario';
 
+  ligarBotoesCalendario();
   atualizarQuando();
   // A cada segundo: a menos de 1 dia a contagem mostra os segundos.
   setInterval(() => atualizarQuando(), 1000);
@@ -287,6 +308,29 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
     margin-top: 16px;
     font-size: 15px;
     color: var(--bordo-claro);
+  }
+  .sorteio {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--bordo-claro);
+  }
+  /* Link discreto (é um botão: gera o .ics). Só reage o que se carrega: sublinhado no hover. */
+  .link-calendario {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--branco);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .link-calendario:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   /* Cápsula do vídeo */
