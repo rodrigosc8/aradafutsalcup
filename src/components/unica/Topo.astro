@@ -4,6 +4,10 @@
 // cor por cima, que deixam um risco na borda).
 // - Computador: foto nos 58% da direita, a toda a altura; texto à esquerda (até 560px).
 // - Telemóvel: foto no fundo dos primeiros 440px; marca e "▶ 1.ª edição" ao cimo; texto a ~330px.
+// Entrada (o único momento orquestrado do site, uma vez, ~900 ms, só CSS): a foto assenta de um
+// zoom de 1,06; o título sobe linha a linha de dentro de uma máscara; datas, contagem e botões a
+// seguir, em escadinha. A foto está visível desde o primeiro píxel (não atrasa o LCP).
+// Com prefers-reduced-motion, nada se mexe.
 import { Picture } from 'astro:assets';
 import Botao from '../Botao.astro';
 import Logo from '../Logo.astro';
@@ -43,11 +47,16 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
   <div class="contentor conteudo">
     <div class="texto">
       <p class="edicao">{torneio.edicao} do {torneio.subtitulo}</p>
-      <h1 id="titulo-torneio"><span>Abílio Pinto</span> <span>Futsal Cup</span></h1>
-      <p class="datas">{torneio.diasTexto}</p>
-      <p class="local">{torneio.local}</p>
+      <h1 id="titulo-torneio">
+        <span class="linha"><span>Abílio Pinto</span></span>
+        <span class="linha"><span>Futsal Cup</span></span>
+      </h1>
+      <div class="entra entra-1">
+        <p class="datas">{torneio.diasTexto}</p>
+        <p class="local">{torneio.local}</p>
+      </div>
 
-      <div class="contagem" data-quando="partes" data-inicio={torneio.inicio}>
+      <div class="contagem entra entra-2" data-quando="partes" data-inicio={torneio.inicio}>
         <ul class="mosaicos" data-mosaicos hidden={mosaicos.length === 0} aria-label="Tempo até ao apito inicial">
           {
             [0, 1, 2].map((i) => (
@@ -67,11 +76,11 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
         </p>
       </div>
 
-      <div class="acoes">
+      <div class="acoes entra entra-3">
         <Botao variante="branco" href={inscricao.href} {...atributosInscricao}>Inscrever equipa</Botao>
         <Botao variante="claro" href={torneio.links.regulamento}>Ver o regulamento</Botao>
       </div>
-      <p class="prazo">Inscrições abertas até {torneio.fimInscricoes}.</p>
+      <p class="prazo entra entra-3">Inscrições abertas até {torneio.fimInscricoes}.</p>
     </div>
   </div>
 
@@ -90,6 +99,7 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
 
 <style>
   .topo-unico {
+    --anel: var(--branco);
     position: relative;
     overflow: hidden;
     background: var(--bordo);
@@ -119,7 +129,21 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
   .marca-movel,
   .capsula {
     position: relative;
+    z-index: 2;
+  }
+  /* Grão de filme muito subtil sobre todo o topo (tira o ar de cor chapada). Estático. */
+  .topo-unico::after {
+    content: '';
+    position: absolute;
+    inset: 0;
     z-index: 1;
+    pointer-events: none;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+  }
+  .foto {
+    overflow: hidden; /* o zoom de entrada fica dentro da área da foto */
   }
 
   .edicao {
@@ -135,8 +159,66 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
     text-transform: uppercase;
     color: var(--branco);
   }
-  h1 span {
+  /* Cada linha do título é uma máscara (o acento do Í cabe no espaço de cima). */
+  .linha {
     display: block;
+    overflow: clip;
+    padding-top: 0.12em;
+    margin-top: -0.12em;
+  }
+  .linha > span {
+    display: block;
+  }
+
+  /* Entrada: só transform e opacity; ~900 ms ao todo. */
+  @media (prefers-reduced-motion: no-preference) {
+    .foto :global(img) {
+      animation: foto-assenta 900ms cubic-bezier(0.2, 0.6, 0.2, 1) both;
+    }
+    .linha > span {
+      animation: linha-sobe 560ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+    }
+    .linha + .linha > span {
+      animation-delay: 90ms;
+    }
+    .entra {
+      animation: entra 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    .entra-1 {
+      animation-delay: 360ms;
+    }
+    .entra-2 {
+      animation-delay: 440ms;
+    }
+    .entra-3 {
+      animation-delay: 520ms;
+    }
+  }
+  @keyframes foto-assenta {
+    from {
+      transform: scale(1.06);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes linha-sobe {
+    from {
+      transform: translateY(105%);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes entra {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
   .datas {
     margin-top: 20px;
@@ -228,7 +310,7 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener n
     font-size: 10px;
   }
   a.capsula:hover {
-    background: rgb(26 10 13 / 0.8);
+    box-shadow: inset 0 0 0 1.5px var(--bordo-claro);
   }
 
   /* Computador */

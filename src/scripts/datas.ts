@@ -114,6 +114,32 @@ export function textoContagem(iso: string, formato: 'curto' | 'longo', agora = a
   return formato === 'longo' ? `${base} para o apito inicial` : base;
 }
 
+/**
+ * Troca o número de um mosaico da contagem. Quando muda, desliza na vertical como um placar
+ * (o novo entra por baixo, o antigo sai por cima). Com movimento reduzido, troca sem animação.
+ */
+function trocarNumero(el: HTMLElement, novo: string, animar: boolean): void {
+  const antigo = el.dataset.atual ?? el.textContent?.trim() ?? '';
+  if (antigo === novo) return;
+  el.dataset.atual = novo;
+  if (!animar || antigo === '' || typeof el.animate !== 'function') {
+    el.textContent = novo;
+    return;
+  }
+  const entra = document.createElement('span');
+  entra.className = 'placar-entra';
+  entra.textContent = novo;
+  const sai = document.createElement('span');
+  sai.className = 'placar-sai';
+  sai.setAttribute('aria-hidden', 'true');
+  sai.textContent = antigo;
+  el.replaceChildren(entra, sai);
+  const tempo = { duration: 420, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' };
+  entra.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], tempo);
+  sai.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-100%)', opacity: 0 }], tempo).onfinish = () =>
+    sai.remove();
+}
+
 /** Atualiza no browser todos os elementos [data-quando]. */
 export function atualizarQuando(raiz: ParentNode = document): void {
   const agora = agoraSite();
@@ -137,7 +163,7 @@ export function atualizarQuando(raiz: ParentNode = document): void {
         const v = valores[i];
         li.hidden = !v;
         if (!v) return;
-        li.querySelector<HTMLElement>('[data-valor]')!.textContent = v.valor;
+        trocarNumero(li.querySelector<HTMLElement>('[data-valor]')!, v.valor, !menosMovimento && !li.hidden);
         li.querySelector<HTMLElement>('[data-rotulo]')!.textContent = v.rotulo;
       });
       if (legenda) legenda.textContent = p.estado === 'antes' ? 'para o apito inicial' : p.estado === 'decorrer' ? 'A decorrer' : 'Jogo terminado';
