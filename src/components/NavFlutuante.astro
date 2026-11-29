@@ -177,12 +177,13 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
       position: sticky;
       top: 0;
       z-index: 20;
-      padding: 16px 24px 0;
+      padding: var(--nav-folga) 24px 0;
     }
     .cabecalho {
       max-width: var(--max);
       margin: 0 auto;
-      padding: 8px 8px 8px 24px;
+      height: var(--nav-capsula); /* altura fixa: é a medida que os topos bordô usam */
+      padding: 0 8px 0 24px;
       border: 1px solid var(--linha);
       border-radius: var(--raio-capsula);
       background: rgb(255 255 255 / 0.94);

@@ -42,6 +42,11 @@
   --max-largo: 1320px; /* contentor do computador */
   --margem-largo: 40px;
   --toque: 44px; /* área de toque mínima */
+  /* Navegação flutuante do computador: 16px por cima + cápsula de 62px. Os topos bordô sobem
+     exatamente esta altura para ficarem por trás dela (sem deixar ver o fundo da página). */
+  --nav-folga: 16px;
+  --nav-capsula: 62px;
+  --nav-altura: calc(var(--nav-folga) + var(--nav-capsula));
 }
 
 *,

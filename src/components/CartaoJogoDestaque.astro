@@ -186,7 +186,7 @@ const lados: LadoCartaz[] = porSortear
 
   /* Computador: cartaz em largura total, por baixo da navegação flutuante */
   .cartaz {
-    margin-top: -76px; /* sobe para trás da navegação sticky (16px + 60px) */
+    margin-top: calc(-1 * var(--nav-altura)); /* sobe para trás da navegação sticky */
     padding: 124px 0 48px;
   }
   .cartaz-conteudo {

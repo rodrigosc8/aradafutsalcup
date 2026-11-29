@@ -234,7 +234,7 @@ const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener' 
   /* Computador */
   @media (min-width: 1024px) {
     .topo-unico {
-      margin-top: -76px; /* sobe para trás da navegação flutuante (16px + 60px) */
+      margin-top: calc(-1 * var(--nav-altura)); /* sobe para trás da navegação flutuante */
       padding: 156px 0 96px;
     }
     .foto {
