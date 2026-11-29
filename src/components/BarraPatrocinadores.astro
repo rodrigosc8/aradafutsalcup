@@ -1,13 +1,21 @@
 ---
 // Barra "Quem apoia": fila em movimento contínuo (conteúdo duplicado; a cópia tem aria-hidden).
-// Só os patamares oficial (Abílio Pinto, primeiro, no azul), anual, destaque e cartaz, sem espaços vazios.
-// Velocidade constante: a duração cresce com o número de logótipos (todos com a mesma largura).
+// Só os patamares oficial, anual, destaque e cartaz, sem espaços vazios. A Abílio Pinto (no azul)
+// abre cada volta e volta a aparecer a meio (de 5 em 5 ou 6 em 6), nunca duas vezes seguidas.
+// Velocidade constante (px/s): a duração é proporcional à largura de uma volta.
 // Para com o rato por cima ou com foco, e fica parada com prefers-reduced-motion.
-import { torneio, type Patamar } from '../data/torneio';
+import LogoAbilioPinto from './LogoAbilioPinto.astro';
+import LogoPatrocinador from './LogoPatrocinador.astro';
+import { torneio, type Patamar, type Patrocinador } from '../data/torneio';
 
 const NA_BARRA: Patamar[] = ['anual', 'destaque', 'cartaz'];
-const patrocinadores = NA_BARRA.flatMap((p) => torneio.patrocinadores.filter((x) => x.patamar === p));
-const duracao = (patrocinadores.length + 2) * 4;
+const outros = NA_BARRA.flatMap((p) => torneio.patrocinadores.filter((x) => x.patamar === p));
+const meio = Math.ceil(outros.length / 2);
+const volta: (Patrocinador | 'oficial')[] = ['oficial', ...outros.slice(0, meio), 'oficial', ...outros.slice(meio)];
+
+// Larguras do computador (cartões de 190px, Abílio Pinto 210px, 16px de intervalo) a ~47,5 px/s.
+const larguraVolta = volta.reduce((t, i) => t + (i === 'oficial' ? 210 : 190) + 16, 0);
+const duracao = Math.round(larguraVolta / 47.5);
 ---
 
 <section class="patrocinadores" aria-label="Patrocinadores">
@@ -18,21 +26,18 @@ const duracao = (patrocinadores.length + 2) * 4;
         {
           [false, true].map((copia) => (
             <ul class="grupo" aria-hidden={copia ? 'true' : undefined}>
-              <li class="principal">
-                <span class="principal-nome">
-                  {torneio.patrocinadorPrincipal}
-                  {!copia && <span class="visually-hidden"> (parceiro oficial)</span>}
-                </span>
-              </li>
-              {patrocinadores.map((p) => (
-                <li class="logo">
-                  {p.logo ? (
-                    <img src={p.logo} alt={copia ? '' : p.nome} loading="lazy" decoding="async" />
-                  ) : (
-                    <span class="sem-logo">{p.nome}</span>
-                  )}
-                </li>
-              ))}
+              {volta.map((p, i) =>
+                p === 'oficial' ? (
+                  <li class="principal">
+                    <LogoAbilioPinto largura={158} decorativo={copia || i > 0} />
+                    {!copia && i === 0 && <span class="visually-hidden"> (parceiro oficial)</span>}
+                  </li>
+                ) : (
+                  <li class="logo" style={p.fundo ? `background: ${p.fundo}; border-color: ${p.fundo}` : undefined}>
+                    <LogoPatrocinador patrocinador={p} alturaMax={44} decorativo={copia} />
+                  </li>
+                ),
+              )}
             </ul>
           ))
         }
@@ -99,42 +104,19 @@ const duracao = (patrocinadores.length + 2) * 4;
     border-radius: 10px;
   }
   .principal {
-    gap: 10px;
-    padding: 0 16px;
+    justify-content: center;
+    width: 124px;
+    padding: 0 12px;
     background: var(--azul-ap);
-    color: var(--branco);
-  }
-  .principal-nome {
-    font-family: var(--font-marcador);
-    font-style: italic;
-    font-weight: 800;
-    font-size: 16px;
-    white-space: nowrap;
   }
   .logo {
+    --altura-logo: 32px;
+    --altura-cheio: 34px;
     justify-content: center;
     width: 112px;
     padding: 4px 10px;
     border: 1px solid var(--linha);
     background: var(--branco);
-  }
-  .logo img {
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    object-fit: contain;
-  }
-  /* Sem logótipo: o nome em Barlow Condensed 800 maiúsculas. */
-  .sem-logo {
-    overflow: hidden;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 15px;
-    line-height: 1;
-    text-align: center;
-    text-transform: uppercase;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .rotulo {
@@ -171,12 +153,12 @@ const duracao = (patrocinadores.length + 2) * 4;
       border-radius: 14px;
     }
     .principal {
+      width: 210px;
       padding: 0 26px;
     }
-    .principal-nome {
-      font-size: 22px;
-    }
     .logo {
+      --altura-logo: 44px;
+      --altura-cheio: 42px;
       width: 190px;
       padding: 8px 16px;
     }
