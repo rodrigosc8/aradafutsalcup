@@ -59,9 +59,46 @@ const classes = ['botao', variante, { largo }, classe];
     text-align: center;
     text-decoration: none;
     cursor: pointer;
+    position: relative;
+    isolation: isolate;
+    transition: transform 120ms ease;
   }
-  .botao:hover {
-    filter: brightness(0.94);
+  /* Hover: o fundo escurece um pouco (camada por baixo do texto, só opacity) e a seta › avança 3px.
+     Ao carregar: escala 0,98. */
+  .botao::after {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    z-index: -1;
+    border-radius: inherit;
+    background: rgb(42 20 24 / 0.12);
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+  }
+  .primario:hover::after,
+  .branco:hover::after {
+    opacity: 1;
+  }
+  .botao > :global(svg:last-child) {
+    transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  a.botao:hover > :global(svg:last-child) {
+    transform: translateX(3px);
+  }
+  .botao:active {
+    transform: scale(0.98);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .botao,
+    .botao::after,
+    .botao > :global(svg:last-child) {
+      transition: none;
+    }
+    a.botao:hover > :global(svg:last-child),
+    .botao:active {
+      transform: none;
+    }
   }
   .largo {
     width: 100%;
@@ -77,8 +114,7 @@ const classes = ['botao', variante, { largo }, classe];
     color: var(--texto);
   }
   .secundario:hover {
-    filter: none;
-    border-color: var(--texto-2);
+    border-color: var(--bordo);
   }
   .branco {
     background: var(--branco);
@@ -91,7 +127,6 @@ const classes = ['botao', variante, { largo }, classe];
     color: var(--branco);
   }
   .claro:hover {
-    filter: none;
     border-color: var(--branco);
   }
 </style>
