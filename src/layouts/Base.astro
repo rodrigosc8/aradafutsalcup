@@ -4,10 +4,11 @@ import '@fontsource/barlow-condensed/800.css';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter/wght-italic.css';
 import '../styles/global.css';
-// Pré-carregar as duas fontes principais (o título e o texto não saltam ao carregar).
-// São os mesmos ficheiros que o CSS do Fontsource usa (font-display: swap).
+// Pré-carregar a fonte do título (Barlow Condensed 800), para o título não saltar ao carregar.
+// A Inter (texto corrido, 50 KB) não é pré-carregada: competia com a foto do topo (o LCP) e só
+// troca de letra com font-display: swap, sem mexer no layout (medido: CLS 0).
+// É o mesmo ficheiro que o CSS do Fontsource usa (font-display: swap).
 import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url';
-import fonteTexto from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { torneio } from '../data/torneio';
 import { paginaUnica } from '../data/ligacoes';
 
@@ -44,7 +45,6 @@ const imagemPartilha = new URL('/og.png', Astro.site);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="preload" href={fonteTitulo} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={fonteTexto} as="font" type="font/woff2" crossorigin />
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex, nofollow" /> : <link rel="canonical" href={canonical} />}
