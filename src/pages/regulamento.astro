@@ -4,7 +4,8 @@
 // os passos de desempate e os prémios só reorganizam o texto, não acrescentam regras.
 // Se o PDF mudar, atualizar também esta página.
 // Exceções (decididas pela organização depois do PDF): o prazo de inscrição vem de
-// torneio.fimInscricoes, o 3.º lugar é 180 € e a secção "Taça da Cerveja" é um regulamento à parte.
+// torneio.fimInscricoes, o 3.º lugar é 180 €, a secção "Taça da Cerveja" é um regulamento à parte,
+// e os tempos cronometrados da fase de grupos e da final/3.º lugar foram atualizados.
 import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import PilulaLink from '../components/PilulaLink.astro';
@@ -44,7 +45,12 @@ const resumo = [
 const fases = ['Fase de Grupos', 'Quartos-de-Final', 'Meias-Finais', 'Finais (3.º/4.º e 1.º/2.º lugar)'];
 
 const duracoes = [
-  { fase: 'Fase de Grupos', partes: '2 × 15 min', tempo: 'Tempo corrido', timeout: '1 por jogo, por equipa' },
+  {
+    fase: 'Fase de Grupos',
+    partes: '2 × 15 min',
+    tempo: 'Último minuto da 2.ª parte cronometrado',
+    timeout: '1 por jogo, por equipa',
+  },
   {
     fase: 'Quartos-de-Final',
     partes: '2 × 15 min',
@@ -57,7 +63,12 @@ const duracoes = [
     tempo: 'Últimos 5 minutos de cada parte cronometrados',
     timeout: '1 por parte, por equipa',
   },
-  { fase: 'Final e 3.º/4.º Lugar', partes: '2 × 20 min', tempo: 'Tempo cronometrado', timeout: '1 por parte, por equipa' },
+  {
+    fase: 'Final e 3.º/4.º Lugar',
+    partes: '2 × 20 min',
+    tempo: 'Últimos 5 minutos de cada parte cronometrados',
+    timeout: '1 por parte, por equipa',
+  },
 ];
 
 const desempateGrupos = [
@@ -186,15 +197,16 @@ const premios = [
       {/* 4 */}
       <section class="seccao" id="duracao" aria-labelledby="t-duracao">
         <h2 id="t-duracao"><span class="num">{n('duracao')}</span>{t('duracao')}</h2>
-        <p class="nota">Todos os jogos têm 5 minutos de intervalo.</p>
+        <p class="nota">Todos os jogos têm 5 minutos de intervalo. Nos períodos cronometrados, o tempo para.</p>
         <div class="rolar">
           <table class="tabela">
-            <caption class="visually-hidden">Duração dos jogos e time-outs por fase</caption>
+            <caption class="visually-hidden">Duração, tempo cronometrado, intervalo e time-outs por fase</caption>
             <thead>
               <tr>
                 <th scope="col">Fase</th>
                 <th scope="col">Duração</th>
                 <th scope="col">Tempo</th>
+                <th scope="col">Intervalo</th>
                 <th scope="col">Time-outs</th>
               </tr>
             </thead>
@@ -205,6 +217,7 @@ const premios = [
                     <th scope="row">{d.fase}</th>
                     <td class="partes" data-rotulo="Duração">{d.partes}</td>
                     <td data-rotulo="Tempo">{d.tempo}</td>
+                    <td data-rotulo="Intervalo">5 min</td>
                     <td data-rotulo="Time-outs">{d.timeout}</td>
                   </tr>
                 ))
