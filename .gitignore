@@ -8,3 +8,6 @@ dist/
 # Ficheiros do Windows
 desktop.ini
 Thumbs.db
+
+# Estado local do wrangler dev
+.wrangler/
