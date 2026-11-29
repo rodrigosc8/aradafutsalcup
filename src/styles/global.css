@@ -21,7 +21,7 @@
   --rodape-fraco: #bfafa5;
 
   /* Tipografia */
-  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow Condensed Recurso', 'Arial Narrow', sans-serif;
   --font-body: 'Inter Variable', system-ui, sans-serif;
 
   /* Raios */
@@ -45,6 +45,16 @@
   --nav-folga: 16px;
   --nav-capsula: 62px;
   --nav-altura: calc(var(--nav-folga) + var(--nav-capsula));
+}
+
+/* Letra de recurso enquanto a Barlow Condensed carrega: Arial estreitada para a mesma largura
+   (evita que o título mude de linha quando a fonte chega). */
+@font-face {
+  font-family: 'Barlow Condensed Recurso';
+  src: local('Arial Narrow'), local('ArialNarrow'), local('Arial'), local('Roboto'), local('Helvetica');
+  size-adjust: 78%;
+  ascent-override: 128%;
+  descent-override: 32%;
 }
 
 *,
@@ -86,9 +96,10 @@ svg {
   display: block;
 }
 
+/* Foco do teclado: anel bordô a 2px de distância (branco sobre fundos bordô, azuis ou escuros). */
 :focus-visible {
-  outline: 3px solid var(--dourado);
-  outline-offset: 3px;
+  outline: 2px solid var(--anel, var(--bordo));
+  outline-offset: 2px;
 }
 
 .titulo-seccao {
@@ -123,6 +134,22 @@ svg {
   .so-computador {
     display: none !important;
   }
+}
+
+/* Números da contagem (placar): o número muda a deslizar dentro do seu mosaico. */
+[data-valor] {
+  position: relative;
+  display: inline-block;
+  overflow: clip;
+  vertical-align: top;
+}
+.placar-entra {
+  display: inline-block;
+}
+.placar-sai {
+  position: absolute;
+  inset: 0;
+  text-align: center;
 }
 
 .visually-hidden {
