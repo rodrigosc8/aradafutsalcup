@@ -58,7 +58,7 @@ const regras = [
     apoio="Cinco dias de jogos no Pavilhão de Arada, com pausa no Natal. Os horários saem com o sorteio."
   />
 
-  <ol class="fases" style={`--colunas: ${colunas.join(' ')}`}>
+  <ol class="fases" style={`--colunas: ${colunas.join(' ')}`} data-fases>
     {
       fases.map((f) => (
         <li class:list={['fase', { pausa: f.fase === 'pausa' }]} aria-hidden={f.fase === 'pausa' ? 'true' : undefined}>
@@ -90,7 +90,12 @@ const regras = [
               <tr class:list={{ primeiro: p.pos === '1' }}>
                 <td class="pos">{p.pos}</td>
                 <th scope="row">{p.lugar}</th>
-                <td class="valor">{p.valor}</td>
+                <td class="valor">
+                  <span aria-hidden="true" data-contar={parseInt(p.valor, 10)}>
+                    {p.valor}
+                  </span>
+                  <span class="visually-hidden">{p.valor}</span>
+                </td>
               </tr>
             ))
           }
@@ -118,6 +123,41 @@ const regras = [
   </div>
 </section>
 
+<script>
+  import { aoEntrar } from '../../scripts/revelar';
+
+  // A linha bordô de cada fase desenha-se da esquerda para a direita quando entra no ecrã.
+  document.querySelectorAll<HTMLElement>('[data-fases]').forEach((fases) => {
+    aoEntrar(
+      fases,
+      () => fases.classList.add('visivel'),
+      () => fases.classList.add('revelar'),
+    );
+  });
+
+  // Prémios: os valores sobem de 0 até ao valor em 600 ms (o leitor de ecrã lê sempre o valor final).
+  const valores = [...document.querySelectorAll<HTMLElement>('[data-contar]')];
+  const tabela = valores[0]?.closest('table');
+  if (tabela) {
+    const escrever = (el: HTMLElement, n: number) => (el.textContent = `${n} €`);
+    aoEntrar(
+      tabela,
+      () => {
+        const inicio = performance.now();
+        const passo = (agora: number) => {
+          const t = Math.min(1, (agora - inicio) / 600);
+          const suave = 1 - Math.pow(1 - t, 3);
+          valores.forEach((el) => escrever(el, Math.round(Number(el.dataset.contar) * suave)));
+          if (t < 1) requestAnimationFrame(passo);
+        };
+        requestAnimationFrame(passo);
+      },
+      () => valores.forEach((el) => escrever(el, 0)),
+      0.5,
+    );
+  }
+</script>
+
 <style>
   p {
     margin: 0;
@@ -135,9 +175,9 @@ const regras = [
     gap: 8px;
   }
   .fase-nome {
+    position: relative;
     margin-top: 16px;
     padding-top: 14px;
-    border-top: 2px solid var(--bordo);
     font-family: var(--font-display);
     font-weight: 800;
     font-size: 22px;
@@ -149,6 +189,30 @@ const regras = [
     font-size: 15px;
     line-height: 1.5;
     color: var(--texto-2);
+  }
+  /* Linha bordô por cima do nome da fase (desenha-se uma vez: ver o script). */
+  .fase:not(.pausa) .fase-nome::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--bordo);
+    transform-origin: left center;
+  }
+  .fases:global(.revelar) .fase:not(.pausa) .fase-nome::before {
+    transform: scaleX(0);
+  }
+  .fases:global(.revelar.visivel) .fase:not(.pausa) .fase-nome::before {
+    transform: none;
+    transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .fases:global(.revelar.visivel) .fase:nth-child(3) .fase-nome::before {
+    transition-delay: 140ms;
+  }
+  .fases:global(.revelar.visivel) .fase:nth-child(4) .fase-nome::before {
+    transition-delay: 280ms;
   }
   .pausa .fase-nome {
     border-top: 2px dotted var(--texto-2);
@@ -207,9 +271,11 @@ const regras = [
     color: var(--texto-2);
   }
   .valor {
+    width: 5ch; /* largura fixa: a contagem dos valores não mexe na tabela */
     font-family: var(--font-display);
     font-weight: 800;
     font-size: 22px;
+    font-variant-numeric: tabular-nums;
     text-align: right !important;
     white-space: nowrap;
   }
