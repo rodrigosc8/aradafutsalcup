@@ -38,13 +38,18 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
     <nav class="nav-topo so-computador" aria-label="Navegação principal">
       {
         paginaUnica
-          ? ancoras.map((a) => <a href={`/#${a.id}`}>{a.texto}</a>)
+          ? ancoras.map((a) => (
+              <a href={`/#${a.id}`} data-ancora={a.id}>
+                {a.texto}
+              </a>
+            ))
           : itens.map((i) => (
               <a href={i.href} aria-current={i.id === atual ? 'page' : undefined}>
                 {i.texto}
               </a>
             ))
       }
+      {paginaUnica && <span class="indicador" aria-hidden="true" data-indicador />}
     </nav>
     {haSorteio && <SeletorEquipa equipas={equipas} />}
     {
@@ -65,7 +70,12 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
           Inscrever
           <Icone nome="seta" tamanho={14} />
         </a>
-        {ancoras.slice(1).map((a) => <a href={`/#${a.id}`}>{a.curto}</a>)}
+        {ancoras.slice(1).map((a) => (
+          <a href={`/#${a.id}`} data-ancora={a.id}>
+            {a.curto}
+          </a>
+        ))}
+        <span class="indicador" aria-hidden="true" data-indicador />
       </>
     ) : (
       itens.map((i) => (
@@ -77,7 +87,107 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
   }
 </nav>
 
+<script>
+  // Computador: depois de descer 40px, a cápsula encolhe um pouco e ganha sombra.
+  const topo = document.querySelector<HTMLElement>('.topo');
+  let pedido = 0;
+  const marcarRolagem = () => topo?.classList.toggle('rolou', window.scrollY > 40);
+
+  // Página única: a secção onde a pessoa está fica marcada na navegação (scroll spy), com um
+  // indicador bordô que desliza entre os itens (só transform e opacity).
+  const navs = [...document.querySelectorAll<HTMLElement>('.nav-topo, .nav-baixo')].filter((n) =>
+    n.querySelector('[data-indicador]'),
+  );
+  const ids = [...new Set(navs.flatMap((n) => [...n.querySelectorAll<HTMLAnchorElement>('[data-ancora]')].map((a) => a.dataset.ancora!)))];
+  const seccoes = location.pathname === '/' ? ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e) : [];
+
+  const larguraDoTexto = (a: HTMLElement) => {
+    const r = document.createRange();
+    r.selectNodeContents(a);
+    return r.getBoundingClientRect();
+  };
+  const marcar = (atual: string | undefined) => {
+    for (const nav of navs) {
+      const indicador = nav.querySelector<HTMLElement>('[data-indicador]')!;
+      let alvo: HTMLElement | undefined;
+      nav.querySelectorAll<HTMLAnchorElement>('[data-ancora]').forEach((a) => {
+        const ativo = a.dataset.ancora === atual;
+        a.classList.toggle('ativo', ativo);
+        if (ativo) {
+          a.setAttribute('aria-current', 'location');
+          alvo = a;
+        } else a.removeAttribute('aria-current');
+      });
+      if (!alvo || nav.getClientRects().length === 0) {
+        indicador.style.opacity = '0';
+        continue;
+      }
+      const caixaNav = nav.getBoundingClientRect();
+      const texto = larguraDoTexto(alvo);
+      indicador.style.transform = `translateX(${texto.left - caixaNav.left}px) scaleX(${texto.width / 100})`;
+      indicador.style.opacity = '1';
+      // A primeira posição aparece sem deslizar.
+      requestAnimationFrame(() => indicador.classList.add('pronto'));
+    }
+  };
+  const seccaoAtual = () => {
+    const linha = window.innerHeight * 0.4;
+    let atual: string | undefined;
+    for (const s of seccoes) {
+      const r = s.getBoundingClientRect();
+      if (r.top <= linha && r.bottom > linha) atual = s.id;
+    }
+    return atual;
+  };
+  const aoRolar = () => {
+    if (pedido) return;
+    pedido = requestAnimationFrame(() => {
+      pedido = 0;
+      marcarRolagem();
+      if (seccoes.length) marcar(seccaoAtual());
+    });
+  };
+  window.addEventListener('scroll', aoRolar, { passive: true });
+  window.addEventListener('resize', aoRolar, { passive: true });
+  aoRolar();
+</script>
+
 <style>
+  /* Indicador da secção atual (página única): barra bordô que desliza sob o item. */
+  .nav-topo,
+  .nav-baixo {
+    position: relative;
+  }
+  .indicador {
+    position: absolute;
+    left: 0;
+    bottom: 7px;
+    width: 100px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--bordo);
+    transform-origin: left center;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .indicador:global(.pronto) {
+    transition:
+      transform 380ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 200ms ease;
+  }
+  .nav-topo a:global(.ativo),
+  .nav-baixo a:global(.ativo) {
+    color: var(--texto);
+  }
+  .nav-baixo .indicador {
+    bottom: 10px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .indicador:global(.pronto) {
+      transition: none;
+    }
+  }
+
   .cabecalho {
     display: flex;
     align-items: center;
@@ -188,7 +298,33 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
       border-radius: var(--raio-capsula);
       background: rgb(255 255 255 / 0.94);
       backdrop-filter: blur(12px);
+      position: relative;
+      transform-origin: center top;
+      transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    /* Sombra numa camada à parte: aparece (opacity) depois de descer 40px. */
+    .cabecalho::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      z-index: -1;
+      border-radius: inherit;
       box-shadow: var(--sombra-nav);
+      opacity: 0;
+      transition: opacity 260ms ease;
+      pointer-events: none;
+    }
+    .topo:global(.rolou) .cabecalho {
+      transform: scale(0.97);
+    }
+    .topo:global(.rolou) .cabecalho::after {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cabecalho,
+      .cabecalho::after {
+        transition: none;
+      }
     }
     .nav-topo a {
       padding: 0 16px;
