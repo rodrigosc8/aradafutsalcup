@@ -8,8 +8,10 @@ export type Patamar = 'oficial' | 'anual' | 'destaque' | 'cartaz' | 'parceiro' |
 export interface Patrocinador {
   nome: string;
   patamar: Patamar;
-  /** Caminho em /public. Sem logótipo, aparece o nome em Barlow Condensed 800 maiúsculas. */
+  /** Ficheiro em src/assets/patrocinadores/ (sem .png). Sem logótipo, aparece o nome em Barlow Condensed 800 maiúsculas. */
   logo?: string;
+  /** Cor do cartão, para logótipos desenhados num retângulo de cor (ex.: Team Rena). */
+  fundo?: string;
 }
 
 export const torneio = {
@@ -110,26 +112,28 @@ export const torneio = {
   notaPatamares: 'Os patamares aplicam-se a torneios, eventos e ao Pavilhão Gimnodesportivo de Arada.',
 
   // Patrocinadores reais da 2.ª edição, por patamar e pela ordem em que aparecem.
-  // Logótipos em /public/patrocinadores (os "-recorte" são cópias sem a margem vazia do original).
+  // `logo`: nome do ficheiro tratado em src/assets/patrocinadores/ (gerado por scripts/logos.py a
+  // partir dos originais em public/patrocinadores/). `fundo`: cor do cartão, para logótipos
+  // desenhados num retângulo de cor.
   patrocinadores: [
-    { nome: 'Abílio Pinto', patamar: 'oficial', logo: '/patrocinadores/abilio-pinto.png' },
-    { nome: 'Nagana', patamar: 'anual', logo: '/patrocinadores/nagana.png' },
-    { nome: 'Barrauto', patamar: 'anual', logo: '/patrocinadores/barrauto.png' },
-    { nome: 'Cuco', patamar: 'destaque', logo: '/patrocinadores/cuco.png' },
-    { nome: 'Galito', patamar: 'destaque', logo: '/patrocinadores/galito.png' },
-    { nome: 'RS Car Wash', patamar: 'cartaz', logo: '/patrocinadores/rs-car-wash-recorte.png' },
-    { nome: 'Sandra Onofre', patamar: 'cartaz', logo: '/patrocinadores/sandra-onofre-recorte.png' },
-    { nome: 'Team Rena', patamar: 'cartaz', logo: '/patrocinadores/team-rena.png' },
-    { nome: 'Café Sr.ª Desterro', patamar: 'cartaz', logo: '/patrocinadores/cafe-desterro.png' },
-    { nome: 'Traços Rebeldes', patamar: 'cartaz', logo: '/patrocinadores/tracos-rebeldes.png' },
-    { nome: 'Rodri Barber', patamar: 'cartaz', logo: '/patrocinadores/rodri-barber-recorte.png' },
-    { nome: 'Vida Ovar', patamar: 'parceiro', logo: '/patrocinadores/vida-ovar-recorte.png' },
-    { nome: 'Garagem Santos', patamar: 'parceiro' },
-    { nome: 'Mónica Mourinho', patamar: 'parceiro' },
-    { nome: 'Cátia Cardoso Rituals', patamar: 'parceiro', logo: '/patrocinadores/catia-cardoso-rituals.jpg' },
+    { nome: 'Abílio Pinto', patamar: 'oficial', logo: 'abilio-pinto' },
+    { nome: 'Nagana', patamar: 'anual', logo: 'nagana' },
+    { nome: 'Barrauto', patamar: 'anual', logo: 'barrauto' },
+    { nome: 'Cuco', patamar: 'destaque', logo: 'cuco' },
+    { nome: 'Galito', patamar: 'destaque', logo: 'galito' },
+    { nome: 'RS Car Wash', patamar: 'cartaz', logo: 'rs-car-wash' },
+    { nome: 'Sandra Onofre', patamar: 'cartaz', logo: 'sandra-onofre' },
+    { nome: 'Team Rena', patamar: 'cartaz', logo: 'team-rena', fundo: '#2c3038' },
+    { nome: 'Café Sr.ª Desterro', patamar: 'cartaz', logo: 'cafe-desterro' },
+    { nome: 'Traços Rebeldes', patamar: 'cartaz', logo: 'tracos-rebeldes' },
+    { nome: 'Rodri Barber', patamar: 'cartaz', logo: 'rodri-barber' },
+    { nome: 'Vida Ovar', patamar: 'parceiro', logo: 'vida-ovar' },
+    { nome: 'Garagem Santos', patamar: 'parceiro', logo: 'garagem-santos', fundo: '#dd972c' },
+    { nome: 'Mónica Mourinho', patamar: 'parceiro', logo: 'monica-mourinho' },
+    { nome: 'Cátia Cardoso Rituals', patamar: 'parceiro', logo: 'catia-cardoso-rituals' },
     { nome: 'Graça Magina', patamar: 'parceiro' },
-    { nome: 'Prima Corpus', patamar: 'parceiro' },
-    { nome: 'Copo Palhinhas', patamar: 'parceiro', logo: '/patrocinadores/copo-palhinhas-recorte.png' },
+    { nome: 'Prima Corpus', patamar: 'parceiro', logo: 'prima-corpus' },
+    { nome: 'Copo Palhinhas', patamar: 'parceiro', logo: 'copo-palhinhas' },
     { nome: "Quintas N'Arada", patamar: 'apoiante' },
   ] as Patrocinador[],
 

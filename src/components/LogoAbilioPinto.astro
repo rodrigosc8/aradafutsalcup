@@ -1,0 +1,41 @@
+---
+// Logótipo da Abílio Pinto (parceiro oficial).
+// - claro (por omissão): para fundos azuis ou escuros, com o texto a branco e o símbolo na cor original;
+// - original: para fundos claros.
+// Escala pela largura: `largura` é a largura máxima; nunca passa da largura do contentor.
+import { Picture } from 'astro:assets';
+import { logos } from '../data/logos';
+
+interface Props {
+  /** Largura máxima, em px. */
+  largura: number;
+  versao?: 'claro' | 'original';
+  /** Decorativo (aria-hidden), quando o nome já está ao lado (ex.: a cópia da barra em movimento). */
+  decorativo?: boolean;
+  class?: string;
+}
+const { largura, versao = 'claro', decorativo = false, class: classe } = Astro.props;
+const img = logos[versao === 'claro' ? 'abilio-pinto-claro' : 'abilio-pinto'];
+const larguras = [largura, largura * 2].map((w) => Math.min(w, img.width));
+---
+
+<Picture
+  src={img}
+  formats={['avif', 'webp']}
+  widths={[...new Set(larguras)]}
+  sizes={`${largura}px`}
+  alt={decorativo ? '' : 'Abílio Pinto'}
+  class:list={['logo-abilio-pinto', classe]}
+  style={`--largura: ${largura}px`}
+  loading="lazy"
+  decoding="async"
+/>
+
+<style is:global>
+  .logo-abilio-pinto {
+    display: block;
+    width: var(--largura);
+    max-width: 100%;
+    height: auto;
+  }
+</style>

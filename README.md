@@ -44,3 +44,11 @@ Em `src/data/torneio.ts`:
 Com `fase: 'pre-sorteio'` (e `modoRevisao: false`) o site é uma só página (`src/components/unica/`).
 O build gera `dist/_redirects` (/jogos, /grupos e /cromos → /; /patrocinar → /#patrocinadores;
 /contactos → /#local) e a imagem de partilha `dist/og.png`. Com `fase: 'grupos'` volta o site completo.
+
+## Logótipos dos patrocinadores
+
+Os originais ficam em `public/patrocinadores/` e nunca são alterados. `python3 scripts/logos.py`
+gera as cópias tratadas em `src/assets/patrocinadores/` (fundo uniforme removido, margem recortada,
+resolução aumentada quando o original é pequeno) e a versão clara da Abílio Pinto. Depois, liga o
+ficheiro ao patrocinador em `src/data/torneio.ts` (`logo: 'nome-do-ficheiro'`). O site serve-os em
+AVIF/WebP com srcset e acerta o tamanho de cada um para terem o mesmo peso visual.

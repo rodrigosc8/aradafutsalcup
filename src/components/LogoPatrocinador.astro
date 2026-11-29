@@ -1,0 +1,65 @@
+---
+// Logótipo de um patrocinador num cartão: AVIF/WebP com srcset e peso visual igual entre logótipos
+// (área ótica parecida; altura máxima dada pelo cartão em --altura-logo). Sem ficheiro, o nome em
+// Barlow Condensed 800 maiúsculas. Logótipos desenhados num retângulo de cor (`fundo`): o cartão
+// toma essa cor e o logótipo enche a altura toda do cartão (o retângulo passa a ser o cartão).
+import { Picture } from 'astro:assets';
+import { fatorAltura, logos } from '../data/logos';
+import type { Patrocinador } from '../data/torneio';
+
+interface Props {
+  patrocinador: Patrocinador;
+  /** Altura máxima do logótipo no computador, em px (para o srcset). */
+  alturaMax: number;
+  decorativo?: boolean;
+}
+const { patrocinador: p, alturaMax, decorativo = false } = Astro.props;
+const img = p.logo ? logos[p.logo] : undefined;
+if (p.logo && !img) throw new Error(`Logótipo em falta: src/assets/patrocinadores/${p.logo}.png`);
+const cheio = !!p.fundo;
+const k = img && !cheio ? fatorAltura(img) : 1;
+const larguraPx = img ? Math.round(alturaMax * k * (img.width / img.height)) : 0;
+const larguras = [...new Set([larguraPx, larguraPx * 2].map((w) => Math.min(w, img?.width ?? w)))];
+---
+
+{
+  img ? (
+    <Picture
+      src={img}
+      formats={['avif', 'webp']}
+      widths={larguras}
+      sizes={`${larguraPx}px`}
+      alt={decorativo ? '' : p.nome}
+      class:list={['logo-patrocinador', { cheio }]}
+      style={`--k: ${k.toFixed(3)}`}
+      loading="lazy"
+      decoding="async"
+    />
+  ) : (
+    <span class="nome-patrocinador" aria-hidden={decorativo ? 'true' : undefined}>
+      {p.nome}
+    </span>
+  )
+}
+
+<style is:global>
+  .logo-patrocinador {
+    display: block;
+    width: auto;
+    height: calc(var(--altura-logo, 48px) * var(--k));
+    max-width: 100%;
+    object-fit: contain;
+  }
+  /* --altura-cheio: altura livre do cartão (definida por quem o contém). */
+  .logo-patrocinador.cheio {
+    height: var(--altura-cheio, var(--altura-logo, 48px));
+  }
+  .nome-patrocinador {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(14px, calc(var(--altura-logo, 48px) * 0.3), 28px);
+    line-height: 1.05;
+    text-align: center;
+    text-transform: uppercase;
+  }
+</style>
