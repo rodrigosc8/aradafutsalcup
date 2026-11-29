@@ -1,5 +1,6 @@
 // @ts-check
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -160,7 +161,55 @@ const imagemPartilha = () => ({
   },
 });
 
+// A /componentes (catálogo interno, com dados de exemplo inventados) só existe em desenvolvimento
+// e no modo de revisão: fora disso é apagada do build de produção.
+/** @returns {import('astro').AstroIntegration} */
+const semCatalogo = () => ({
+  name: 'sem-catalogo-em-producao',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      if (torneio.modoRevisao) return;
+      await rm(new URL('componentes/', dir), { recursive: true, force: true });
+    },
+  },
+});
+
+// Cabeçalhos de segurança: public/_headers é copiado para dist/ e aqui completa-se a CSP.
+// Não há scripts nem <style> inline (vão todos para ficheiros: ver `build` e `vite` abaixo).
+// Os únicos estilos inline são atributos style="--variavel: valor" (variáveis CSS calculadas no
+// build); entram na CSP pelo hash ('unsafe-hashes' só em style-src-attr, nunca 'unsafe-inline').
+/** @returns {import('astro').AstroIntegration} */
+const cabecalhosSeguranca = () => ({
+  name: 'cabecalhos-seguranca',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const paginas = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.html'));
+      const estilos = new Set();
+      for (const f of paginas) {
+        const html = await readFile(new URL(f, dir), 'utf8');
+        if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html) || /<style[\s>]/.test(html)) {
+          throw new Error(`CSP: ${f} tem <script> ou <style> inline (devem ir para ficheiros).`);
+        }
+        for (const m of html.matchAll(/\sstyle="([^"]*)"/g)) {
+          estilos.add(m[1].replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'));
+        }
+      }
+      const hashes = [...estilos]
+        .sort()
+        .map((v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`)
+        .join(' ');
+      const ficheiro = new URL('_headers', dir);
+      const texto = await readFile(ficheiro, 'utf8');
+      if (!texto.includes('__HASHES_STYLE_ATTR__')) throw new Error('_headers sem __HASHES_STYLE_ATTR__');
+      await writeFile(ficheiro, texto.replace('__HASHES_STYLE_ATTR__', hashes ? `'unsafe-hashes' ${hashes}` : "'none'"));
+    },
+  },
+});
+
 export default defineConfig({
   site: 'https://aradafutsalcup.pt',
-  integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha()],
+  // CSP sem 'unsafe-inline': nenhum CSS nem JS fica inline no HTML.
+  build: { inlineStylesheets: 'never' },
+  vite: { build: { assetsInlineLimit: 0 } },
+  integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha(), semCatalogo(), cabecalhosSeguranca()],
 });

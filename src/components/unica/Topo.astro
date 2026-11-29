@@ -17,7 +17,7 @@ const partes = partesContagem(torneio.inicio, agora());
 const mosaicos = mosaicosContagem(partes);
 const video = torneio.primeiraEdicao.video;
 const CapsulaVideo = video ? 'a' : 'span';
-const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener' } : {};
+const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener noreferrer' } : {};
 ---
 
 <section class="topo-unico" aria-labelledby="titulo-torneio">

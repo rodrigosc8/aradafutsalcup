@@ -13,7 +13,7 @@ export const inscricao = torneio.linkInscricao
   ? { href: torneio.linkInscricao, externo: true }
   : { href: `mailto:${torneio.contactoEmail}?subject=${assuntoInscricao}`, externo: false };
 /** Atributos para abrir a inscrição noutro separador (só quando é um link da web). */
-export const atributosInscricao = inscricao.externo ? { target: '_blank', rel: 'noopener' } : {};
+export const atributosInscricao = inscricao.externo ? { target: '_blank', rel: 'noopener noreferrer' } : {};
 
 export const ligacoes = {
   inscricao: '/#inscricao',
