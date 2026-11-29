@@ -176,42 +176,67 @@ const semCatalogo = () => ({
 
 // Cabeçalhos de segurança: public/_headers é copiado para dist/ e aqui completa-se a CSP.
 // - Scripts: nunca inline (vão todos para ficheiros: ver `vite` abaixo); script-src 'self'.
-// - CSS: inline em <style> (evita pedidos que bloqueiam a primeira pintura); cada bloco entra na
-//   CSP pelo seu hash em style-src.
-// - Atributos style="--variavel: valor" (variáveis CSS calculadas no build): pelo hash em
-//   style-src-attr, com 'unsafe-hashes'. Nunca 'unsafe-inline'.
+// - CSS: inline num <style> por página (evita pedidos que bloqueiam a primeira pintura); cada
+//   bloco entra na CSP pelo seu hash em style-src. Nunca 'unsafe-inline'.
+// - Atributos style="…" (variáveis CSS calculadas no build): passam a data-e="id" e a regra vai
+//   para o <style> da própria página ([data-e="id"]{… !important}, a mesma prioridade de um
+//   style=""). Assim style-src-attr é 'none' e a CSP tem só um hash por página.
+// - Os static assets dos Workers aceitam no máximo 2000 caracteres por linha no _headers (acima
+//   disso o deploy falha): o build falha aqui antes, com uma mensagem clara.
+const LIMITE_LINHA_HEADERS = 2000;
 /** @returns {import('astro').AstroIntegration} */
 const cabecalhosSeguranca = () => ({
   name: 'cabecalhos-seguranca',
   hooks: {
     'astro:build:done': async ({ dir }) => {
       const paginas = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.html'));
-      const estilos = new Set();
+      const desfazer = (v) => v.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+      const importante = (decl) =>
+        decl
+          .split(';')
+          .map((d) => d.trim())
+          .filter(Boolean)
+          .map((d) => (d.endsWith('!important') ? d : `${d} !important`))
+          .join(';');
       const blocos = new Set();
       for (const f of paginas) {
-        const html = await readFile(new URL(f, dir), 'utf8');
+        const url = new URL(f, dir);
+        let html = await readFile(url, 'utf8');
         if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) {
           throw new Error(`CSP: ${f} tem um <script> inline (deve ir para um ficheiro).`);
         }
-        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
-        for (const m of html.matchAll(/\sstyle="([^"]*)"/g)) {
-          estilos.add(m[1].replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'));
+        // style="…" → data-e="id" + regra no <style> da página.
+        const regras = new Map();
+        html = html.replace(/(<[a-zA-Z][^>]*?)\sstyle="([^"]*)"/g, (_, inicio, valor) => {
+          const decl = desfazer(valor);
+          const id = createHash('sha256').update(decl).digest('base64url').slice(0, 10);
+          regras.set(id, decl);
+          return `${inicio} data-e="${id}"`;
+        });
+        if (regras.size) {
+          const css = [...regras].map(([id, decl]) => `[data-e="${id}"]{${importante(decl)}}`).join('');
+          if (/<\/style>/.test(html.split('</head>')[0])) {
+            html = html.replace(/<\/style>/, `${css}</style>`);
+          } else {
+            html = html.replace('</head>', `<style>${css}</style></head>`);
+          }
         }
+        if (/\sstyle="/.test(html)) throw new Error(`CSP: ficou um atributo style em ${f}.`);
+        await writeFile(url, html);
+        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
       }
       const hash = (v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`;
-      const hashes = [...estilos].sort().map(hash).join(' ');
-      const hashesBlocos = [...blocos].map(hash).sort().join(' ');
       const ficheiro = new URL('_headers', dir);
       const texto = await readFile(ficheiro, 'utf8');
-      if (!texto.includes('__HASHES_STYLE_ATTR__') || !texto.includes('__HASHES_STYLE__')) {
-        throw new Error('_headers sem __HASHES_STYLE__ ou __HASHES_STYLE_ATTR__');
+      if (!texto.includes('__HASHES_STYLE__')) throw new Error('_headers sem __HASHES_STYLE__');
+      const final = texto.replace('__HASHES_STYLE__', [...blocos].map(hash).sort().join(' '));
+      const longa = final.split('\n').find((l) => l.length > LIMITE_LINHA_HEADERS);
+      if (longa) {
+        throw new Error(
+          `_headers: uma linha tem ${longa.length} caracteres (máx. ${LIMITE_LINHA_HEADERS}): ${longa.slice(0, 60)}…`,
+        );
       }
-      await writeFile(
-        ficheiro,
-        texto
-          .replace('__HASHES_STYLE_ATTR__', hashes ? `'unsafe-hashes' ${hashes}` : "'none'")
-          .replace('__HASHES_STYLE__', hashesBlocos),
-      );
+      await writeFile(ficheiro, final);
     },
   },
 });
