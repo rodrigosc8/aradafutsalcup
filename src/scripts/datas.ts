@@ -61,6 +61,34 @@ export function diaDaSemanaEMes(iso: string): string {
   return `${semana}, ${d} de ${MESES_LONGOS[m - 1]}`;
 }
 
+/** "Sexta-feira", "Sábado" (Lisboa). */
+export function diaDaSemanaLongo(iso: string): string {
+  const [a, m, d] = diaLisboa(new Date(iso)).split('-').map(Number);
+  const dia = DIAS_LONGOS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()];
+  return ['Sábado', 'Domingo'].includes(dia) ? dia : `${dia}-feira`;
+}
+
+/** Partes de uma data para um bloco de calendário: { semana: 'Sex', dia: 18, mes: 'dez', hora: '20h00' }. */
+export function partesData(iso: string): { semana: string; dia: number; mes: string; hora: string } {
+  const [a, m, d] = diaLisboa(new Date(iso)).split('-').map(Number);
+  const semana = DIAS_SEMANA[new Date(Date.UTC(a, m - 1, d)).getUTCDay()];
+  return { semana: semana[0].toUpperCase() + semana.slice(1), dia: d, mes: MESES[m - 1], hora: horaLisboa(iso).replace(':', 'h') };
+}
+
+/** "16 dez" (Lisboa). */
+export function diaMesCurto(iso: string): string {
+  const [, m, d] = diaLisboa(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso)).split('-').map(Number);
+  return `${d} ${MESES[m - 1]}`;
+}
+
+/** Fim do dia (Lisboa) de uma data AAAA-MM-DD, em ms: o instante em que começa o dia seguinte. */
+export function fimDoDia(dia: string): number {
+  // Em dezembro Lisboa está em UTC+0; para outros meses usa-se a diferença real do fuso.
+  const meioDia = new Date(`${dia}T12:00:00Z`);
+  const hLisboa = Number(new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, hour: '2-digit', hourCycle: 'h23' }).format(meioDia));
+  return Date.parse(`${dia}T00:00:00Z`) + 86_400_000 - (hLisboa - 12) * 3_600_000;
+}
+
 /** "20h" ou "20h30" (Lisboa). */
 export function horaCurta(iso: string): string {
   const [h, min] = horaLisboa(iso).split(':');

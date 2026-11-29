@@ -16,10 +16,13 @@ interface Props extends Omit<HTMLAttributes<'button'>, 'class'> {
   icone?: 'calendario' | 'partilhar' | 'transferir';
   /** Ocupa a largura toda. */
   largo?: boolean;
+  /** <button> com a seta › (ex.: "Adicionar ao calendário ›"). Os links levam-na sempre. */
+  seta?: boolean;
   class?: string;
 }
 
-const { variante = 'primario', href, icone, largo = false, class: classe, type = 'button', ...resto } = Astro.props;
+const { variante = 'primario', href, icone, largo = false, seta = false, class: classe, type = 'button', ...resto } =
+  Astro.props;
 const classes = ['botao', variante, { largo }, classe];
 ---
 
@@ -38,6 +41,7 @@ const classes = ['botao', variante, { largo }, classe];
       <span>
         <slot />
       </span>
+      {seta && <Icone nome="seta" tamanho={16} />}
     </button>
   )
 }
@@ -83,7 +87,8 @@ const classes = ['botao', variante, { largo }, classe];
   .botao > :global(svg:last-child) {
     transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  a.botao:hover > :global(svg:last-child) {
+  a.botao:hover > :global(svg:last-child),
+  button.botao:hover > :global(svg:last-child) {
     transform: translateX(3px);
   }
   .botao:active {

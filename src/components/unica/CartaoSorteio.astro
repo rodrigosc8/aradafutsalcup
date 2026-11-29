@@ -1,0 +1,318 @@
+---
+// Anúncio do sorteio dos grupos, logo a seguir ao topo, a sobrepor o fundo bordô (--sobe-cartao).
+// Tudo vem de torneio.sorteio, torneio.fimInscricoes e torneio.dias. Os marcos (inscrições, sorteio,
+// apito inicial) mudam de estado com agora(): no build e, no browser, ao abrir a página.
+// Só existe na página única (antes do sorteio): quando a fase muda, o cartão deixa de aparecer.
+import Botao from '../Botao.astro';
+import { torneio } from '../../data/torneio';
+import { agora } from '../../scripts/agora';
+import { diaDaSemanaLongo, diaDoMes, diaMesCurto, fimDoDia, horaCurta, partesData } from '../../scripts/datas';
+
+const { sorteio } = torneio;
+const ano = torneio.dias[0].slice(0, 4);
+const data = partesData(sorteio.data);
+const hora = horaCurta(sorteio.data);
+const t = agora().getTime();
+
+const marcos = [
+  {
+    id: 'inscricoes',
+    nome: 'Inscrições',
+    antes: `até ${diaMesCurto(torneio.fimInscricoes)}`,
+    depois: `fechadas a ${diaMesCurto(torneio.fimInscricoes)}`,
+    limite: fimDoDia(torneio.fimInscricoes),
+  },
+  {
+    id: 'sorteio',
+    nome: 'Sorteio',
+    antes: `${diaMesCurto(sorteio.data)}, ${hora}`,
+    depois: `feito a ${diaMesCurto(sorteio.data)}`,
+    limite: Date.parse(sorteio.data),
+  },
+  { id: 'apito', nome: 'Apito inicial', antes: diaMesCurto(torneio.dias[0]), depois: diaMesCurto(torneio.dias[0]), limite: Infinity },
+];
+---
+
+<section class="contentor envolvente" aria-labelledby="titulo-sorteio">
+  <div class="cartao-sorteio">
+    <p class="data" aria-hidden="true">
+      <span class="d-semana">{data.semana}</span>
+      <span class="d-dia">{data.dia}</span>
+      <span class="d-mes">{data.mes}</span>
+      <span class="d-hora">{data.hora}</span>
+    </p>
+
+    <div class="corpo">
+      <h2 id="titulo-sorteio">Sorteio dos grupos</h2>
+      <p class="texto">
+        <span class="visually-hidden">{diaDoMes(sorteio.data)}. </span>
+        {diaDaSemanaLongo(sorteio.data)}, às {hora}, no {torneio.localCurto}. Nessa noite ficam a saber-se os grupos e o
+        calendário dos jogos.
+      </p>
+      <ol class="marcos">
+        {
+          marcos.map((m) => (
+            <li class:list={['marco', `marco-${m.id}`, { passou: t >= m.limite }]} data-marco data-limite={m.limite} data-depois={m.depois}>
+              <span class="ponto" aria-hidden="true" />
+              <span class="m-nome">{m.nome}</span>
+              <span class="m-quando" data-quando-marco>
+                {t >= m.limite ? m.depois : m.antes}
+              </span>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+
+    <Botao
+      class="acao"
+      seta
+      data-ics
+      data-ics-uid={`sorteio-${ano}`}
+      data-ics-inicio={sorteio.data}
+      data-ics-duracao={sorteio.duracaoMinutos}
+      data-ics-titulo={`Sorteio dos grupos · ${torneio.nome}`}
+      data-ics-descricao={`Sorteio dos 4 grupos da ${torneio.edicao} do ${torneio.subtitulo}, no ${sorteio.local}.`}
+      data-ics-ficheiro={`sorteio-dos-grupos-${ano}.ics`}
+    >
+      Adicionar ao calendário
+    </Botao>
+  </div>
+</section>
+
+<script>
+  import { ligarBotoesCalendario } from '../../scripts/calendario';
+  import { agora } from '../../scripts/agora';
+
+  ligarBotoesCalendario();
+  // Estado dos marcos no momento em que a página abre (o HTML traz o estado do build).
+  const t = agora().getTime();
+  document.querySelectorAll<HTMLElement>('[data-marco]').forEach((li) => {
+    const limite = Number(li.dataset.limite);
+    if (!Number.isFinite(limite) || t < limite) return;
+    li.classList.add('passou');
+    const quando = li.querySelector<HTMLElement>('[data-quando-marco]');
+    if (quando && li.dataset.depois) quando.textContent = li.dataset.depois;
+  });
+</script>
+
+<style>
+  .envolvente {
+    position: relative;
+    z-index: 3; /* por cima do topo bordô */
+    margin-top: calc(-1 * var(--sobe-cartao));
+  }
+  .cartao-sorteio {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 28px;
+    padding: 20px 28px 20px 20px;
+    border-radius: 24px;
+    background: var(--branco);
+    box-shadow:
+      0 1px 2px rgb(42 20 24 / 0.06),
+      0 16px 40px rgb(42 20 24 / 0.14);
+  }
+  p {
+    margin: 0;
+  }
+
+  /* a) Bloco da data */
+  .data {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    padding: 12px 8px;
+    border-radius: 14px;
+    background: var(--bordo);
+    box-shadow:
+      inset 0 0 0 4px var(--bordo),
+      inset 0 0 0 5.5px var(--dourado);
+    color: var(--branco);
+    text-align: center;
+  }
+  .d-semana,
+  .d-hora {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--dourado-claro);
+  }
+  .d-dia {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 64px;
+    line-height: 0.95;
+  }
+  .d-mes {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .d-hora {
+    margin-top: 6px;
+  }
+
+  /* b) Título e texto */
+  h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 40px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .texto {
+    max-width: 64ch;
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+
+  /* c) Marcos: 3 pontos ligados por uma linha (bordô até ao sorteio, --linha depois) */
+  .marcos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 560px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .marco {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding-top: 20px;
+  }
+  .marco:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 12px;
+    right: -2px;
+    height: 2px;
+    background: var(--linha);
+  }
+  .marco-inscricoes::after {
+    background: var(--bordo) !important;
+  }
+  .ponto {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+  }
+  .marco-inscricoes .ponto {
+    background: var(--bordo);
+  }
+  .marco-sorteio .ponto {
+    background: var(--dourado);
+    box-shadow: 0 0 0 5px rgb(201 142 43 / 0.25);
+  }
+  .marco-apito .ponto {
+    background: var(--branco);
+    box-shadow: inset 0 0 0 2px var(--texto-2);
+  }
+  .m-nome {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .m-quando {
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .marco:global(.passou) .m-quando {
+    color: var(--texto);
+  }
+
+  /* d) Ação */
+  .cartao-sorteio > :global(.acao) {
+    border-radius: var(--raio-capsula);
+    white-space: nowrap;
+  }
+
+  /* Entra no fim da escadinha do topo (subida curta e opacidade). */
+  @media (prefers-reduced-motion: no-preference) {
+    .cartao-sorteio {
+      animation: cartao-entra 420ms cubic-bezier(0.2, 0.7, 0.2, 1) 600ms both;
+    }
+  }
+  @keyframes cartao-entra {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Telemóvel: data e título lado a lado; marcos e botão a toda a largura por baixo. */
+  @media (max-width: 1023.98px) {
+    .envolvente {
+      padding-inline: 20px;
+    }
+    .cartao-sorteio {
+      grid-template-columns: 84px minmax(0, 1fr);
+      gap: 16px 14px;
+      padding: 14px;
+      border-radius: 20px;
+    }
+    .data {
+      grid-row: span 2;
+      align-self: start;
+      padding: 10px 4px;
+    }
+    .d-dia {
+      font-size: 48px;
+    }
+    .d-mes {
+      font-size: 18px;
+    }
+    .d-semana,
+    .d-hora {
+      font-size: 12px;
+    }
+    h2 {
+      font-size: 30px;
+    }
+    .texto {
+      margin-top: -10px; /* junto ao título (a grelha tem 16px entre linhas) */
+      font-size: 15px;
+    }
+    .marcos {
+      grid-column: 1 / -1;
+      max-width: none;
+      margin-top: 0;
+    }
+    .corpo {
+      display: contents;
+    }
+    .corpo > h2,
+    .corpo > .texto {
+      grid-column: 2;
+    }
+    .corpo > h2 {
+      align-self: end;
+    }
+    .m-nome {
+      font-size: 13px;
+    }
+    .m-quando {
+      font-size: 12px;
+    }
+    .cartao-sorteio > :global(.acao) {
+      grid-column: 1 / -1;
+      width: 100%;
+    }
+  }
+</style>

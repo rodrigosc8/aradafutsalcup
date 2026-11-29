@@ -45,6 +45,13 @@
   --nav-folga: 16px;
   --nav-capsula: 62px;
   --nav-altura: calc(var(--nav-folga) + var(--nav-capsula));
+  /* Quanto o cartão do sorteio sobe por cima do topo bordô (página única). */
+  --sobe-cartao: 40px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --sobe-cartao: 72px;
+  }
 }
 
 /* Letra de recurso enquanto a Barlow Condensed carrega: Arial estreitada para a mesma largura
