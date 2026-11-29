@@ -4,6 +4,7 @@ import NavFlutuante from '../components/NavFlutuante.astro';
 import Rodape from '../components/Rodape.astro';
 import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
+import { inscricao, ligacoes } from '../data/ligacoes';
 ---
 
 <Base
@@ -14,8 +15,8 @@ import { torneio } from '../data/torneio';
   <main class="texto-legal">
     <h1>Privacidade</h1>
     <p class="resumo">
-      Em resumo: este site não tem contas, não pede dados pessoais e não usa cookies de rastreio nem ferramentas de
-      publicidade.
+      Em resumo: este site não tem contas, não guarda dados pessoais e não usa cookies de rastreio nem ferramentas de
+      publicidade. A inscrição das equipas faz-se num formulário externo (Google Forms).
     </p>
 
     <h2>Sem contas nem registos</h2>
@@ -23,6 +24,20 @@ import { torneio } from '../data/torneio';
       Não há login nem formulários que guardem dados no site. Não sabemos quem visita o site nem o que faz em cada
       página.
     </p>
+
+    {
+      inscricao.externo && (
+        <>
+          <h2>Inscrição das equipas</h2>
+          <p>
+            O botão “Inscrever equipa” abre um formulário do Google Forms, fora deste site. Os dados aí preenchidos (o
+            nome completo e o número do Cartão de Cidadão de cada jogador, exigidos pelo regulamento) são recebidos pela{' '}
+            {torneio.organizacao}, para a inscrição no torneio. O Google Forms tem a sua própria política de
+            privacidade.
+          </p>
+        </>
+      )
+    }
 
     <h2>A equipa que segues</h2>
     <p>
@@ -48,12 +63,13 @@ import { torneio } from '../data/torneio';
     <p>
       O site está alojado na Cloudflare, que, como qualquer serviço de alojamento, pode tratar dados técnicos (como o
       endereço IP) para entregar as páginas e proteger o site. Os links “Como chegar” e “Abrir no mapa”
-      abrem o Google Maps, que tem a sua própria política de privacidade.
+      abrem o Google Maps, e o link do Instagram abre o perfil da Junta: cada serviço tem a sua própria política de
+      privacidade.
     </p>
 
     <h2>Contacto</h2>
     <p>O site é da responsabilidade da {torneio.organizacao}. Para qualquer questão, contacta a Junta.</p>
-    <p class="acao"><PilulaLink href={torneio.links.contactos}>Contactos</PilulaLink></p>
+    <p class="acao"><PilulaLink href={ligacoes.contactos}>Contactos</PilulaLink></p>
   </main>
   <Rodape />
 </Base>

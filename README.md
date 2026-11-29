@@ -32,9 +32,8 @@ Domínios personalizados: `aradafutsalcup.pt` e `www.aradafutsalcup.pt`.
 
 ## Por preencher
 
-Em `src/data/torneio.ts`:
+Em `src/data/torneio.ts` (o link do formulário de inscrição está em `linkInscricao`):
 
-- `linkInscricao`: link do formulário de inscrição (enquanto vazio, "Inscrever equipa" abre um email para a Junta);
 - `morada`: morada do pavilhão (texto); o link do mapa está em `links.comoChegar`;
 - `primeiraEdicao.video`: link do vídeo de 2025 (as cápsulas "▶" passam a abri-lo);
 - `inicio`: hora do 1.º jogo, quando houver horários.

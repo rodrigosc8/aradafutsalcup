@@ -153,9 +153,9 @@ export const torneio = {
       'https://www.google.com/maps/place//data=!4m2!3m1!1s0xd2386e5b65f2c03:0x9ef1bdf853dc0f9c?sa=X&ved=1t:8290&ictx=111',
   },
 
-  // Link do formulário de inscrição (Google Forms). Ainda não existe: colocar aqui quando houver.
-  // Enquanto estiver vazio, os botões "Inscrever equipa" abrem um email para a Junta.
-  linkInscricao: '',
+  // Link do formulário de inscrição (Google Forms). Abre noutro separador.
+  // Se ficar vazio, os botões "Inscrever equipa" abrem um email para a Junta.
+  linkInscricao: 'https://forms.gle/6fSVbRUtCJ8AqcDT9',
   // Contactos da Junta. Campos vazios não aparecem.
   contactoEmail: 'geral@jf-arada.pt',
   telefone: '256 575 134',
