@@ -175,9 +175,11 @@ const semCatalogo = () => ({
 });
 
 // Cabeçalhos de segurança: public/_headers é copiado para dist/ e aqui completa-se a CSP.
-// Não há scripts nem <style> inline (vão todos para ficheiros: ver `build` e `vite` abaixo).
-// Os únicos estilos inline são atributos style="--variavel: valor" (variáveis CSS calculadas no
-// build); entram na CSP pelo hash ('unsafe-hashes' só em style-src-attr, nunca 'unsafe-inline').
+// - Scripts: nunca inline (vão todos para ficheiros: ver `vite` abaixo); script-src 'self'.
+// - CSS: inline em <style> (evita pedidos que bloqueiam a primeira pintura); cada bloco entra na
+//   CSP pelo seu hash em style-src.
+// - Atributos style="--variavel: valor" (variáveis CSS calculadas no build): pelo hash em
+//   style-src-attr, com 'unsafe-hashes'. Nunca 'unsafe-inline'.
 /** @returns {import('astro').AstroIntegration} */
 const cabecalhosSeguranca = () => ({
   name: 'cabecalhos-seguranca',
@@ -185,31 +187,39 @@ const cabecalhosSeguranca = () => ({
     'astro:build:done': async ({ dir }) => {
       const paginas = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.html'));
       const estilos = new Set();
+      const blocos = new Set();
       for (const f of paginas) {
         const html = await readFile(new URL(f, dir), 'utf8');
-        if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html) || /<style[\s>]/.test(html)) {
-          throw new Error(`CSP: ${f} tem <script> ou <style> inline (devem ir para ficheiros).`);
+        if (/<script(?![^>]*\bsrc=)[^>]*>/.test(html)) {
+          throw new Error(`CSP: ${f} tem um <script> inline (deve ir para um ficheiro).`);
         }
+        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
         for (const m of html.matchAll(/\sstyle="([^"]*)"/g)) {
           estilos.add(m[1].replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'));
         }
       }
-      const hashes = [...estilos]
-        .sort()
-        .map((v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`)
-        .join(' ');
+      const hash = (v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`;
+      const hashes = [...estilos].sort().map(hash).join(' ');
+      const hashesBlocos = [...blocos].map(hash).sort().join(' ');
       const ficheiro = new URL('_headers', dir);
       const texto = await readFile(ficheiro, 'utf8');
-      if (!texto.includes('__HASHES_STYLE_ATTR__')) throw new Error('_headers sem __HASHES_STYLE_ATTR__');
-      await writeFile(ficheiro, texto.replace('__HASHES_STYLE_ATTR__', hashes ? `'unsafe-hashes' ${hashes}` : "'none'"));
+      if (!texto.includes('__HASHES_STYLE_ATTR__') || !texto.includes('__HASHES_STYLE__')) {
+        throw new Error('_headers sem __HASHES_STYLE__ ou __HASHES_STYLE_ATTR__');
+      }
+      await writeFile(
+        ficheiro,
+        texto
+          .replace('__HASHES_STYLE_ATTR__', hashes ? `'unsafe-hashes' ${hashes}` : "'none'")
+          .replace('__HASHES_STYLE__', hashesBlocos),
+      );
     },
   },
 });
 
 export default defineConfig({
   site: 'https://aradafutsalcup.pt',
-  // CSP sem 'unsafe-inline': nenhum CSS nem JS fica inline no HTML.
-  build: { inlineStylesheets: 'never' },
+  // CSS inline (autorizado por hash na CSP); JS sempre em ficheiros. Nunca 'unsafe-inline'.
+  build: { inlineStylesheets: 'always' },
   vite: { build: { assetsInlineLimit: 0 } },
   integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha(), semCatalogo(), cabecalhosSeguranca()],
 });
