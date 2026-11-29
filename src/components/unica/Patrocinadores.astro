@@ -13,11 +13,11 @@ const oficial = torneio.patrocinadores.find((p) => p.patamar === 'oficial');
 // alturaMax: altura máxima do logótipo no computador (cartão menos moldura e margens interiores).
 const ALTURAS: Partial<Record<Patamar, number>> = { anual: 132, destaque: 96, cartaz: 68, parceiro: 52 };
 const GRUPOS: { patamar: Patamar; titulo: string; descricao?: string; estrela?: boolean }[] = [
-  { patamar: 'anual', titulo: 'Parceiros anuais', descricao: 'No pavilhão durante todo o ano', estrela: true },
-  { patamar: 'destaque', titulo: 'Destaque', descricao: 'Na lona Flash Interview', estrela: true },
-  { patamar: 'cartaz', titulo: 'Cartaz', descricao: 'No cartaz oficial do torneio' },
-  { patamar: 'parceiro', titulo: 'Parceiros', descricao: 'Na parede de patrocinadores' },
-  { patamar: 'apoiante', titulo: 'Apoiantes' },
+  { patamar: 'anual', titulo: 'Parceiros anuais', descricao: 'Estão connosco o ano inteiro, no torneio e no pavilhão', estrela: true },
+  { patamar: 'destaque', titulo: 'Destaque', descricao: 'Aparecem ao lado dos jogadores em cada entrevista', estrela: true },
+  { patamar: 'cartaz', titulo: 'Cartaz', descricao: 'Ajudaram a levar o torneio a toda a freguesia' },
+  { patamar: 'parceiro', titulo: 'Parceiros', descricao: 'Cada apoio conta para pôr o torneio de pé' },
+  { patamar: 'apoiante', titulo: 'Apoiantes', descricao: 'Pequenos gestos que fazem um grande torneio' },
 ];
 const grupos = GRUPOS.map((g) => ({ ...g, lista: torneio.patrocinadores.filter((p) => p.patamar === g.patamar) })).filter(
   (g) => g.lista.length > 0,
