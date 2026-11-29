@@ -3,10 +3,13 @@
 // de Natal de Arada", 3 páginas). Todo o conteúdo vem do PDF: os resumos, a tabela de duração,
 // os passos de desempate e os prémios só reorganizam o texto, não acrescentam regras.
 // Se o PDF mudar, atualizar também esta página.
+// Exceções (decididas pela organização depois do PDF): o prazo de inscrição vem de
+// torneio.fimInscricoes, o 3.º lugar é 180 € e a secção "Taça da Cerveja" é um regulamento à parte.
 import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
+import { diaDoMes } from '../scripts/datas';
 
 const seccoes = [
   { id: 'disposicoes-gerais', titulo: 'Disposições gerais' },
@@ -19,6 +22,7 @@ const seccoes = [
   { id: 'conduta', titulo: 'Conduta e disciplina' },
   { id: 'material', titulo: 'Material' },
   { id: 'premios', titulo: 'Prémios' },
+  { id: 'taca-da-cerveja', titulo: 'Taça da Cerveja' },
   { id: 'casos-omissos', titulo: 'Casos omissos' },
 ];
 const n = (id: string) => seccoes.findIndex((s) => s.id === id) + 1;
@@ -32,8 +36,9 @@ const resumo = [
   { valor: '2 × 15', unidade: 'min', texto: 'cada jogo da fase de grupos', secao: 'duracao' },
   { valor: '3 · 1 · 0', unidade: 'pontos', texto: 'vitória, empate e derrota', secao: 'pontuacao' },
   { valor: '450 €', unidade: '', texto: 'para o 1.º lugar', secao: 'premios' },
-  { valor: '19', unidade: 'dez', texto: 'último dia de inscrições', secao: 'inscricoes' },
+  { valor: String(Number(torneio.fimInscricoes.slice(8, 10))), unidade: 'dez', texto: 'último dia de inscrições', secao: 'inscricoes' },
   { valor: '10', unidade: 'min', texto: 'de tolerância para o início dos jogos', secao: 'conduta' },
+  { valor: 'Taça da Cerveja', unidade: '', texto: '1 cerveja = 1 ponto', secao: 'taca-da-cerveja', quebra: true },
 ];
 
 const fases = ['Fase de Grupos', 'Quartos-de-Final', 'Meias-Finais', 'Finais (3.º/4.º e 1.º/2.º lugar)'];
@@ -86,7 +91,7 @@ const premios = [
       {
         resumo.map((r) => (
           <li>
-            <span class="r-valor">
+            <span class:list={['r-valor', { quebra: r.quebra }]}>
               {r.valor}
               {r.unidade && <span class="r-unidade"> {r.unidade}</span>}
             </span>
@@ -141,10 +146,10 @@ const premios = [
         <div class="com-destaque">
           <p class="destaque-data"><span class="dd-num">19</span><span class="dd-txt">dezembro<br />prazo limite</span></p>
           <ul class="lista">
-            <li>O prazo limite para a inscrição de equipas e jogadores é o dia 19 de dezembro.</li>
+            <li>O prazo limite para a inscrição de equipas e jogadores é o dia {diaDoMes(torneio.fimInscricoes)}.</li>
             {/* TODO: o PDF não indica o valor da taxa de inscrição. */}
             <li>O pagamento da taxa de inscrição deverá ser efetuado no ato da mesma.</li>
-            <li>A lista de jogadores pode ser alterada até à data limite de inscrição (19 de dezembro).</li>
+            <li>A lista de jogadores pode ser alterada até à data limite de inscrição ({diaDoMes(torneio.fimInscricoes)}).</li>
             <li>
               É obrigatória a apresentação do Nome Completo e Número de Cartão de Cidadão de cada jogador para a
               formalização da ficha oficial de inscrição.
@@ -334,6 +339,44 @@ const premios = [
       </section>
 
       {/* 11 */}
+      <section class="seccao" id="taca-da-cerveja" aria-labelledby="t-taca-da-cerveja">
+        <h2 id="t-taca-da-cerveja"><span class="num">{n('taca-da-cerveja')}</span>{t('taca-da-cerveja')}</h2>
+        <p class="cerveja">
+          <span class="cv-parte"><span class="p-num">1</span><span>cerveja</span></span>
+          <span class="cv-igual">=</span>
+          <span class="cv-parte"><span class="p-num">1</span><span>ponto</span></span>
+        </p>
+        <h3>Objetivo</h3>
+        <p class="lead">
+          A Taça da Cerveja pretende promover o convívio e o espírito de competição entre as equipas participantes no
+          torneio.
+        </p>
+        <h3>Como funciona</h3>
+        <ul class="lista">
+          <li>Todos os jogadores, adeptos e visitantes podem apoiar a sua equipa preferida.</li>
+          <li>Ao comprar uma cerveja no bar, devem indicar a equipa que pretendem apoiar.</li>
+          <li>Cada cerveja vendida corresponde a 1 ponto para a equipa escolhida.</li>
+          <li>Apenas as cervejas contam para esta competição; todos os restantes produtos vendidos no bar ficam excluídos.</li>
+        </ul>
+        <h3>Contabilização</h3>
+        <ul class="lista">
+          <li>Cada cerveja será registada a favor da equipa indicada pelo comprador.</li>
+          <li>A organização será responsável pelo registo e controlo dos pontos.</li>
+          <li>A classificação será atualizada ao longo do torneio.</li>
+        </ul>
+        <h3>Vencedor</h3>
+        <p class="lead">No final do torneio, será vencedora a equipa que acumular o maior número de pontos.</p>
+        <h3>Prémio</h3>
+        <p class="lead">A equipa vencedora receberá a Taça da Cerveja.</p>
+        <h3>Disposições finais</h3>
+        <p class="lead">
+          A organização será responsável pela validação dos registos e pela resolução de eventuais situações não
+          previstas neste regulamento.
+        </p>
+        <p class="nota">A venda de bebidas alcoólicas é proibida a menores de 18 anos.</p>
+      </section>
+
+      {/* 12 */}
       <section class="seccao" id="casos-omissos" aria-labelledby="t-casos-omissos">
         <h2 id="t-casos-omissos"><span class="num">{n('casos-omissos')}</span>{t('casos-omissos')}</h2>
         <ul class="lista">
@@ -420,6 +463,10 @@ const premios = [
     line-height: 1;
     color: var(--bordo);
     white-space: nowrap;
+  }
+  .r-valor.quebra {
+    font-size: 26px;
+    white-space: normal;
   }
   .r-unidade {
     font-size: 18px;
@@ -712,6 +759,32 @@ const premios = [
     font-size: 44px;
     line-height: 1;
     color: var(--bordo);
+  }
+  /* Taça da Cerveja: "1 cerveja = 1 ponto", no estilo dos blocos da pontuação */
+  .cerveja {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin: 16px 0 0;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--papel);
+  }
+  .cv-parte {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .cv-igual {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1;
+    color: var(--texto-2);
   }
   .passos {
     display: grid;
