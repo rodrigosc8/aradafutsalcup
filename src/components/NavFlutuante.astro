@@ -62,7 +62,13 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
   </header>
 </div>
 
-<nav class:list={['nav-baixo so-telemovel', { unica: paginaUnica }]} aria-label="Navegação principal">
+{/* No Início (página única), a cápsula de baixo espera que os botões do topo saiam do ecrã, para
+    não tapar o topo no primeiro ecrã. Sem JavaScript, fica sempre visível (noscript). */}
+<nav
+  class:list={['nav-baixo so-telemovel', { unica: paginaUnica, espera: semCabecalhoMovel }]}
+  aria-label="Navegação principal"
+  data-nav-baixo
+>
   {
     paginaUnica ? (
       <>
@@ -87,7 +93,30 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
   }
 </nav>
 
+{
+  semCabecalhoMovel && (
+    <noscript>
+      <style is:inline>
+        .nav-baixo.espera {
+          transform: none;
+          opacity: 1;
+          visibility: visible;
+        }
+      </style>
+    </noscript>
+  )
+}
+
 <script>
+  // Telemóvel, Início: a cápsula de baixo aparece quando os botões do topo já ficaram para trás.
+  const navBaixo = document.querySelector<HTMLElement>('[data-nav-baixo].espera');
+  const botoesTopo = document.querySelector<HTMLElement>('.topo-unico .acoes');
+  const mostrarNavBaixo = () => {
+    if (!navBaixo || !botoesTopo) return;
+    navBaixo.classList.toggle('visivel', botoesTopo.getBoundingClientRect().bottom < 0);
+  };
+  if (navBaixo && !botoesTopo) navBaixo.classList.add('visivel');
+
   // Computador: depois de descer 40px, a cápsula encolhe um pouco e ganha sombra.
   const topo = document.querySelector<HTMLElement>('.topo');
   let pedido = 0;
@@ -144,6 +173,7 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
     pedido = requestAnimationFrame(() => {
       pedido = 0;
       marcarRolagem();
+      mostrarNavBaixo();
       if (seccoes.length) marcar(seccaoAtual());
     });
   };
@@ -181,6 +211,31 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
   }
   .nav-baixo .indicador {
     bottom: 10px;
+  }
+  /* À espera (Início, primeiro ecrã): escondida por baixo; desliza para cima ao aparecer. */
+  .nav-baixo.espera {
+    transform: translateY(calc(100% + 32px));
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 200ms ease,
+      visibility 0s linear 320ms;
+  }
+  .nav-baixo.espera:global(.visivel) {
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 200ms ease,
+      visibility 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-baixo.espera,
+    .nav-baixo.espera:global(.visivel) {
+      transition: none;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .indicador:global(.pronto) {
