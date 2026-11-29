@@ -4,3 +4,7 @@ dist/
 .env
 .env.*
 .DS_Store
+
+# Ficheiros do Windows
+desktop.ini
+Thumbs.db

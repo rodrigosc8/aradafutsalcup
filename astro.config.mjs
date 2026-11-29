@@ -1,11 +1,17 @@
 // @ts-check
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'astro/config';
+import sharp from 'sharp';
 import { torneio } from './src/data/torneio.ts';
 
 // Site 100% estático, servido pelo Cloudflare Workers (static assets) a partir de dist/.
+const paginaUnica = torneio.fase === 'pre-sorteio' && !torneio.modoRevisao;
+
 // No modo de revisão (torneio.modoRevisao) gera um robots.txt que bloqueia tudo.
-// Fora desse modo não gera robots.txt (o site fica indexável, como antes).
+// Fora desse modo não gera robots.txt (o site fica indexável).
 /** @returns {import('astro').AstroIntegration} */
 const robotsRevisao = () => ({
   name: 'robots-revisao',
@@ -17,7 +23,144 @@ const robotsRevisao = () => ({
   },
 });
 
+// Antes do sorteio o site é uma só página: as páginas que ainda não têm conteúdo redirecionam
+// (301) para o Início ou para a secção certa. Na fase 'grupos' não há _redirects.
+/** @returns {import('astro').AstroIntegration} */
+const redirecionamentos = () => ({
+  name: 'redirecionamentos-pagina-unica',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      if (!paginaUnica) return;
+      const regras = [
+        ['/jogos', '/'],
+        ['/grupos', '/'],
+        ['/cromos', '/'],
+        ['/patrocinar', '/#patrocinadores'],
+        ['/contactos', '/#local'],
+      ];
+      const linhas = regras.flatMap(([de, para]) => [`${de} ${para} 301`, `${de}/ ${para} 301`]);
+      await writeFile(new URL('_redirects', dir), `${linhas.join('\n')}\n`);
+    },
+  },
+});
+
+/** WOFF (1) → TTF, para o Pango (sharp) usar as fontes do site na imagem de partilha. */
+function woffParaTtf(/** @type {Buffer} */ buf) {
+  const n = buf.readUInt16BE(12);
+  const tabelas = Array.from({ length: n }, (_, i) => {
+    const o = 44 + i * 20;
+    return {
+      tag: buf.readUInt32BE(o),
+      offset: buf.readUInt32BE(o + 4),
+      comprimido: buf.readUInt32BE(o + 8),
+      original: buf.readUInt32BE(o + 12),
+      checksum: buf.readUInt32BE(o + 16),
+    };
+  });
+  let entradas = 1;
+  let seletor = 0;
+  while (entradas * 2 <= n) {
+    entradas *= 2;
+    seletor++;
+  }
+  const cabeca = Buffer.alloc(12 + 16 * n);
+  cabeca.writeUInt32BE(buf.readUInt32BE(4), 0);
+  cabeca.writeUInt16BE(n, 4);
+  cabeca.writeUInt16BE(entradas * 16, 6);
+  cabeca.writeUInt16BE(seletor, 8);
+  cabeca.writeUInt16BE(n * 16 - entradas * 16, 10);
+  const partes = [cabeca];
+  let pos = cabeca.length;
+  tabelas.forEach((t, i) => {
+    const bruto = buf.subarray(t.offset, t.offset + t.comprimido);
+    const dados = t.comprimido < t.original ? inflateSync(bruto) : bruto;
+    const o = 12 + i * 16;
+    cabeca.writeUInt32BE(t.tag, o);
+    cabeca.writeUInt32BE(t.checksum, o + 4);
+    cabeca.writeUInt32BE(pos, o + 8);
+    cabeca.writeUInt32BE(t.original, o + 12);
+    const enchimento = (4 - (dados.length % 4)) % 4;
+    partes.push(dados, Buffer.alloc(enchimento));
+    pos += dados.length + enchimento;
+  });
+  return Buffer.concat(partes);
+}
+
+// Imagem de partilha (og:image, 1200×630): a foto dos vencedores à direita, a desvanecer para o
+// bordô à esquerda, o nome do torneio, as datas e (antes do sorteio) "Inscrições abertas".
+/** @returns {import('astro').AstroIntegration} */
+const imagemPartilha = () => ({
+  name: 'imagem-partilha',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const L = 1200;
+      const A = 630;
+      const raiz = new URL('./', import.meta.url);
+      const fonte = join(tmpdir(), 'aradafutsalcup-barlow-condensed-800.ttf');
+      await writeFile(
+        fonte,
+        woffParaTtf(
+          await readFile(
+            new URL('node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff', raiz),
+          ),
+        ),
+      );
+      const texto = async (/** @type {string} */ markup, /** @type {number} */ tamanho, largura = 640) =>
+        sharp({
+          text: { text: markup, font: `Barlow Condensed ExtraBold, ${tamanho}`, fontfile: fonte, rgba: true, dpi: 72, width: largura },
+        })
+          .png()
+          .toBuffer({ resolveWithObject: true });
+
+      // Foto: 760px da direita, com máscara (transparente à esquerda e nas pontas de cima e de baixo).
+      const larguraFoto = 760;
+      const mascara = Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${larguraFoto}" height="${A}">
+          <defs>
+            <linearGradient id="h" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+              <stop offset="0.25" stop-color="#fff" stop-opacity="0.35"/>
+              <stop offset="0.6" stop-color="#fff" stop-opacity="1"/>
+            </linearGradient>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#h)"/>
+        </svg>`,
+      );
+      const foto = await sharp(await readFile(new URL('src/assets/img/vencedores-2025.jpg', raiz)))
+        .resize(larguraFoto, A, { fit: 'cover', position: 'attention' })
+        .ensureAlpha()
+        .composite([{ input: mascara, blend: 'dest-in' }])
+        .png()
+        .toBuffer();
+
+      const nome = await texto('<span foreground="#ffffff">ABÍLIO PINTO\nFUTSAL CUP</span>', 112);
+      const datas = await texto(`<span foreground="#ffffff">21–27 DEZEMBRO · PAVILHÃO DE ARADA</span>`, 34);
+      const camadas = [
+        { input: foto, left: L - larguraFoto, top: 0 },
+        { input: nome.data, left: 72, top: 140 },
+        { input: datas.data, left: 72, top: 140 + nome.info.height + 28 },
+      ];
+      if (paginaUnica) {
+        const etiqueta = await texto('<span foreground="#7a1e2c">INSCRIÇÕES ABERTAS</span>', 34);
+        const larguraEtiqueta = etiqueta.info.width + 48;
+        const fundo = Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${larguraEtiqueta}" height="64"><rect width="100%" height="100%" rx="32" fill="#ffffff"/></svg>`,
+        );
+        const topoEtiqueta = 140 + nome.info.height + 28 + datas.info.height + 36;
+        camadas.push(
+          { input: fundo, left: 72, top: topoEtiqueta },
+          { input: etiqueta.data, left: 72 + 24, top: topoEtiqueta + Math.round((64 - etiqueta.info.height) / 2) },
+        );
+      }
+      await sharp({ create: { width: L, height: A, channels: 3, background: '#7a1e2c' } })
+        .composite(camadas)
+        .png()
+        .toFile(new URL('og.png', dir).pathname);
+    },
+  },
+});
+
 export default defineConfig({
   site: 'https://aradafutsalcup.pt',
-  integrations: [robotsRevisao()],
+  integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha()],
 });

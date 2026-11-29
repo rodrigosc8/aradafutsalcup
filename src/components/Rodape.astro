@@ -7,6 +7,7 @@
 import Botao from './Botao.astro';
 import Logo from './Logo.astro';
 import { torneio } from '../data/torneio';
+import { paginaUnica } from '../data/ligacoes';
 
 interface Props {
   /** Sem margem por cima no computador (quando vem logo a seguir a uma faixa, ex.: patamares). */
@@ -16,25 +17,45 @@ const { colado = false } = Astro.props;
 const ano = torneio.dias[0].slice(0, 4);
 const { links } = torneio;
 
-const colunas = [
-  {
-    titulo: 'Torneio',
-    itens: [
-      { texto: 'Jogos', href: '/jogos' },
-      { texto: 'Grupos', href: '/grupos' },
-      { texto: 'Cromos', href: '/cromos' },
-      { texto: 'Regulamento', href: links.regulamento },
-    ],
-  },
-  {
-    titulo: 'Informação',
-    itens: [
-      { texto: 'Patrocinar', href: links.patamares },
-      { texto: 'Contactos', href: links.contactos },
-      { texto: 'Como chegar', href: links.comoChegar },
-    ],
-  },
-];
+// Na página única (antes do sorteio), as colunas apontam para as secções do Início.
+const colunas = paginaUnica
+  ? [
+      {
+        titulo: 'Torneio',
+        itens: [
+          { texto: 'Inscrição', href: '/#inscricao' },
+          { texto: 'Como funciona', href: '/#torneio' },
+          { texto: 'Regulamento', href: links.regulamento },
+        ],
+      },
+      {
+        titulo: 'Informação',
+        itens: [
+          { texto: 'Patrocinadores', href: '/#patrocinadores' },
+          { texto: 'Contactos', href: '/#local' },
+          { texto: 'Como chegar', href: links.comoChegar },
+        ],
+      },
+    ]
+  : [
+      {
+        titulo: 'Torneio',
+        itens: [
+          { texto: 'Jogos', href: '/jogos' },
+          { texto: 'Grupos', href: '/grupos' },
+          { texto: 'Jogadores', href: '/cromos' },
+          { texto: 'Regulamento', href: links.regulamento },
+        ],
+      },
+      {
+        titulo: 'Informação',
+        itens: [
+          { texto: 'Patrocinar', href: links.patamares },
+          { texto: 'Contactos', href: links.contactos },
+          { texto: 'Como chegar', href: links.comoChegar },
+        ],
+      },
+    ];
 ---
 
 <footer class:list={['rodape', { colado }]}>

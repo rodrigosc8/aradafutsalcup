@@ -1,0 +1,68 @@
+---
+// Separador de dia ("Seg 21"): o mesmo na página Jogos (botão com aria-pressed) e no "Como funciona"
+// da página única (sem `iso`: não clicável). `apagado`: dia sem jogos (cinza, sem fundo).
+interface Props {
+  semana: string;
+  numero: number;
+  /** Com `iso`, é um botão que escolhe o dia. */
+  iso?: string;
+  ativo?: boolean;
+  apagado?: boolean;
+  /** Texto para leitores de ecrã, a seguir ao dia (ex.: "de dezembro, grupos"). */
+  descricao?: string;
+}
+const { semana, numero, iso, ativo = false, apagado = false, descricao } = Astro.props;
+const Elemento = iso ? 'button' : 'span';
+---
+
+<Elemento
+  type={iso ? 'button' : undefined}
+  class:list={['separador', { apagado, estatico: !iso }]}
+  aria-pressed={iso ? String(ativo) : undefined}
+  aria-controls={iso ? `jogos-${iso}` : undefined}
+  data-separador={iso}
+>
+  {semana} <span class="numero">{numero}</span>
+  {descricao && <span class="visually-hidden">{descricao}</span>}
+</Elemento>
+
+<style>
+  .separador {
+    position: relative; /* prende o texto para leitores de ecrã (visually-hidden) ao botão */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3em;
+    min-height: 52px;
+    min-width: 86px;
+    padding: 0 16px;
+    border: 1.5px solid var(--linha);
+    border-radius: var(--raio-botao);
+    background: var(--branco);
+    color: var(--texto);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  button.separador {
+    cursor: pointer;
+  }
+  button.separador:hover {
+    border-color: var(--bordo);
+  }
+  .separador[aria-pressed='true'] {
+    border-color: var(--bordo);
+    background: var(--bordo);
+    color: var(--branco);
+  }
+  .apagado {
+    border-style: dashed;
+    background: transparent;
+    color: var(--texto-2);
+  }
+  .numero {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+  }
+</style>

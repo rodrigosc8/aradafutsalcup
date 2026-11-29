@@ -1,0 +1,300 @@
+---
+// #patrocinadores: faixa do parceiro oficial e os grupos por patamar. Os cartões não são links.
+// Nenhum valor (preço) de patrocínio aparece aqui.
+import Icone from '../Icone.astro';
+import TituloSeccao from './TituloSeccao.astro';
+import { torneio, type Patamar } from '../../data/torneio';
+
+const total = torneio.patrocinadores.length;
+const oficial = torneio.patrocinadores.find((p) => p.patamar === 'oficial');
+
+const GRUPOS: { patamar: Patamar; titulo: string; descricao?: string; estrela?: boolean }[] = [
+  { patamar: 'anual', titulo: 'Parceiros anuais', descricao: 'No pavilhão durante todo o ano', estrela: true },
+  { patamar: 'destaque', titulo: 'Destaque', descricao: 'Na lona Flash Interview', estrela: true },
+  { patamar: 'cartaz', titulo: 'Cartaz', descricao: 'No cartaz oficial do torneio' },
+  { patamar: 'parceiro', titulo: 'Parceiros', descricao: 'Na parede de patrocinadores' },
+  { patamar: 'apoiante', titulo: 'Apoiantes' },
+];
+const grupos = GRUPOS.map((g) => ({ ...g, lista: torneio.patrocinadores.filter((p) => p.patamar === g.patamar) })).filter(
+  (g) => g.lista.length > 0,
+);
+---
+
+<section class="contentor seccao" id="patrocinadores" aria-labelledby="titulo-patrocinadores">
+  <TituloSeccao
+    id="titulo-patrocinadores"
+    titulo="Patrocinadores"
+    apoio={`Obrigado às ${total} empresas e pessoas que apoiam esta edição.`}
+  />
+
+  {
+    oficial && (
+      <div class="faixa-oficial">
+        <p class="oficial-nome">{oficial.nome}</p>
+        <p class="oficial-texto">Parceiro oficial. Dá nome à {torneio.edicao} do torneio.</p>
+      </div>
+    )
+  }
+
+  {
+    grupos.map((g) => (
+      <section class:list={['grupo', `grupo-${g.patamar}`]} aria-labelledby={`titulo-${g.patamar}`}>
+        <div class="grupo-cabeca">
+          <h3 id={`titulo-${g.patamar}`}>{g.titulo}</h3>
+          {g.descricao && <p class="grupo-descricao">{g.descricao}</p>}
+        </div>
+        {g.patamar === 'apoiante' ? (
+          <ul class="nomes">
+            {g.lista.map((p) => (
+              <li>{p.nome}</li>
+            ))}
+          </ul>
+        ) : (
+          <ul class="logos">
+            {g.lista.map((p) => (
+              <li class="cartao-logo">
+                <div class="interior">
+                  {p.logo ? (
+                    <img src={p.logo} alt={p.nome} loading="lazy" decoding="async" />
+                  ) : (
+                    <span class="sem-logo">{p.nome}</span>
+                  )}
+                  {g.estrela && <Icone nome="estrela" tamanho={14} class="estrela" />}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ))
+  }
+
+  <p class="apoiar">
+    Quer apoiar um próximo evento no pavilhão?{' '}
+    <a href="#local">Fale com a Junta<Icone nome="seta" tamanho={14} /></a>
+  </p>
+</section>
+
+<style>
+  p {
+    margin: 0;
+  }
+
+  /* Faixa do parceiro oficial */
+  .faixa-oficial {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 40px;
+    margin-top: 40px;
+    padding: 44px 56px;
+    border-radius: 20px;
+    background: var(--azul-ap);
+    /* Fio dourado interior a 8px da borda. */
+    box-shadow:
+      inset 0 0 0 8px var(--azul-ap),
+      inset 0 0 0 9.5px var(--dourado);
+    color: var(--branco);
+  }
+  .oficial-nome {
+    font-family: 'Montserrat', var(--font-body);
+    font-style: italic;
+    font-weight: 800;
+    font-size: 80px;
+    line-height: 1;
+    letter-spacing: -0.01em;
+  }
+  .oficial-texto {
+    max-width: 30ch;
+    font-size: 18px;
+    line-height: 1.45;
+    color: var(--azul-ap-claro);
+  }
+
+  /* Grupos */
+  .grupo {
+    margin-top: 48px;
+  }
+  .grupo-cabeca {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 24px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--linha);
+  }
+  h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .grupo-descricao {
+    font-size: 16px;
+    color: var(--texto-2);
+  }
+  .logos {
+    display: grid;
+    grid-template-columns: repeat(var(--colunas, 2), minmax(0, 1fr));
+    gap: 16px;
+    margin: 20px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grupo-anual {
+    --colunas: 2;
+    --altura: 200px;
+  }
+  .grupo-destaque {
+    --colunas: 2;
+    --altura: 150px;
+  }
+  .grupo-cartaz {
+    --colunas: 3;
+    --altura: 104px;
+  }
+  .grupo-parceiro {
+    --colunas: 7;
+    --altura: 80px;
+  }
+  .grupo-parceiro .logos {
+    gap: 12px;
+  }
+
+  /* Cartão do logótipo: branco, 6px de moldura e fio dourado interior. */
+  .cartao-logo {
+    height: var(--altura);
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--branco);
+    box-shadow: var(--sombra-cromo);
+  }
+  .interior {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: calc(var(--altura) * 0.12) 16px;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1.5px var(--dourado);
+  }
+  .grupo-cartaz .interior,
+  .grupo-parceiro .interior {
+    padding: 8px 12px;
+  }
+  .interior img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    object-fit: contain;
+  }
+  .sem-logo {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(14px, calc(var(--altura) * 0.2), 28px);
+    line-height: 1.05;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .interior :global(.estrela) {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+
+  .nomes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    text-transform: uppercase;
+  }
+
+  .apoiar {
+    margin-top: 48px;
+    font-size: 17px;
+    color: var(--texto-2);
+  }
+  .apoiar a {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--bordo);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .apoiar a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 1023.98px) {
+    .faixa-oficial {
+      flex-direction: column;
+      align-items: flex-start;
+      margin-top: 24px;
+      padding: 32px 28px;
+    }
+    .oficial-nome {
+      font-size: 48px;
+    }
+    .oficial-texto {
+      font-size: 16px;
+    }
+    .grupo {
+      margin-top: 36px;
+    }
+    h3 {
+      font-size: 24px;
+    }
+    .grupo-descricao {
+      font-size: 15px;
+    }
+    .logos {
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .grupo-anual {
+      --colunas: 1;
+      --altura: 160px;
+    }
+    .grupo-destaque {
+      --altura: 112px;
+    }
+    .grupo-cartaz {
+      --colunas: 2;
+      --altura: 88px;
+    }
+    /* Parceiros: 3 por linha, a última centrada. */
+    .grupo-parceiro .logos {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .grupo-parceiro .cartao-logo {
+      flex: 0 0 calc((100% - 20px) / 3);
+      --altura: 72px;
+    }
+    .grupo-cartaz .interior {
+      padding: 10px 12px;
+    }
+    .nomes {
+      font-size: 20px;
+    }
+    .apoiar {
+      margin-top: 36px;
+      font-size: 16px;
+    }
+  }
+</style>

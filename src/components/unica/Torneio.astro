@@ -1,0 +1,276 @@
+---
+// #torneio: "Como funciona". Os dias de jogo com o mesmo separador da página Jogos (não clicáveis),
+// agrupados por fase; no computador, os dias de Natal sem jogos ficam entre os grupos e os quartos.
+// Depois, os prémios e as regras principais.
+import Botao from '../Botao.astro';
+import Icone from '../Icone.astro';
+import SeparadorDia from '../SeparadorDia.astro';
+import TituloSeccao from './TituloSeccao.astro';
+import { torneio } from '../../data/torneio';
+
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const FASES: Record<string, { nome: string; texto: string }> = {
+  grupos: {
+    nome: 'Fase de grupos',
+    texto: '4 grupos de 4 equipas. Passam os 2 primeiros de cada grupo. Jogos de 2 × 15 min.',
+  },
+  quartos: { nome: 'Quartos-de-final', texto: 'Os 8 apurados, em eliminatória. 2 × 15 min.' },
+  finais: { nome: 'Meias-finais e finais', texto: 'Meias-finais, 3.º e 4.º lugar e a final. 2 × 20 min.' },
+  pausa: { nome: 'Natal', texto: 'Sem jogos.' },
+};
+
+// Todos os dias do primeiro ao último (torneio.dias); os que não têm jogos são a pausa de Natal.
+type Dia = { iso: string; semana: string; numero: number; fase: string };
+const dias: Dia[] = [];
+const fim = Date.parse(`${torneio.dias.at(-1)}T12:00:00Z`);
+for (let t = Date.parse(`${torneio.dias[0]}T12:00:00Z`); t <= fim; t += 86_400_000) {
+  const d = new Date(t);
+  const iso = d.toISOString().slice(0, 10);
+  const i = torneio.dias.indexOf(iso);
+  dias.push({ iso, semana: SEMANA[d.getUTCDay()], numero: d.getUTCDate(), fase: i >= 0 ? torneio.fases[i] : 'pausa' });
+}
+// Dias consecutivos da mesma fase, juntos.
+const fases = dias.reduce<{ fase: string; dias: Dia[] }[]>((acc, d) => {
+  if (acc.at(-1)?.fase === d.fase) acc.at(-1)!.dias.push(d);
+  else acc.push({ fase: d.fase, dias: [d] });
+  return acc;
+}, []);
+const colunas = fases.map((f) => (f.fase === 'pausa' ? 'auto' : `minmax(${f.dias.length * 86 + (f.dias.length - 1) * 8}px, ${f.dias.length}fr)`));
+
+const premios = [
+  { pos: '1', lugar: '1.º lugar', valor: '450 €' },
+  { pos: '2', lugar: '2.º lugar', valor: '300 €' },
+  { pos: '3', lugar: '3.º lugar', valor: '150 €' },
+];
+const individuais = ['Melhor jogador', 'Melhor guarda-redes', 'Prémio fair-play (equipa)'];
+const regras = [
+  'Vitória 3 pontos, empate 1, derrota 0.',
+  'Até 12 jogadores por equipa, com equipamento numerado.',
+  'Tolerância de 10 minutos para o início de cada jogo.',
+  'Arbitragem da organização. As decisões são finais.',
+];
+---
+
+<section class="contentor seccao" id="torneio" aria-labelledby="titulo-torneio-funciona">
+  <TituloSeccao
+    id="titulo-torneio-funciona"
+    titulo="Como funciona"
+    apoio="Cinco dias de jogos no Pavilhão de Arada, com pausa no Natal. Os horários saem com o sorteio."
+  />
+
+  <ol class="fases" style={`--colunas: ${colunas.join(' ')}`}>
+    {
+      fases.map((f) => (
+        <li class:list={['fase', { pausa: f.fase === 'pausa' }]} aria-hidden={f.fase === 'pausa' ? 'true' : undefined}>
+          <div class="dias">
+            {f.dias.map((d) => (
+              <SeparadorDia
+                semana={d.semana}
+                numero={d.numero}
+                apagado={f.fase === 'pausa'}
+                descricao={f.fase === 'pausa' ? undefined : 'de dezembro'}
+              />
+            ))}
+          </div>
+          <p class="fase-nome">{FASES[f.fase].nome}</p>
+          <p class="fase-texto">{FASES[f.fase].texto}</p>
+        </li>
+      ))
+    }
+  </ol>
+
+  <div class="cartoes">
+    <section class="cartao" aria-labelledby="titulo-premios">
+      <h3 id="titulo-premios">Prémios</h3>
+      <table class="premios">
+        <caption class="visually-hidden">Prémios do torneio</caption>
+        <tbody>
+          {
+            premios.map((p) => (
+              <tr class:list={{ primeiro: p.pos === '1' }}>
+                <td class="pos">{p.pos}</td>
+                <th scope="row">{p.lugar}</th>
+                <td class="valor">{p.valor}</td>
+              </tr>
+            ))
+          }
+          {
+            individuais.map((nome) => (
+              <tr>
+                <td class="pos">
+                  <Icone nome="estrela" tamanho={16} />
+                </td>
+                <th scope="row" colspan="2">{nome}</th>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-regras">
+      <h3 id="titulo-regras">Regras principais</h3>
+      <ul class="regras">
+        {regras.map((r) => <li>{r}</li>)}
+      </ul>
+      <Botao variante="secundario" href={torneio.links.regulamento}>Ler o regulamento</Botao>
+    </section>
+  </div>
+</section>
+
+<style>
+  p {
+    margin: 0;
+  }
+  .fases {
+    display: grid;
+    grid-template-columns: var(--colunas);
+    gap: 24px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .dias {
+    display: flex;
+    gap: 8px;
+  }
+  .fase-nome {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 2px solid var(--bordo);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  .fase-texto {
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+  .pausa .fase-nome {
+    border-top: 2px dotted var(--texto-2);
+    color: var(--texto-2);
+  }
+
+  .cartoes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin-top: 40px;
+  }
+  .cartao {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 28px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+
+  /* Prémios: no estilo das linhas da classificação */
+  .premios {
+    width: 100%;
+    margin-top: 16px;
+    border-collapse: collapse;
+  }
+  .premios td,
+  .premios th {
+    padding: 12px 0;
+    border-top: 1px solid var(--linha);
+    text-align: left;
+    vertical-align: middle;
+  }
+  .premios tr:first-child > * {
+    border-top: 0;
+  }
+  .premios th {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .pos {
+    width: 36px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--texto-2);
+  }
+  .valor {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    text-align: right !important;
+    white-space: nowrap;
+  }
+  .primeiro .pos,
+  .primeiro .valor {
+    color: var(--bordo);
+  }
+  .primeiro .valor {
+    font-size: 32px;
+  }
+  .primeiro th {
+    font-weight: 800;
+  }
+
+  .regras {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 20px 0 24px;
+    padding: 0;
+    list-style: none;
+  }
+  .regras li {
+    position: relative;
+    padding-left: 20px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .regras li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--bordo);
+  }
+
+  @media (max-width: 1023.98px) {
+    .fases {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      margin-top: 24px;
+    }
+    .pausa {
+      display: none;
+    }
+    .dias :global(.separador) {
+      flex: 1;
+      min-width: 0;
+      max-width: 120px;
+    }
+    .cartoes {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      margin-top: 32px;
+    }
+    .cartao {
+      padding: 24px 20px;
+    }
+  }
+</style>

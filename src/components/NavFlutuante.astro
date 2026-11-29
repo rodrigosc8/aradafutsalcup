@@ -2,10 +2,15 @@
 // Navegação flutuante.
 // - Computador (≥ 1024px): cápsula branca sticky no topo com logótipo, itens e seletor de equipa.
 // - Telemóvel: cabeçalho com logótipo e seletor; cápsula com os 4 itens fixa em baixo.
+// Em 'pre-sorteio' (página única): âncoras das secções do Início e "Inscrever equipa ›" no lugar do
+// seletor; no telemóvel, a cápsula de baixo tem "Inscrever ›" (bordô, mais larga) e 3 âncoras.
 import Logo from './Logo.astro';
 import SeletorEquipa from './SeletorEquipa.astro';
+import Botao from './Botao.astro';
+import Icone from './Icone.astro';
 // Antes do sorteio não há equipas: o seletor "Sigo: equipa" fica escondido.
 import { equipas, haSorteio } from '../data/fonte';
+import { ancoras, atributosInscricao, inscricao, paginaUnica } from '../data/ligacoes';
 
 export type ItemNav = 'inicio' | 'jogos' | 'grupos' | 'cromos';
 
@@ -14,40 +19,61 @@ interface Props {
   atual?: ItemNav;
   /** Telemóvel: cabeçalho sobre a faixa bordô do destaque (texto claro). Usado no Início. */
   sobreDestaque?: boolean;
+  /** Telemóvel: sem o cabeçalho de cima (o topo da página única tem a sua própria marca). */
+  semCabecalhoMovel?: boolean;
 }
-const { atual, sobreDestaque = false } = Astro.props;
+const { atual, sobreDestaque = false, semCabecalhoMovel = false } = Astro.props;
 
 const itens: { id: ItemNav; texto: string; href: string }[] = [
   { id: 'inicio', texto: 'Início', href: '/' },
   { id: 'jogos', texto: 'Jogos', href: '/jogos' },
   { id: 'grupos', texto: 'Grupos', href: '/grupos' },
-  { id: 'cromos', texto: 'Cromos', href: '/cromos' },
+  { id: 'cromos', texto: 'Jogadores', href: '/cromos' },
 ];
 ---
 
-<div class:list={['topo', { 'sobre-destaque': sobreDestaque }]}>
+<div class:list={['topo', { 'sobre-destaque': sobreDestaque, 'sem-cabecalho-movel': semCabecalhoMovel }]}>
   <header class="cabecalho">
     <Logo />
     <nav class="nav-topo so-computador" aria-label="Navegação principal">
       {
-        itens.map((i) => (
-          <a href={i.href} aria-current={i.id === atual ? 'page' : undefined}>
-            {i.texto}
-          </a>
-        ))
+        paginaUnica
+          ? ancoras.map((a) => <a href={`/#${a.id}`}>{a.texto}</a>)
+          : itens.map((i) => (
+              <a href={i.href} aria-current={i.id === atual ? 'page' : undefined}>
+                {i.texto}
+              </a>
+            ))
       }
     </nav>
     {haSorteio && <SeletorEquipa equipas={equipas} />}
+    {
+      paginaUnica && (
+        <Botao href={inscricao.href} class="inscrever so-computador" {...atributosInscricao}>
+          Inscrever equipa
+        </Botao>
+      )
+    }
   </header>
 </div>
 
-<nav class="nav-baixo so-telemovel" aria-label="Navegação principal">
+<nav class:list={['nav-baixo so-telemovel', { unica: paginaUnica }]} aria-label="Navegação principal">
   {
-    itens.map((i) => (
-      <a href={i.href} aria-current={i.id === atual ? 'page' : undefined}>
-        {i.texto}
-      </a>
-    ))
+    paginaUnica ? (
+      <>
+        <a class="inscrever-movel" href={inscricao.href} {...atributosInscricao}>
+          Inscrever
+          <Icone nome="seta" tamanho={14} />
+        </a>
+        {ancoras.slice(1).map((a) => <a href={`/#${a.id}`}>{a.curto}</a>)}
+      </>
+    ) : (
+      itens.map((i) => (
+        <a href={i.href} aria-current={i.id === atual ? 'page' : undefined}>
+          {i.texto}
+        </a>
+      ))
+    )
   }
 </nav>
 
@@ -104,6 +130,22 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
     min-height: 48px;
     font-size: 14px;
   }
+  /* Página única: "Inscrever ›" em bordô, mais larga do que as âncoras. */
+  .nav-baixo .inscrever-movel {
+    flex: 1.5;
+    gap: 2px;
+    background: var(--bordo);
+    color: var(--branco);
+  }
+  .nav-baixo .inscrever-movel:hover {
+    color: var(--branco);
+    filter: brightness(0.94);
+  }
+  @media (max-width: 1023.98px) {
+    .sem-cabecalho-movel {
+      display: none;
+    }
+  }
   @media (max-width: 1023.98px) {
     /* Espaço para a cápsula não tapar o fim da página (com rodapé, é o rodapé que o reserva). */
     :global(body:not(:has(footer.rodape))) {
@@ -150,6 +192,10 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
     .nav-topo a {
       padding: 0 16px;
       font-size: 15px;
+    }
+    .cabecalho :global(.inscrever) {
+      min-height: 44px;
+      border-radius: var(--raio-capsula);
     }
   }
 </style>

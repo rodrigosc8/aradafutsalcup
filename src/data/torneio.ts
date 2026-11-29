@@ -3,6 +3,15 @@
 
 export type FaseTorneio = 'pre-sorteio' | 'grupos' | 'final';
 
+/** Patamares dos patrocinadores, do mais alto ao mais baixo (os valores de cada patamar nunca aparecem no site). */
+export type Patamar = 'oficial' | 'anual' | 'destaque' | 'cartaz' | 'parceiro' | 'apoiante';
+export interface Patrocinador {
+  nome: string;
+  patamar: Patamar;
+  /** Caminho em /public. Sem logótipo, aparece o nome em Barlow Condensed 800 maiúsculas. */
+  logo?: string;
+}
+
 export const torneio = {
   // Fase do site. Em 'pre-sorteio' nenhuma página pública usa equipas, jogadores ou jogos:
   // o Início mostra estados vazios. Mudar para 'grupos' depois do sorteio (com dados reais).
@@ -12,7 +21,7 @@ export const torneio = {
   // na fase 'grupos', usa os dados de src/data/exemplo.ts (através de fonte.ts), fixa o "agora" em
   // `dataSimulada` e pede aos motores de pesquisa para não indexar (meta robots + robots.txt).
   // Para voltar ao modo antes do sorteio: `modoRevisao: false`.
-  modoRevisao: true,
+  modoRevisao: false,
   dataSimulada: '2026-12-22T19:00:00+00:00',
 
   nome: 'Abílio Pinto Futsal Cup',
@@ -21,7 +30,8 @@ export const torneio = {
   organizacao: 'Junta de Freguesia de Arada',
   local: 'Pavilhão Gimnodesportivo de Arada',
   localCurto: 'Pavilhão de Arada',
-  // TODO: morada do pavilhão (rua, código postal, localidade). Enquanto vazia, não aparece no rodapé.
+  // Morada do pavilhão (rua, código postal, localidade). Enquanto vazia, não aparece.
+  // O link do mapa está em links.comoChegar.
   morada: '',
   patrocinadorPrincipal: 'Abílio Pinto',
 
@@ -35,7 +45,7 @@ export const torneio = {
 
   numeros: [
     { valor: '16', rotulo: 'equipas' },
-    { valor: '192', rotulo: 'cromos para colecionar' }, // 16 equipas × 12 jogadores (máximo do regulamento)
+    { valor: '192', rotulo: 'jogadores' }, // 16 equipas × 12 jogadores (máximo do regulamento)
     { valor: '32', rotulo: 'jogos' },
     { valor: '5', rotulo: 'dias de dezembro' },
   ],
@@ -51,23 +61,22 @@ export const torneio = {
   primeiraEdicao: {
     rotulo: 'Natal de 2025',
     texto:
-      'Três dias de pavilhão cheio, centenas de visitantes e uma freguesia inteira à volta do futsal. Este ano há mais equipas e mais dias.',
+      'Em dezembro de 2025 o pavilhão encheu durante três dias. Este ano há mais equipas e mais dias de jogos.',
     numeros: [
       { valor: '12', rotulo: 'equipas' },
       { valor: '120', rotulo: 'atletas' },
-      { valor: '3', rotulo: 'dias de pavilhão cheio' },
+      { valor: '3', rotulo: 'dias' },
     ],
     // Preencher com o link do vídeo de 2025 quando estiver publicado.
     video: '',
   },
 
-  // Patamares de patrocínio da 2.ª edição.
   // Patamares de patrocínio (patamares da Junta). `nome` curto para o Início; `titulo` na /patrocinar.
+  // Os valores (preços) dos patamares nunca aparecem no site: por isso não estão aqui.
   patamares: [
     {
       nome: 'Anual',
       titulo: 'Patrocinador Anual',
-      valor: 500,
       beneficios: [
         'Logótipo nas duas lonas',
         'Destaque na lona Flash Interview',
@@ -80,35 +89,49 @@ export const torneio = {
     {
       nome: 'Destaque',
       titulo: 'Parceiro de Destaque',
-      valor: 250,
       beneficios: ['Destaque na lona Flash Interview', 'Cartaz', 'Redes sociais', 'Lona geral', 'Welcome Kit'],
     },
     {
       nome: 'Cartaz',
       titulo: 'Parceiro Cartaz',
-      valor: 100,
       beneficios: ['Lona Flash Interview', 'Cartaz do evento', 'Lona geral', 'Welcome Kit'],
     },
     {
       nome: 'Parceiro',
       titulo: 'Parceiro',
-      valor: 50,
       beneficios: ['Logótipo na lona geral, com mais destaque do que os apoiantes'],
     },
     {
       nome: 'Apoiante',
       titulo: 'Apoiante',
-      valor: 25,
       beneficios: ['Nome ou logótipo simples na lona geral'],
     },
   ],
   notaPatamares: 'Os patamares aplicam-se a torneios, eventos e ao Pavilhão Gimnodesportivo de Arada.',
 
-  // Patrocinadores confirmados (além do principal), pela ordem da barra "Quem apoia".
-  // Cada um ocupa um dos `espacosPatrocinio`; os que sobram ficam "O seu logótipo aqui".
-  // Ex.: { nome: 'Café Central', logo: '/patrocinadores/cafe-central.svg' }
-  patrocinadores: [] as { nome: string; logo: string }[],
-  espacosPatrocinio: 5,
+  // Patrocinadores reais da 2.ª edição, por patamar e pela ordem em que aparecem.
+  // Logótipos em /public/patrocinadores (os "-recorte" são cópias sem a margem vazia do original).
+  patrocinadores: [
+    { nome: 'Abílio Pinto', patamar: 'oficial', logo: '/patrocinadores/abilio-pinto.png' },
+    { nome: 'Nagana', patamar: 'anual', logo: '/patrocinadores/nagana.png' },
+    { nome: 'Barrauto', patamar: 'anual', logo: '/patrocinadores/barrauto.png' },
+    { nome: 'Cuco', patamar: 'destaque', logo: '/patrocinadores/cuco.png' },
+    { nome: 'Galito', patamar: 'destaque', logo: '/patrocinadores/galito.png' },
+    { nome: 'RS Car Wash', patamar: 'cartaz', logo: '/patrocinadores/rs-car-wash-recorte.png' },
+    { nome: 'Sandra Onofre', patamar: 'cartaz', logo: '/patrocinadores/sandra-onofre-recorte.png' },
+    { nome: 'Team Rena', patamar: 'cartaz', logo: '/patrocinadores/team-rena.png' },
+    { nome: 'Café Sr.ª Desterro', patamar: 'cartaz', logo: '/patrocinadores/cafe-desterro.png' },
+    { nome: 'Traços Rebeldes', patamar: 'cartaz', logo: '/patrocinadores/tracos-rebeldes.png' },
+    { nome: 'Rodri Barber', patamar: 'cartaz', logo: '/patrocinadores/rodri-barber-recorte.png' },
+    { nome: 'Vida Ovar', patamar: 'parceiro', logo: '/patrocinadores/vida-ovar-recorte.png' },
+    { nome: 'Garagem Santos', patamar: 'parceiro' },
+    { nome: 'Mónica Mourinho', patamar: 'parceiro' },
+    { nome: 'Cátia Cardoso Rituals', patamar: 'parceiro', logo: '/patrocinadores/catia-cardoso-rituals.jpg' },
+    { nome: 'Graça Magina', patamar: 'parceiro' },
+    { nome: 'Prima Corpus', patamar: 'parceiro' },
+    { nome: 'Copo Palhinhas', patamar: 'parceiro', logo: '/patrocinadores/copo-palhinhas-recorte.png' },
+    { nome: "Quintas N'Arada", patamar: 'apoiante' },
+  ] as Patrocinador[],
 
   // Destinos ainda por criar/confirmar.
   links: {
@@ -117,14 +140,17 @@ export const torneio = {
     contactos: '/contactos',
     privacidade: '/privacidade',
     acessibilidade: '/acessibilidade',
-    comoChegar: 'https://www.google.com/maps/search/?api=1&query=Pavilh%C3%A3o+Gimnodesportivo+de+Arada',
+    comoChegar:
+      'https://www.google.com/maps/place//data=!4m2!3m1!1s0xd2386e5b65f2c03:0x9ef1bdf853dc0f9c?sa=X&ved=1t:8290&ictx=111',
   },
 
-  // Preencher quando houver: link do formulário de inscrição e contacto da Junta.
+  // Link do formulário de inscrição (Google Forms). Ainda não existe: colocar aqui quando houver.
+  // Enquanto estiver vazio, os botões "Inscrever equipa" abrem um email para a Junta.
   linkInscricao: '',
-  contactoEmail: '', // email da Junta: usado em /contactos e no botão de /patrocinar
-  // TODO: telefone e morada da Junta de Freguesia de Arada. Campos vazios não aparecem.
-  telefone: '',
+  // Contactos da Junta. Campos vazios não aparecem.
+  contactoEmail: 'geral@jf-arada.pt',
+  telefone: '256 575 134',
+  instagram: 'https://www.instagram.com/juntadefreguesiadearada',
   moradaJunta: '',
 
   regulamentoPdf: '/regulamento.pdf',

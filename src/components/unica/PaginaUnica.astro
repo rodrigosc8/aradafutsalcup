@@ -1,0 +1,35 @@
+---
+// Início antes do sorteio: o site é uma só página, com as secções por esta ordem.
+import BarraPatrocinadores from '../BarraPatrocinadores.astro';
+import Topo from './Topo.astro';
+import Inscricao from './Inscricao.astro';
+import Torneio from './Torneio.astro';
+import Patrocinadores from './Patrocinadores.astro';
+import PrimeiraEdicao from './PrimeiraEdicao.astro';
+import Local from './Local.astro';
+---
+
+<main class="pagina-unica">
+  <Topo />
+  <BarraPatrocinadores />
+  <Inscricao />
+  <Torneio />
+  <Patrocinadores />
+  <PrimeiraEdicao />
+  <Local />
+</main>
+
+<style>
+  .pagina-unica :global(.seccao) {
+    padding-top: 112px;
+    /* Os 112px de cima já deixam o título abaixo da navegação flutuante (76px). */
+    scroll-margin-top: 8px;
+  }
+  @media (max-width: 1023.98px) {
+    .pagina-unica :global(.seccao) {
+      padding-top: 64px;
+      padding-inline: 20px;
+      scroll-margin-top: 0;
+    }
+  }
+</style>

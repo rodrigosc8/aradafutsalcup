@@ -1,0 +1,151 @@
+---
+// Cartão escuro "A 1.ª edição": texto e números à esquerda, foto da bancada à direita (por baixo,
+// no telemóvel) com a cápsula do vídeo (não clicável até haver link em torneio.ts).
+import { Picture } from 'astro:assets';
+import bancada from '../../assets/img/bancada-2025.jpg';
+import { torneio } from '../../data/torneio';
+
+const { texto, numeros, video } = torneio.primeiraEdicao;
+const Capsula = video ? 'a' : 'span';
+const atributosVideo = video ? { href: video, target: '_blank', rel: 'noopener' } : {};
+---
+
+<section class="contentor seccao" aria-labelledby="titulo-primeira-edicao">
+  <div class="cartao">
+    <div class="texto">
+      <h2 id="titulo-primeira-edicao">A 1.ª edição</h2>
+      <p class="frase">{texto}</p>
+      <ul class="numeros">
+        {
+          numeros.map((n) => (
+            <li>
+              <span class="valor">{n.valor}</span>
+              <span class="legenda">{n.rotulo}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div class="foto">
+      <Picture
+        src={bancada}
+        formats={['avif', 'webp']}
+        widths={[480, 800, 1170]}
+        sizes="(min-width: 1024px) 640px, 100vw"
+        alt="Bancada cheia no Pavilhão de Arada durante a 1.ª edição"
+      />
+      <Capsula class="capsula" {...atributosVideo}>
+        <span class="play" aria-hidden="true">▶</span>
+        {video ? 'Ver o vídeo' : 'Vídeo em breve'}
+      </Capsula>
+    </div>
+  </div>
+</section>
+
+<style>
+  .cartao {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: center;
+    gap: 48px;
+    padding: 40px;
+    border-radius: var(--raio-cartao-grande);
+    background: var(--texto);
+    color: var(--branco);
+  }
+  h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 52px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .frase {
+    max-width: 44ch;
+    margin: 12px 0 0;
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--rodape-link);
+  }
+  .numeros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 40px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .numeros li {
+    display: flex;
+    flex-direction: column;
+  }
+  .valor {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 56px;
+    line-height: 1;
+  }
+  .legenda {
+    font-size: 15px;
+    color: var(--rodape-fraco);
+  }
+  .foto {
+    position: relative;
+  }
+  .foto :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1170 / 552;
+    object-fit: cover;
+    border-radius: 16px;
+  }
+  .capsula {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: var(--raio-capsula);
+    background: rgb(26 10 13 / 0.68);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: var(--branco);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .play {
+    font-size: 10px;
+  }
+
+  @media (max-width: 1023.98px) {
+    .cartao {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      padding: 28px 20px 20px;
+      border-radius: var(--raio-cartao);
+    }
+    h2 {
+      font-size: 38px;
+    }
+    .frase {
+      font-size: 16px;
+    }
+    .numeros {
+      gap: 12px 28px;
+      margin-top: 20px;
+    }
+    .valor {
+      font-size: 44px;
+    }
+    .capsula {
+      left: 12px;
+      bottom: 12px;
+    }
+  }
+</style>

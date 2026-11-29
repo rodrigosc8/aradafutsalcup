@@ -9,16 +9,16 @@ const porEquipa = equipas.map((e) => ({ equipa: e, jogadores: jogadoresDe(e.id) 
 ---
 
 <Pagina
-  titulo="Cromos"
+  titulo="Jogadores"
   frase={haSorteio
-    ? 'Um cromo por jogador, organizados por equipa. A fotografia só aparece com autorização de imagem.'
-    : 'Cada jogador inscrito terá o seu cromo, organizado por equipa.'}
+    ? 'Uma ficha por jogador, organizados por equipa. A fotografia só aparece com autorização de imagem.'
+    : 'Cada jogador inscrito terá a sua ficha, organizada por equipa.'}
   atual="cromos"
 >
   {
     !haSorteio && (
       <div class="bloco">
-        <EstadoVazio texto="Os cromos aparecem depois do sorteio">
+        <EstadoVazio texto="Os jogadores aparecem depois do sorteio">
           {Array.from({ length: 6 }).map(() => (
             <Cromo vazio largura={84} larguraComputador={116} />
           ))}

@@ -1,0 +1,62 @@
+---
+// Cabeçalho das secções da página única: h2 em Barlow 800 maiúsculas (52px no computador, 38px no
+// telemóvel) e texto de apoio em Inter 18px (máx. 560px). Sem rótulos por cima do título.
+// Slot "acao": à direita no computador, por baixo no telemóvel.
+interface Props {
+  titulo: string;
+  apoio?: string;
+  id: string;
+}
+const { titulo, apoio, id } = Astro.props;
+---
+
+<div class="titulo-seccao-unica">
+  <div>
+    <h2 id={id}>{titulo}</h2>
+    {apoio && <p class="apoio">{apoio}</p>}
+  </div>
+  {Astro.slots.has('acao') && <div class="acao"><slot name="acao" /></div>}
+</div>
+
+<style>
+  .titulo-seccao-unica {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 32px;
+  }
+  h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 52px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .apoio {
+    max-width: 560px;
+    margin: 12px 0 0;
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+  .acao {
+    display: flex;
+  }
+  @media (max-width: 1023.98px) {
+    .titulo-seccao-unica {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    h2 {
+      font-size: 38px;
+    }
+    .apoio {
+      margin-top: 8px;
+    }
+    .acao > :global(*) {
+      width: 100%;
+    }
+  }
+</style>

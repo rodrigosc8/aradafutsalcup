@@ -1,8 +1,8 @@
 ---
 // Início: as mesmas secções e a mesma ordem no telemóvel e no computador (docs/design/bordo-Inicio-PC-v2.html).
 // Abaixo de 1024px muda só a disposição: uma coluna, com carrosséis onde o computador tem filas.
-// Equipas, jogadores e jogos vêm de ../data/fonte. Em torneio.fase === 'pre-sorteio' essas listas
-// estão vazias e cada secção mostra o seu estado vazio (sem dados inventados).
+// Equipas, jogadores e jogos vêm de ../data/fonte.
+// Antes do sorteio (torneio.fase === 'pre-sorteio'), o site é uma só página: components/unica/PaginaUnica.
 import Base from '../layouts/Base.astro';
 import NavFlutuante from '../components/NavFlutuante.astro';
 import CartaoJogoDestaque from '../components/CartaoJogoDestaque.astro';
@@ -15,6 +15,7 @@ import CartaoGrupo from '../components/CartaoGrupo.astro';
 import ListaMarcadores from '../components/ListaMarcadores.astro';
 import CartaoPrimeiraEdicao from '../components/CartaoPrimeiraEdicao.astro';
 import SeccaoPatamares from '../components/SeccaoPatamares.astro';
+import PaginaUnica from '../components/unica/PaginaUnica.astro';
 import { torneio } from '../data/torneio';
 import {
   classificacoes,
@@ -55,6 +56,18 @@ const gruposClassificacao = haSorteio
 ---
 
 <Base>
+  {
+    !haSorteio && (
+      <>
+        <NavFlutuante semCabecalhoMovel />
+        <PaginaUnica />
+        <Rodape />
+      </>
+    )
+  }
+  {
+    haSorteio && (
+  <>
   <NavFlutuante atual="inicio" sobreDestaque />
 
   <main>
@@ -129,6 +142,9 @@ const gruposClassificacao = haSorteio
   </main>
 
   <Rodape colado />
+  </>
+    )
+  }
 </Base>
 
 <script>

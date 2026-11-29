@@ -4,6 +4,7 @@
 import CabecalhoSeccao from './CabecalhoSeccao.astro';
 import LinhaJogo from './LinhaJogo.astro';
 import EstadoVazio from './EstadoVazio.astro';
+import SeparadorDia from './SeparadorDia.astro';
 import type { Jogo } from '../data/fonte';
 import { equipaDoLado, estadoDoJogo, nomeDoLado, resultadoDo } from '../data/fonte';
 import { torneio } from '../data/torneio';
@@ -59,16 +60,13 @@ const emblema = (lado: Jogo['casa']) => {
     <div slot="acao" class="separadores" role="group" aria-label="Dia">
       {
         dias.map((d) => (
-          <button
-            type="button"
-            class="separador"
-            aria-pressed={d.iso === diaPredefinido ? 'true' : 'false'}
-            aria-controls={`jogos-${d.iso}`}
-            data-separador={d.iso}
-          >
-            {d.semana} <span class="numero">{d.numero}</span>
-            <span class="visually-hidden">de dezembro, {d.fase}</span>
-          </button>
+          <SeparadorDia
+            semana={d.semana}
+            numero={d.numero}
+            iso={d.iso}
+            ativo={d.iso === diaPredefinido}
+            descricao={`de dezembro, ${d.fase}`}
+          />
         ))
       }
     </div>
@@ -138,32 +136,6 @@ const emblema = (lado: Jogo['casa']) => {
     flex-wrap: wrap;
     gap: 8px;
   }
-  .separador {
-    position: relative; /* prende o texto para leitores de ecrã (visually-hidden) ao botão */
-    min-height: 52px;
-    min-width: 86px;
-    padding: 0 16px;
-    border: 1.5px solid var(--linha);
-    border-radius: var(--raio-botao);
-    background: var(--branco);
-    color: var(--texto);
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .separador:hover {
-    border-color: var(--bordo);
-  }
-  .separador[aria-pressed='true'] {
-    border-color: var(--bordo);
-    background: var(--bordo);
-    color: var(--branco);
-  }
-  .numero {
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 20px;
-  }
   .lista {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -188,7 +160,7 @@ const emblema = (lado: Jogo['casa']) => {
       flex-wrap: nowrap;
       gap: 6px;
     }
-    .separador {
+    .separadores :global(.separador) {
       flex: 1;
       min-width: 0;
       padding: 0 4px;

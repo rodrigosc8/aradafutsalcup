@@ -4,7 +4,6 @@
 import PilulaLink from './PilulaLink.astro';
 import { torneio } from '../data/torneio';
 
-const euros = (n: number) => `${n.toLocaleString('pt-PT')} €`;
 ---
 
 <section class="patamares" id="patamares" aria-labelledby="titulo-patamares">
@@ -25,7 +24,6 @@ const euros = (n: number) => `${n.toLocaleString('pt-PT')} €`;
         {
           torneio.patamares.map((p) => (
             <li>
-              <span class="valor">{euros(p.valor)}</span>
               <span class="nome">{p.nome}</span>
             </li>
           ))
@@ -109,18 +107,13 @@ const euros = (n: number) => `${n.toLocaleString('pt-PT')} €`;
     border-radius: var(--raio-botao);
     background: var(--papel);
   }
-  .valor {
+  .nome {
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: 24px;
-    line-height: 1;
+    font-size: 20px;
+    line-height: 1.1;
+    text-transform: uppercase;
     color: var(--bordo);
-    white-space: nowrap;
-  }
-  .nome {
-    margin-top: 2px;
-    font-size: 12px;
-    color: var(--texto-2);
   }
 
   /* Telemóvel e tablet: uma coluna; os 5 patamares numa fila que desliza. */

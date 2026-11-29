@@ -25,7 +25,7 @@ const { marcadores, frase = vazio ? 'Os golos contam a partir do primeiro jogo.'
 
 <section class="marcadores" aria-labelledby="titulo-marcadores">
   <CabecalhoSeccao titulo="Melhores marcadores" frase={frase} id="titulo-marcadores">
-    <PilulaLink slot="acao" href="/cromos">Todos os cromos</PilulaLink>
+    <PilulaLink slot="acao" href="/cromos">Todos os jogadores</PilulaLink>
   </CabecalhoSeccao>
   {
     vazio && (
@@ -45,7 +45,7 @@ const { marcadores, frase = vazio ? 'Os golos contam a partir do primeiro jogo.'
           <a
             class:list={['linha', { primeiro: i === 0 }]}
             href={`/cromos#${m.id}`}
-            aria-label={`${i + 1}.º ${m.nome}, ${m.equipa}, n.º ${m.numero}: ${m.golos} ${m.golos === 1 ? 'golo' : 'golos'}. Ver cromo`}
+            aria-label={`${i + 1}.º ${m.nome}, ${m.equipa}, n.º ${m.numero}: ${m.golos} ${m.golos === 1 ? 'golo' : 'golos'}. Ver ficha`}
           >
             <span class="pos" aria-hidden="true">{i + 1}</span>
             <span aria-hidden="true"><Cromo nome={m.nome} numero={m.numero} cor={m.cor} largura={56} /></span>

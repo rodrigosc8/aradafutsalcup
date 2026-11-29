@@ -5,7 +5,6 @@ import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import { torneio } from '../data/torneio';
 
-const euros = (n: number) => `${n.toLocaleString('pt-PT')} €`;
 const email = torneio.contactoEmail;
 const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dias[0].slice(0, 4)}`);
 ---
@@ -30,7 +29,6 @@ const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dia
         torneio.patamares.map((p) => (
           <li class="patamar">
             <p class="nome">{p.titulo}</p>
-            <p class="valor">{euros(p.valor)}</p>
             {p.beneficios.length > 0 ? (
               <ul class="beneficios">
                 {p.beneficios.map((b) => (
@@ -56,10 +54,9 @@ const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dia
           computador.
         </li>
         <li>
-          A barra tem {torneio.espacosPatrocinio} espaços, além do patrocinador principal. Cada logótipo ocupa um espaço
-          que hoje diz “O seu logótipo aqui”.
+          A barra mostra, a seguir ao patrocinador principal, os patrocinadores Anuais, de Destaque e do Cartaz.
         </li>
-        <li>O site acompanha o torneio: jogos, grupos, resultados e cromos dos jogadores.</li>
+        <li>O site acompanha o torneio: jogos, grupos, resultados e as fichas dos jogadores.</li>
       </ul>
     </div>
     <section class="contacto" aria-labelledby="titulo-contacto">
@@ -152,14 +149,6 @@ const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dia
   .nome {
     font-size: 15px;
     font-weight: 700;
-  }
-  .valor {
-    margin-top: 4px;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 40px;
-    line-height: 1;
-    color: var(--bordo);
   }
   .beneficios {
     margin: 14px 0 0;

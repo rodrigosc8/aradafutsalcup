@@ -34,6 +34,13 @@ Domínios personalizados: `aradafutsalcup.pt` e `www.aradafutsalcup.pt`.
 
 Em `src/data/torneio.ts`:
 
-- `linkInscricao`: link do formulário de inscrição;
-- `contactoEmail`: email de contacto para patrocínios;
+- `linkInscricao`: link do formulário de inscrição (enquanto vazio, "Inscrever equipa" abre um email para a Junta);
+- `morada`: morada do pavilhão (texto); o link do mapa está em `links.comoChegar`;
+- `primeiraEdicao.video`: link do vídeo de 2025 (as cápsulas "▶" passam a abri-lo);
 - `inicio`: hora do 1.º jogo, quando houver horários.
+
+## Fase do site
+
+Com `fase: 'pre-sorteio'` (e `modoRevisao: false`) o site é uma só página (`src/components/unica/`).
+O build gera `dist/_redirects` (/jogos, /grupos e /cromos → /; /patrocinar → /#patrocinadores;
+/contactos → /#local) e a imagem de partilha `dist/og.png`. Com `fase: 'grupos'` volta o site completo.

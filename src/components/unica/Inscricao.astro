@@ -1,0 +1,163 @@
+---
+// #inscricao: da inscrição ao primeiro jogo, em 3 passos com uma pequena ilustração cada.
+import Botao from '../Botao.astro';
+import Cromo from '../Cromo.astro';
+import TituloSeccao from './TituloSeccao.astro';
+import { torneio } from '../../data/torneio';
+import { atributosInscricao, inscricao } from '../../data/ligacoes';
+
+const passos = [
+  {
+    titulo: 'Inscreve a equipa',
+    texto:
+      'Preenche o formulário com até 12 jogadores: nome completo e número do Cartão de Cidadão. A inscrição paga-se no ato.',
+  },
+  {
+    titulo: 'Sorteio dos grupos',
+    texto: `Depois de ${torneio.fimInscricoes}, as 16 equipas são sorteadas em 4 grupos. O calendário sai nesse dia.`,
+  },
+  {
+    titulo: 'Entra em campo',
+    texto: 'Cada jogador tem a sua ficha no site, com jogos, golos e cartões ao longo do torneio.',
+  },
+];
+---
+
+<section class="contentor seccao" id="inscricao" aria-labelledby="titulo-inscricao">
+  <TituloSeccao
+    id="titulo-inscricao"
+    titulo="Da inscrição ao primeiro jogo"
+    apoio={`Inscrições abertas até ${torneio.fimInscricoes}, para 16 equipas.`}
+  >
+    <Botao slot="acao" href={inscricao.href} {...atributosInscricao}>Inscrever equipa</Botao>
+  </TituloSeccao>
+
+  <ol class="passos">
+    {
+      passos.map((p, i) => (
+        <li class="passo">
+          <div class="ilustracao" aria-hidden="true">
+            {i === 0 && <span class="lugar-vazio">?</span>}
+            {i === 1 && (
+              <span class="cartao-grupo">
+                <span class="cartao-grupo-topo">Grupo B</span>
+                <span class="cartao-grupo-equipa">A tua equipa</span>
+              </span>
+            )}
+            {i === 2 && <Cromo nome="O teu nome" numero={10} subtitulo="Ala" cor="#2F5D50" largura={88} />}
+          </div>
+          <div class="corpo">
+            <span class="numero">{i + 1}</span>
+            <h3>{p.titulo}</h3>
+            <p>{p.texto}</p>
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<style>
+  .passos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .passo {
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .ilustracao {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 168px;
+    border-radius: 14px;
+    background: var(--papel);
+  }
+  .corpo {
+    padding: 20px 16px 16px;
+  }
+  .numero {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1;
+    color: var(--bordo);
+  }
+  h3 {
+    margin: 8px 0 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+  p {
+    margin: 8px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+
+  /* 1. Lugar vazio a tracejado */
+  .lugar-vazio {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 88px;
+    height: 88px;
+    border: 2px dashed var(--texto-2);
+    border-radius: 18px;
+    color: var(--texto-2);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 44px;
+    line-height: 1;
+  }
+
+  /* 2. Cartão de grupo */
+  .cartao-grupo {
+    display: flex;
+    flex-direction: column;
+    width: 150px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--branco);
+    box-shadow: var(--sombra-cromo);
+  }
+  .cartao-grupo-topo {
+    padding: 12px 14px 10px;
+    background: #2f5d50;
+    color: var(--branco);
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .cartao-grupo-equipa {
+    padding: 12px 14px 14px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  @media (max-width: 1023.98px) {
+    .passos {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .ilustracao {
+      height: 152px;
+    }
+  }
+</style>
