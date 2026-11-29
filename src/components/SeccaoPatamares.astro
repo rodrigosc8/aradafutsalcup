@@ -3,13 +3,14 @@
 // Os espaços vazios da BarraPatrocinadores apontam para aqui.
 import PilulaLink from './PilulaLink.astro';
 import { torneio } from '../data/torneio';
+import LogoAbilioPinto from './LogoAbilioPinto.astro';
 
 ---
 
 <section class="patamares" id="patamares" aria-labelledby="titulo-patamares">
   <div class="conteudo">
     <div class="principal">
-      <p class="marca">{torneio.patrocinadorPrincipal}</p>
+      <p class="marca"><LogoAbilioPinto largura={240} /></p>
       <div>
         <p class="etiqueta">Patrocinador principal</p>
         <p class="frase">O torneio tem o nome de quem o torna possível.</p>
@@ -64,12 +65,7 @@ import { torneio } from '../data/torneio';
     padding: 0 30px;
     border-radius: 16px;
     background: var(--azul-ap);
-    color: var(--branco);
-    font-family: var(--font-marcador);
-    font-style: italic;
-    font-weight: 800;
-    font-size: 30px;
-    white-space: nowrap;
+    max-width: 100%;
   }
   .etiqueta {
     font-size: 14px;
@@ -133,7 +129,6 @@ import { torneio } from '../data/torneio';
     .marca {
       height: 64px;
       padding: 0 22px;
-      font-size: 24px;
     }
     .cabeca {
       flex-wrap: wrap;

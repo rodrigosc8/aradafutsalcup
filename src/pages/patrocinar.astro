@@ -4,6 +4,7 @@
 import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import { torneio } from '../data/torneio';
+import LogoAbilioPinto from '../components/LogoAbilioPinto.astro';
 
 const email = torneio.contactoEmail;
 const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dias[0].slice(0, 4)}`);
@@ -14,7 +15,7 @@ const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dia
   frase={`Associe a sua marca à ${torneio.edicao} do ${torneio.subtitulo}: ${torneio.diasTexto}, no ${torneio.local}.`}
 >
   <section class="principal" aria-labelledby="titulo-principal">
-    <p class="marca">{torneio.patrocinadorPrincipal}</p>
+    <p class="marca"><LogoAbilioPinto largura={200} /></p>
     <div>
       <h2 id="titulo-principal" class="etiqueta">Patrocinador principal</h2>
       <p class="frase">O torneio tem o nome de quem o torna possível.</p>
@@ -98,11 +99,7 @@ const assunto = encodeURIComponent(`Patrocínio · ${torneio.nome} ${torneio.dia
     padding: 0 26px;
     border-radius: 16px;
     background: var(--azul-ap);
-    color: var(--branco);
-    font-family: var(--font-marcador);
-    font-style: italic;
-    font-weight: 800;
-    font-size: 26px;
+    max-width: 100%;
   }
   .etiqueta {
     margin: 0;

@@ -23,8 +23,6 @@
   /* Tipografia */
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --font-body: 'Inter Variable', system-ui, sans-serif;
-  /* Nome do patrocinador principal (Abílio Pinto): Montserrat itálico 800. */
-  --font-marcador: 'Montserrat', 'Inter Variable', system-ui, sans-serif;
 
   /* Raios */
   --raio-capsula: 999px;

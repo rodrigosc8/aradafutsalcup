@@ -6,6 +6,7 @@
 // 3) © e links legais
 import Botao from './Botao.astro';
 import Logo from './Logo.astro';
+import LogoAbilioPinto from './LogoAbilioPinto.astro';
 import { torneio } from '../data/torneio';
 import { paginaUnica } from '../data/ligacoes';
 
@@ -91,8 +92,7 @@ const colunas = paginaUnica
     <div class="linha-2">
       <div class="patrocinador">
         <span class="rotulo">Patrocinador principal</span>
-        {/* Espaço do logótipo oficial; o nome em itálico é um marcador. */}
-        <span class="logo-ap">{torneio.patrocinadorPrincipal}</span>
+        <span class="logo-ap"><LogoAbilioPinto largura={180} /></span>
       </div>
       <p class="organizacao">Organização: {torneio.organizacao}</p>
     </div>
@@ -231,12 +231,7 @@ const colunas = paginaUnica
     border: 1px solid rgb(255 255 255 / 0.2);
     border-radius: var(--raio-botao);
     background: var(--azul-ap);
-    color: var(--branco);
-    font-family: var(--font-marcador);
-    font-style: italic;
-    font-weight: 800;
-    font-size: 20px;
-    white-space: nowrap;
+    max-width: 100%;
   }
   .organizacao {
     font-size: 15px;
