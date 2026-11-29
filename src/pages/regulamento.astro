@@ -3,14 +3,20 @@
 // de Natal de Arada", 3 páginas). Todo o conteúdo vem do PDF: os resumos, a tabela de duração,
 // os passos de desempate e os prémios só reorganizam o texto, não acrescentam regras.
 // Se o PDF mudar, atualizar também esta página.
-// Exceções (decididas pela organização depois do PDF): o prazo de inscrição vem de
-// torneio.fimInscricoes, o 3.º lugar é 180 €, a secção "Taça da Cerveja" é um regulamento à parte,
-// e os tempos cronometrados da fase de grupos e da final/3.º lugar foram atualizados.
+// Alterações decididas pela organização depois do PDF (o PDF ainda não as tem): o prazo de
+// inscrição e o sorteio vêm de torneio.fimInscricoes e torneio.sorteio, o 3.º lugar é 180 €, os
+// tempos cronometrados da fase de grupos e da final/3.º lugar foram atualizados e a secção
+// "Taça da Cerveja" é um regulamento à parte. O formulário de inscrição vem de torneio.linkInscricao.
 import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
-import { diaDoMes } from '../scripts/datas';
+import { diaDaSemanaLongo, diaDoMes, diaMesCurto, horaCurta } from '../scripts/datas';
+import { atributosInscricao, inscricao, ligacoes } from '../data/ligacoes';
+
+const { sorteio } = torneio;
+const [diaFim, mesFim] = diaMesCurto(torneio.fimInscricoes).split(' ');
+const [diaSorteio, mesSorteio] = diaMesCurto(sorteio.data).split(' ');
 
 const seccoes = [
   { id: 'disposicoes-gerais', titulo: 'Disposições gerais' },
@@ -37,7 +43,8 @@ const resumo = [
   { valor: '2 × 15', unidade: 'min', texto: 'cada jogo da fase de grupos', secao: 'duracao' },
   { valor: '3 · 1 · 0', unidade: 'pontos', texto: 'vitória, empate e derrota', secao: 'pontuacao' },
   { valor: '450 €', unidade: '', texto: 'para o 1.º lugar', secao: 'premios' },
-  { valor: String(Number(torneio.fimInscricoes.slice(8, 10))), unidade: 'dez', texto: 'último dia de inscrições', secao: 'inscricoes' },
+  { valor: diaFim, unidade: mesFim, texto: 'último dia de inscrições', secao: 'inscricoes' },
+  { valor: diaSorteio, unidade: mesSorteio, texto: `sorteio dos grupos, às ${horaCurta(sorteio.data)}`, secao: 'formato' },
   { valor: '10', unidade: 'min', texto: 'de tolerância para o início dos jogos', secao: 'conduta' },
   { valor: 'Taça da Cerveja', unidade: '', texto: '1 cerveja = 1 ponto', secao: 'taca-da-cerveja', quebra: true },
 ];
@@ -89,7 +96,7 @@ const premios = [
 
 <Pagina
   titulo="Regulamento"
-  frase="Regulamento Oficial do Torneio de Futsal de Natal de Arada. Esta página reproduz o documento em PDF, organizado por secções."
+  frase="Regulamento Oficial do Torneio de Futsal de Natal de Arada, organizado por secções e com as alterações mais recentes."
 >
   <Botao slot="acao" variante="secundario" icone="transferir" href={torneio.regulamentoPdf} download>
     Descarregar o regulamento (PDF)
@@ -132,7 +139,7 @@ const premios = [
         </ol>
       </nav>
       <div class="lateral-pdf so-computador">
-        <p>Versão oficial em PDF, com 3 páginas.</p>
+        <p>PDF original, com 3 páginas. Ainda não inclui as alterações mais recentes.</p>
         <Botao variante="secundario" icone="transferir" href={torneio.regulamentoPdf} download largo>Descarregar PDF</Botao>
       </div>
     </aside>
@@ -155,8 +162,14 @@ const premios = [
       <section class="seccao" id="inscricoes" aria-labelledby="t-inscricoes">
         <h2 id="t-inscricoes"><span class="num">{n('inscricoes')}</span>{t('inscricoes')}</h2>
         <div class="com-destaque">
-          <p class="destaque-data"><span class="dd-num">19</span><span class="dd-txt">dezembro<br />prazo limite</span></p>
+          <p class="destaque-data">
+            <span class="dd-num">{diaFim}</span><span class="dd-txt">{diaDoMes(torneio.fimInscricoes).split(' de ')[1]}<br />prazo limite</span>
+          </p>
           <ul class="lista">
+            <li>
+              A inscrição faz-se no{' '}
+              <a href={inscricao.href} {...atributosInscricao}>formulário de inscrição</a>.
+            </li>
             <li>O prazo limite para a inscrição de equipas e jogadores é o dia {diaDoMes(torneio.fimInscricoes)}.</li>
             {/* TODO: o PDF não indica o valor da taxa de inscrição. */}
             <li>O pagamento da taxa de inscrição deverá ser efetuado no ato da mesma.</li>
@@ -185,6 +198,10 @@ const premios = [
         <ul class="lista">
           <li>O Torneio será realizado entre os dias 21, 22, 23, 26 e 27 de dezembro.</li>
           <li>Participarão 16 equipas, distribuídas por 4 grupos de 4 equipas.</li>
+          <li>
+            O sorteio dos grupos realiza-se a {diaDoMes(sorteio.data)} ({diaDaSemanaLongo(sorteio.data).toLowerCase()}), às{' '}
+            {horaCurta(sorteio.data)}, no {sorteio.local}. O calendário dos jogos é divulgado nessa noite.
+          </li>
           <li>
             A estrutura competitiva compreende: Fase de Grupos, Quartos-de-Final, Meias-Finais e Finais (3.º/4.º e 1.º/2.º
             lugar).
@@ -405,7 +422,7 @@ const premios = [
         <p>A Organização é a {torneio.organizacao}.</p>
         <div class="fecho-acoes">
           <Botao variante="branco" icone="transferir" href={torneio.regulamentoPdf} download>Descarregar o PDF</Botao>
-          <PilulaLink href={torneio.links.contactos}>Contactos</PilulaLink>
+          <PilulaLink href={ligacoes.contactos}>Contactos</PilulaLink>
         </div>
       </section>
     </div>
@@ -607,6 +624,11 @@ const premios = [
   }
   .lista li::marker {
     color: var(--bordo);
+  }
+  .lista a {
+    color: var(--bordo);
+    font-weight: 700;
+    text-underline-offset: 3px;
   }
   .nota {
     margin-top: 12px;

@@ -2,6 +2,7 @@
 import Pagina from '../layouts/Pagina.astro';
 import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
+import { ligacoes } from '../data/ligacoes';
 ---
 
 <Pagina
@@ -38,7 +39,7 @@ import { torneio } from '../data/torneio';
     <p>
       {`Se encontrar alguma barreira, diga-nos a página, o que tentava fazer e o dispositivo ou browser que usa. A ${torneio.organizacao} responde e corrige o mais depressa possível.`}
     </p>
-    <p class="acao"><PilulaLink href={torneio.links.contactos}>Contactos</PilulaLink></p>
+    <p class="acao"><PilulaLink href={ligacoes.contactos}>Contactos</PilulaLink></p>
 
     <p class="data">Declaração preparada a 19 de novembro de 2026.</p>
   </div>
