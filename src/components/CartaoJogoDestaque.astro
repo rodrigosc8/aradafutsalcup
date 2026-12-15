@@ -9,7 +9,7 @@ import Botao from './Botao.astro';
 import Cromo from './Cromo.astro';
 import EmblemaEquipa from './EmblemaEquipa.astro';
 import type { Equipa, Jogador, Jogo } from '../data/fonte';
-import { torneio } from '../data/torneio';
+import { minutosDoJogo, torneio } from '../data/torneio';
 import { dataLonga, dataMedia, horaLisboa, mosaicosContagem, partesContagem } from '../scripts/datas';
 import { agora as agoraSite } from '../scripts/agora';
 
@@ -41,7 +41,8 @@ const nota = porSortear ? 'As equipas e os horários são conhecidos depois do s
 const agora = agoraSite();
 const diaLongo = dataLonga(inicio, agora);
 const diaMedio = dataMedia(inicio, agora);
-const partes = partesContagem(inicio, agora);
+const minutos = porSortear ? torneio.duracaoJogoMinutos : minutosDoJogo(jogo.fase);
+const partes = partesContagem(inicio, agora, minutos);
 const mosaicos = mosaicosContagem(partes);
 
 const ics = porSortear
@@ -56,6 +57,7 @@ const ics = porSortear
       'data-ics': '',
       'data-ics-uid': `${jogo.id}-${jogo.inicio.slice(0, 10)}`,
       'data-ics-inicio': jogo.inicio,
+      'data-ics-duracao': String(minutos),
       'data-ics-titulo': `${titulo} · ${torneio.nome}`,
       'data-ics-ficheiro': `${casa.id}-${fora.id}.ics`,
     };
@@ -120,7 +122,7 @@ const lados: LadoCartaz[] = porSortear
         <p class="cartaz-seguir" aria-hidden="true">Jogadores a seguir</p>
         <div class="cartaz-centro">
           <p class="cartaz-hora"><span class="visually-hidden">{porSortear ? 'Começa a ' : `${titulo}, às `}</span>{hora}</p>
-          <div class="contagem-partes" data-quando="partes" data-inicio={inicio}>
+          <div class="contagem-partes" data-quando="partes" data-inicio={inicio} data-duracao={minutos}>
             <ul class="mosaicos" data-mosaicos hidden={mosaicos.length === 0} aria-label="Tempo até ao apito inicial">
               {
                 [0, 1, 2].map((i) => (

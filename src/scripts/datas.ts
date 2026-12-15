@@ -101,10 +101,10 @@ export type PartesContagem =
   | { estado: 'fim' };
 
 /** Dias, horas, minutos e segundos até ao apito do jogo. */
-export function partesContagem(iso: string, agora = agoraSite()): PartesContagem {
+export function partesContagem(iso: string, agora = agoraSite(), minutos = torneio.duracaoJogoMinutos): PartesContagem {
   const inicio = Date.parse(iso);
   const t = agora.getTime();
-  if (t >= inicio + torneio.duracaoJogoMinutos * 60_000) return { estado: 'fim' };
+  if (t >= inicio + minutos * 60_000) return { estado: 'fim' };
   if (t >= inicio) return { estado: 'decorrer' };
   const total = Math.ceil((inicio - t) / 1000);
   return {
@@ -200,7 +200,7 @@ export function atualizarQuando(raiz: ParentNode = document): void {
     } else if (el.dataset.quando === 'dia-medio') {
       el.textContent = dataMedia(iso, agora);
     } else if (el.dataset.quando === 'partes') {
-      const p = partesContagem(iso, agora);
+      const p = partesContagem(iso, agora, el.dataset.duracao ? Number(el.dataset.duracao) : undefined);
       const menosMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const valores = mosaicosContagem(p, menosMovimento);
       const mosaicos = el.querySelector<HTMLElement>('[data-mosaicos]');

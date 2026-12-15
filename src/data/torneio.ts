@@ -61,7 +61,10 @@ export const torneio = {
   fases: ['grupos', 'grupos', 'grupos', 'quartos', 'finais'],
   pausaNatal: '24 e 25: pausa de Natal.',
 
-  // Duração de cada jogo no calendário (.ics) e para saber se um jogo está "a decorrer".
+  // Duração de cada jogo no calendário (.ics) e para saber se um jogo está "a decorrer", por fase:
+  // tempo de jogo + 5 min de intervalo + 5 min de margem (2 × 15 → 40; 2 × 20 → 50).
+  duracaoPorFase: { grupos: 40, quartos: 50, meias: 50, terceiro: 50, final: 50 } as Record<string, number>,
+  // Quando a fase não se sabe.
   duracaoJogoMinutos: 40,
 
   // 1.ª edição (Natal de 2025): números reais, da carta da Junta.
@@ -201,3 +204,7 @@ export const torneio = {
     },
   ],
 };
+
+/** Minutos de um jogo da fase dada (ver torneio.duracaoPorFase). */
+export const minutosDoJogo = (fase?: string): number =>
+  (fase && torneio.duracaoPorFase[fase]) || torneio.duracaoJogoMinutos;

@@ -2,7 +2,7 @@
 // resultados) e de agora(): estado de cada jogo, resultados visíveis, classificações, golos,
 // melhores marcadores, figuras de ontem, jogo em destaque e o próximo jogo de cada equipa.
 // Serve para os dados de exemplo e, depois do sorteio, para os dados reais.
-import { torneio } from './torneio';
+import { minutosDoJogo } from './torneio';
 import { agora as agoraSite } from '../scripts/agora';
 import { diaLisboa } from '../scripts/datas';
 import type { Equipa, Jogador, Jogo, Resultado } from './exemplo';
@@ -29,12 +29,11 @@ export interface Dados {
 
 export function calcular(d: Dados, momento: Date = agoraSite()) {
   const t = momento.getTime();
-  const duracao = torneio.duracaoJogoMinutos * 60_000;
 
   const estado = (j: Jogo): EstadoJogo => {
     const inicio = Date.parse(j.inicio);
     if (t < inicio) return 'por-jogar';
-    if (t < inicio + duracao) return 'a-decorrer';
+    if (t < inicio + minutosDoJogo(j.fase) * 60_000) return 'a-decorrer';
     return d.resultados[j.id] ? 'terminado' : 'por-jogar';
   };
   /** Resultado visível: final se terminado, parcial se a decorrer, nenhum se por jogar. */
