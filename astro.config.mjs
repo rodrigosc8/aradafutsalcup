@@ -198,7 +198,11 @@ const cabecalhosSeguranca = () => ({
           .filter(Boolean)
           .map((d) => (d.endsWith('!important') ? d : `${d} !important`))
           .join(';');
+      // As páginas do admin (/admin/*) têm a sua própria CSP (mesmas regras, com os hashes delas):
+      // assim a linha da CSP das páginas públicas não muda por causa do admin.
+      const doAdmin = (/** @type {string} */ f) => f.startsWith('admin/') || f.startsWith('admin\\');
       const blocos = new Set();
+      const blocosAdmin = new Set();
       for (const f of paginas) {
         const url = new URL(f, dir);
         let html = await readFile(url, 'utf8');
@@ -223,13 +227,31 @@ const cabecalhosSeguranca = () => ({
         }
         if (/\sstyle="/.test(html)) throw new Error(`CSP: ficou um atributo style em ${f}.`);
         await writeFile(url, html);
-        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
+        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+          // A 404 também pode aparecer dentro do /admin (endereço que não existe).
+          if (doAdmin(f) || f === '404.html') blocosAdmin.add(m[1]);
+          if (!doAdmin(f)) blocos.add(m[1]);
+        }
       }
       const hash = (v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`;
       const ficheiro = new URL('_headers', dir);
       const texto = await readFile(ficheiro, 'utf8');
       if (!texto.includes('__HASHES_STYLE__')) throw new Error('_headers sem __HASHES_STYLE__');
-      const final = texto.replace('__HASHES_STYLE__', [...blocos].map(hash).sort().join(' '));
+      let final = texto.replace('__HASHES_STYLE__', [...blocos].map(hash).sort().join(' '));
+      if (paginas.some(doAdmin)) {
+        const csp = texto.split('\n').find((l) => l.includes('Content-Security-Policy:') && l.includes('__HASHES_STYLE__'));
+        if (!csp) throw new Error('_headers: não encontrei a linha da CSP');
+        const cspAdmin = csp.replace('__HASHES_STYLE__', [...blocosAdmin].map(hash).sort().join(' '));
+        final += [
+          '',
+          '# Admin: a mesma CSP, com os hashes das páginas do admin (gerado no build).',
+          '/admin/*',
+          '  ! Content-Security-Policy',
+          cspAdmin,
+          '  X-Robots-Tag: noindex, nofollow',
+          '',
+        ].join('\n');
+      }
       const longa = final.split('\n').find((l) => l.length > LIMITE_LINHA_HEADERS);
       if (longa) {
         throw new Error(
