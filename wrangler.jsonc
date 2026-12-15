@@ -2,10 +2,47 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aradafutsalcup",
   "compatibility_date": "2026-11-19",
+  // Worker (código) à frente das páginas, do /api e do /admin. Os ficheiros com hash (/_astro),
+  // os logótipos, as imagens e o PDF continuam a ir diretos aos static assets (sem gastar pedidos
+  // do Worker). Em 'pre-sorteio' o Worker devolve o static asset tal e qual.
+  "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/patrocinadores/*",
+      "!/favicon.svg",
+      "!/og.png",
+      "!/regulamento.pdf"
+    ]
   },
+  // Base de dados do torneio. O database_id vem de `npx wrangler d1 create torneio`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "torneio",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Direto (WebSocket com hibernação). SQLite: disponível no plano gratuito.
+  "durable_objects": {
+    "bindings": [{ "name": "AO_VIVO", "class_name": "AoVivo" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AoVivo"] }],
+  // Até 60 pedidos por minuto por email no /api/admin.
+  "ratelimits": [{ "name": "LIMITE_ADMIN", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  "vars": {
+    // Preenchidos depois de configurar o Cloudflare Access (Zero Trust → Access → Applications).
+    // Vazios = o admin recusa tudo (401).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  // SEGREDO_PREVISUALIZACAO: `npx wrangler secret put SEGREDO_PREVISUALIZACAO` (32+ caracteres).
+  "observability": { "enabled": true },
   "workers_dev": false,
   "preview_urls": false
 }

@@ -1,0 +1,264 @@
+// /api/*
+//   GET  /api/estado                      público, só leitura, cache de 5 s (fase e resumo)
+//   GET  /api/aovivo                      público, WebSocket do direto (só recebe)
+//   GET  /api/previsualizacao.css         público, estilo da faixa de pré-visualização
+//   GET  /api/admin/painel                admin: quem sou, fase, pré-visualização, dados de teste, registo
+//   GET  /api/admin/eu                    qualquer perfil: email e perfil
+//   GET  /api/admin/auditoria?antes=ID    admin: registo de alterações (paginado)
+//   POST /api/admin/fase                  admin: muda a fase (com confirmação)
+//   POST /api/admin/previsualizacao       admin: "ver como" (cookie assinado) ou parar
+//   POST /api/admin/teste/carregar        admin, só em 'pre-sorteio'
+//   POST /api/admin/teste/apagar          admin, só em 'pre-sorteio'
+import * as v from 'valibot';
+import { autenticar } from './acesso';
+import { escrever } from './escrita';
+import { esquecerFase, faseAtual } from './fase';
+import {
+  CSS_FAIXA,
+  cookieApagar,
+  cookieCriar,
+  previsualizacao,
+  previsualizacaoAssinada,
+  previsualizacaoDisponivel,
+  temCookiePrevisualizacao,
+} from './previsualizacao';
+import { agoraIso, erro, json, texto } from './respostas';
+import { contarTeste, declaracoesApagar, declaracoesCarregar } from './teste';
+import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
+
+const CACHE_ESTADO_S = 5;
+
+function metodo(pedido: Request, permitidos: string[]): Response | null {
+  return permitidos.includes(pedido.method)
+    ? null
+    : erro(405, 'Método não permitido.', { Allow: permitidos.join(', ') });
+}
+
+async function resumo(env: Env, comTeste: boolean) {
+  const filtro = comTeste ? '' : ' WHERE teste = 0';
+  const r = await env.DB.prepare(
+    `SELECT (SELECT count(*) FROM equipas${filtro}) AS equipas, (SELECT count(*) FROM jogos${filtro}) AS jogos`,
+  ).first<{ equipas: number; jogos: number }>();
+  return { equipas: r?.equipas ?? 0, jogos: r?.jogos ?? 0 };
+}
+
+async function estado(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const m = metodo(pedido, ['GET', 'HEAD']);
+  if (m) return m;
+  // Com o cookie de pré-visualização: nunca a cache partilhada, e resposta privada.
+  if (temCookiePrevisualizacao(pedido)) {
+    const ver = await previsualizacao(env, pedido);
+    const corpo = ver
+      ? { fase: ver, previsualizacao: true, ...(await resumo(env, true)), atualizado: agoraIso() }
+      : { fase: await faseAtual(env), previsualizacao: false, ...(await resumo(env, false)), atualizado: agoraIso() };
+    return json(200, corpo, { 'Cache-Control': 'private, no-store', Vary: 'Cookie' });
+  }
+  const cache = caches.default;
+  const chave = new Request(new URL('/api/estado', pedido.url).toString(), { method: 'GET' });
+  const guardada = await cache.match(chave);
+  if (guardada) return guardada;
+  const fase = await faseAtual(env);
+  let corpoResumo = { equipas: 0, jogos: 0 };
+  try {
+    corpoResumo = await resumo(env, false);
+  } catch (e) {
+    console.error('estado: resumo indisponível', e);
+  }
+  const resposta = json(
+    200,
+    { fase, previsualizacao: false, ...corpoResumo, atualizado: agoraIso() },
+    { 'Cache-Control': `public, max-age=${CACHE_ESTADO_S}, stale-while-revalidate=25`, Vary: 'Cookie' },
+  );
+  ctx.waitUntil(cache.put(chave, resposta.clone()));
+  return resposta;
+}
+
+async function aoVivo(pedido: Request, env: Env): Promise<Response> {
+  const m = metodo(pedido, ['GET']);
+  if (m) return m;
+  const origem = pedido.headers.get('Origin');
+  if (origem && origem !== new URL(pedido.url).origin) return erro(403, 'Origem não autorizada.');
+  if (pedido.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return erro(426, 'Só WebSocket.');
+  const cabecalhos = new Headers({ Upgrade: 'websocket', Connection: 'Upgrade' });
+  for (const h of ['Sec-WebSocket-Key', 'Sec-WebSocket-Version', 'Sec-WebSocket-Extensions']) {
+    const valor = pedido.headers.get(h);
+    if (valor) cabecalhos.set(h, valor);
+  }
+  cabecalhos.set('X-Ip-Cliente', pedido.headers.get('CF-Connecting-IP') ?? 'desconhecido');
+  const stub = env.AO_VIVO.get(env.AO_VIVO.idFromName('torneio'));
+  return stub.fetch(new Request('https://aovivo/ligar', { headers: cabecalhos }));
+}
+
+// ---- Admin -----------------------------------------------------------------------------------
+
+const esquemaFase = v.pipe(
+  v.strictObject({ fase: v.picklist(FASES), confirmar: v.picklist(FASES) }),
+  v.check((d) => d.fase === d.confirmar, 'A confirmação não coincide com a fase escolhida.'),
+);
+const esquemaPrevisualizacao = v.strictObject({ fase: v.nullable(v.picklist(FASES_PREVISUALIZAVEIS)) });
+const esquemaVazio = v.strictObject({});
+
+interface Rota {
+  metodo: 'GET' | 'POST';
+  perfis: readonly Perfil[];
+}
+const ROTAS_ADMIN: Record<string, Rota> = {
+  '/api/admin/eu': { metodo: 'GET', perfis: ['admin', 'mesa', 'bar'] },
+  '/api/admin/painel': { metodo: 'GET', perfis: ['admin'] },
+  '/api/admin/auditoria': { metodo: 'GET', perfis: ['admin'] },
+  '/api/admin/fase': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/previsualizacao': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/teste/carregar': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/teste/apagar': { metodo: 'POST', perfis: ['admin'] },
+};
+
+async function auditoria(env: Env, antes: number | null, limite = 30) {
+  const r = await env.DB.prepare(
+    `SELECT id, quando, email, acao, antes, depois FROM auditoria
+     WHERE ?1 IS NULL OR id < ?1 ORDER BY id DESC LIMIT ?2`,
+  )
+    .bind(antes, limite)
+    .all<{ id: number; quando: string; email: string; acao: string; antes: string | null; depois: string | null }>();
+  return r.results;
+}
+
+async function admin(pedido: Request, env: Env, caminho: string): Promise<Response> {
+  const rota = ROTAS_ADMIN[caminho];
+  // Primeiro a autenticação (sem JWT válido: 401, mesmo em endereços que não existem).
+  const acesso = await autenticar(env, pedido, rota?.perfis);
+  if (!acesso.ok) {
+    return acesso.estado === 401
+      ? erro(401, 'Sem sessão válida do Cloudflare Access.')
+      : erro(403, 'O teu perfil não permite esta ação.');
+  }
+  if (!rota) return erro(404, 'Não existe.');
+  const m = metodo(pedido, [rota.metodo]);
+  if (m) return m;
+  const u = acesso.utilizador;
+  const url = new URL(pedido.url);
+
+  switch (caminho) {
+    case '/api/admin/eu':
+      return json(200, u);
+
+    case '/api/admin/painel': {
+      const assinada = await previsualizacaoAssinada(env, pedido);
+      return json(200, {
+        eu: u,
+        fase: await faseAtual(env),
+        previsualizacao: assinada && assinada.e === u.email ? assinada.f : null,
+        previsualizacaoDisponivel: await previsualizacaoDisponivel(env),
+        teste: await contarTeste(env),
+        auditoria: await auditoria(env, null),
+      });
+    }
+
+    case '/api/admin/auditoria': {
+      const a = url.searchParams.get('antes');
+      const antes = a && /^\d{1,12}$/.test(a) ? Number(a) : null;
+      return json(200, { auditoria: await auditoria(env, antes) });
+    }
+
+    case '/api/admin/fase':
+      return escrever(env, pedido, u, {
+        esquema: esquemaFase,
+        executar: async ({ fase }) => {
+          esquecerFase();
+          const antes = await faseAtual(env);
+          if (fase === antes) return { estado: 200, corpo: { fase, mudou: false }, declaracoes: [] };
+          if (antes === 'pre-sorteio' && fase !== 'pre-sorteio') {
+            const t = await contarTeste(env);
+            if (t.total > 0) {
+              return {
+                estado: 409,
+                corpo: { erro: 'Há dados de teste carregados. Apaga-os antes de sair de "Antes do sorteio".' },
+                declaracoes: [],
+              };
+            }
+          }
+          esquecerFase();
+          return {
+            estado: 200,
+            corpo: { fase, mudou: true },
+            declaracoes: [env.DB.prepare("UPDATE config SET valor = ?1 WHERE chave = 'fase'").bind(fase)],
+            registo: { acao: 'fase', antes: { fase: antes }, depois: { fase } },
+          };
+        },
+      }).finally(esquecerFase);
+
+    case '/api/admin/previsualizacao':
+      return escrever(env, pedido, u, {
+        esquema: esquemaPrevisualizacao,
+        semIdempotencia: true,
+        executar: async ({ fase }) => {
+          if (fase === null) {
+            return {
+              estado: 200,
+              corpo: { previsualizacao: null },
+              declaracoes: [],
+              registo: { acao: 'previsualizacao', depois: { fase: null } },
+              cabecalhos: { 'Set-Cookie': cookieApagar() },
+            };
+          }
+          const cookie = await cookieCriar(env, fase, u.email);
+          if (!cookie) {
+            return { estado: 503, corpo: { erro: 'Pré-visualização indisponível (falta o segredo).' }, declaracoes: [] };
+          }
+          return {
+            estado: 200,
+            corpo: { previsualizacao: fase },
+            declaracoes: [],
+            registo: { acao: 'previsualizacao', depois: { fase } },
+            cabecalhos: { 'Set-Cookie': cookie },
+          };
+        },
+      });
+
+    case '/api/admin/teste/carregar':
+    case '/api/admin/teste/apagar': {
+      const carregar = caminho.endsWith('/carregar');
+      return escrever(env, pedido, u, {
+        esquema: esquemaVazio,
+        executar: async () => {
+          esquecerFase();
+          const fase = await faseAtual(env);
+          if (fase !== 'pre-sorteio') {
+            return {
+              estado: 409,
+              corpo: { erro: 'Os dados de teste só se carregam e apagam em "Antes do sorteio".' },
+              declaracoes: [],
+            };
+          }
+          const antes = await contarTeste(env);
+          if (carregar && antes.total > 0) {
+            return { estado: 409, corpo: { erro: 'Os dados de teste já estão carregados.' }, declaracoes: [] };
+          }
+          if (!carregar && antes.total === 0) {
+            return { estado: 200, corpo: { apagados: 0 }, declaracoes: [] };
+          }
+          return {
+            estado: 200,
+            corpo: carregar ? { carregado: true } : { apagados: antes.total },
+            declaracoes: carregar ? declaracoesCarregar(env, u.email, agoraIso()) : declaracoesApagar(env),
+            registo: { acao: carregar ? 'teste/carregar' : 'teste/apagar', antes },
+          };
+        },
+      });
+    }
+  }
+  return erro(404, 'Não existe.');
+}
+
+export async function api(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const caminho = new URL(pedido.url).pathname.replace(/\/+$/, '') || '/';
+  if (caminho === '/api/admin' || caminho.startsWith('/api/admin/')) return admin(pedido, env, caminho);
+  if (caminho === '/api/estado') return estado(pedido, env, ctx);
+  if (caminho === '/api/aovivo') return aoVivo(pedido, env);
+  if (caminho === '/api/previsualizacao.css') {
+    const m = metodo(pedido, ['GET', 'HEAD']);
+    if (m) return m;
+    return texto(200, CSS_FAIXA, 'text/css; charset=utf-8', { 'Cache-Control': 'public, max-age=3600' });
+  }
+  return erro(404, 'Não existe.');
+}
+

@@ -1,0 +1,114 @@
+// Worker do site (aradafutsalcup.pt). Corre antes dos static assets só nas páginas, no /api e no
+// /admin (ver run_worker_first em wrangler.jsonc); os ficheiros (/_astro, imagens, PDF) continuam a
+// ser servidos diretamente.
+//
+// Páginas públicas:
+// - Fase 'pre-sorteio' sem pré-visualização: devolve o static asset tal e qual (os mesmos bytes e
+//   os mesmos cabeçalhos do _headers que hoje).
+// - Outras fases: se o build tiver a versão da página para essa fase (/v/<fase>/…), serve essa;
+//   se não, a página normal. As versões por fase chegam nas fases seguintes do trabalho.
+// - Com o cookie de pré-visualização de um administrador: a fase escolhida, a faixa
+//   "PRÉ-VISUALIZAÇÃO" no topo e nunca em cache partilhada.
+// Se alguma coisa falhar aqui, a página pública é servida como hoje (plano B).
+import { autenticar } from './acesso';
+import { api } from './api';
+import { faseAtual } from './fase';
+import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsualizacao';
+import { erro, paginaSimples } from './respostas';
+import type { Env, Fase } from './tipos';
+
+export { AoVivo } from './aovivo';
+
+/** Prefixo interno das versões das páginas por fase (nunca acessível diretamente). */
+const PREFIXO_VERSOES = '/v/';
+
+async function versaoDaFase(env: Env, pedido: Request, fase: Fase): Promise<Response | null> {
+  if (fase === 'pre-sorteio') return null;
+  const url = new URL(pedido.url);
+  url.pathname = `${PREFIXO_VERSOES}${fase}${url.pathname}`;
+  const r = await env.ASSETS.fetch(new Request(url, { method: pedido.method, headers: pedido.headers }));
+  return r.status === 200 ? r : null;
+}
+
+function comFaixa(resposta: Response, fase: Parameters<typeof htmlFaixa>[0]): Response {
+  const h = new Headers(resposta.headers);
+  h.set('Cache-Control', 'private, no-store');
+  h.set('Vary', 'Cookie');
+  h.delete('ETag');
+  h.delete('Content-Length');
+  const r = new Response(resposta.body, { status: resposta.status, statusText: resposta.statusText, headers: h });
+  if (!(h.get('Content-Type') ?? '').startsWith('text/html')) return r;
+  return new HTMLRewriter()
+    .on('head', {
+      element(e) {
+        e.append('<link rel="stylesheet" href="/api/previsualizacao.css">', { html: true });
+      },
+    })
+    .on('body', {
+      element(e) {
+        e.prepend(htmlFaixa(fase), { html: true });
+      },
+    })
+    .transform(r);
+}
+
+async function publico(pedido: Request, env: Env): Promise<Response> {
+  const url = new URL(pedido.url);
+  // As versões por fase só se servem através do Worker.
+  if (url.pathname === PREFIXO_VERSOES.slice(0, -1) || url.pathname.startsWith(PREFIXO_VERSOES)) {
+    return env.ASSETS.fetch(new Request(new URL('/404-sem-pagina', url), { headers: pedido.headers }));
+  }
+  if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);
+
+  const ver = temCookiePrevisualizacao(pedido) ? await previsualizacao(env, pedido) : null;
+  const fase = ver ?? (await faseAtual(env));
+  if (fase === 'pre-sorteio' && !ver) return env.ASSETS.fetch(pedido);
+
+  const resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(pedido));
+  return ver ? comFaixa(resposta, ver) : resposta;
+}
+
+/** /admin: só com JWT válido do Access e um perfil na tabela de permissões. */
+async function paginasAdmin(pedido: Request, env: Env): Promise<Response> {
+  const acesso = await autenticar(env, pedido);
+  if (!acesso.ok) {
+    return acesso.estado === 401
+      ? paginaSimples(401, 'Sem acesso', 'Entra pelo Cloudflare Access com o teu email autorizado.')
+      : paginaSimples(403, 'Sem permissão', 'O teu email não tem perfil no admin. Fala com a organização.');
+  }
+  if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return erro(405, 'Método não permitido.', { Allow: 'GET' });
+  const r = await env.ASSETS.fetch(pedido);
+  const h = new Headers(r.headers);
+  h.set('Cache-Control', 'private, no-store');
+  h.set('X-Robots-Tag', 'noindex, nofollow');
+  h.delete('ETag');
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
+export default {
+  async fetch(pedido, env, ctx): Promise<Response> {
+    const { pathname } = new URL(pedido.url);
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      try {
+        return await api(pedido, env, ctx);
+      } catch (e) {
+        console.error('api', e);
+        return erro(500, 'Erro interno.');
+      }
+    }
+    if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+      try {
+        return await paginasAdmin(pedido, env);
+      } catch (e) {
+        console.error('admin', e);
+        return paginaSimples(500, 'Erro', 'Tenta outra vez dentro de momentos.');
+      }
+    }
+    try {
+      return await publico(pedido, env);
+    } catch (e) {
+      console.error('público: plano B (static asset tal e qual)', e);
+      return env.ASSETS.fetch(pedido);
+    }
+  },
+} satisfies ExportedHandler<Env>;
