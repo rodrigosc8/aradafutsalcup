@@ -11,3 +11,9 @@ Thumbs.db
 
 # Estado local do wrangler dev
 .wrangler/
+
+# Segredos locais do wrangler dev
+.dev.vars*
+
+# Tipos do runtime gerados pelo wrangler (npm run verificar-tipos)
+worker/worker-configuration.d.ts
