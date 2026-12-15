@@ -11,7 +11,7 @@ const total = torneio.patrocinadores.length;
 const oficial = torneio.patrocinadores.find((p) => p.patamar === 'oficial');
 
 // alturaMax: altura máxima do logótipo no computador (cartão menos moldura e margens interiores).
-const ALTURAS: Partial<Record<Patamar, number>> = { anual: 132, destaque: 96, cartaz: 68, parceiro: 52 };
+const ALTURAS: Partial<Record<Patamar, number>> = { anual: 132, destaque: 96, cartaz: 68, parceiro: 52, apoiante: 40 };
 const GRUPOS: { patamar: Patamar; titulo: string; descricao?: string; estrela?: boolean }[] = [
   { patamar: 'anual', titulo: 'Parceiros anuais', descricao: 'Estão connosco o ano inteiro, no torneio e no pavilhão', estrela: true },
   { patamar: 'destaque', titulo: 'Destaque', descricao: 'Aparecem ao lado dos jogadores em cada entrevista', estrela: true },
@@ -51,10 +51,23 @@ const grupos = GRUPOS.map((g) => ({ ...g, lista: torneio.patrocinadores.filter((
           {g.descricao && <p class="grupo-descricao">{g.descricao}</p>}
         </div>
         {g.patamar === 'apoiante' ? (
-          <ul class="nomes">
-            {g.lista.map((p) => (
-              <li>{p.nome}</li>
-            ))}
+          // Apoiantes: cartão mais pequeno do que o dos parceiros, com o nome por baixo
+          // (o logótipo fica com alt vazio, para o nome não ser lido duas vezes).
+          <ul class="apoiantes">
+            {g.lista.map((p) =>
+              p.logo ? (
+                <li class="apoiante">
+                  <div class="cartao-logo">
+                    <div class="interior">
+                      <LogoPatrocinador patrocinador={p} alturaMax={ALTURAS.apoiante!} decorativo />
+                    </div>
+                  </div>
+                  <span class="apoiante-nome">{p.nome}</span>
+                </li>
+              ) : (
+                <li class="apoiante apoiante-so-nome">{p.nome}</li>
+              ),
+            )}
           </ul>
         ) : (
           <ul class="logos">
@@ -248,17 +261,46 @@ const grupos = GRUPOS.map((g) => ({ ...g, lista: torneio.patrocinadores.filter((
     right: 10px;
   }
 
-  .nomes {
+  .apoiantes {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 32px;
-    margin: 16px 0 0;
+    align-items: flex-start;
+    gap: 16px 24px;
+    margin: 20px 0 0;
     padding: 0;
     list-style: none;
+  }
+  .grupo-apoiante {
+    --altura: 64px;
+    --altura-logo: 40px;
+  }
+  .apoiante {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 120px;
+  }
+  .apoiante .cartao-logo {
+    width: 100%;
+  }
+  .apoiante .interior {
+    padding: 0 8px;
+  }
+  .apoiante-nome {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--texto-2);
+  }
+  .apoiante-so-nome {
+    width: auto;
     font-family: var(--font-display);
     font-weight: 800;
     font-size: 22px;
     text-transform: uppercase;
+    color: var(--texto);
   }
 
   .apoiar {
@@ -335,8 +377,15 @@ const grupos = GRUPOS.map((g) => ({ ...g, lista: torneio.patrocinadores.filter((
     .grupo-cartaz .interior {
       padding: 0 10px;
     }
-    .nomes {
-      font-size: 20px;
+    .apoiantes {
+      justify-content: center;
+    }
+    .grupo-apoiante {
+      --altura: 56px;
+      --altura-logo: 36px;
+    }
+    .apoiante {
+      width: 104px;
     }
     .apoiar {
       margin-top: 36px;

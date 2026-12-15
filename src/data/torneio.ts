@@ -136,10 +136,10 @@ export const torneio = {
     { nome: 'Garagem Santos', patamar: 'parceiro', logo: 'garagem-santos', fundo: '#dd972c' },
     { nome: 'Mónica Mourinho', patamar: 'parceiro', logo: 'monica-mourinho' },
     { nome: 'Cátia Cardoso Rituals', patamar: 'parceiro', logo: 'catia-cardoso-rituals' },
-    { nome: 'Graça Magina', patamar: 'parceiro' },
+    { nome: 'Maria Graça Magina', patamar: 'parceiro', logo: 'graca-magina' },
     { nome: 'Prima Corpus', patamar: 'parceiro', logo: 'prima-corpus' },
     { nome: 'Copo Palhinhas', patamar: 'parceiro', logo: 'copo-palhinhas' },
-    { nome: "Quintas N'Arada", patamar: 'apoiante' },
+    { nome: "Quintas N'Arada", patamar: 'apoiante', logo: 'quintas-narada' },
   ] as Patrocinador[],
 
   // Destinos ainda por criar/confirmar.

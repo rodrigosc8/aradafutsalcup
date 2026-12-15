@@ -44,6 +44,9 @@ LOGOS = {
     'catia-cardoso-rituals': {'ficheiro': 'catia-cardoso-rituals.jpg', 'fundo': 'remover', 'tolerancia': 8},
     'prima-corpus': {'ficheiro': 'prima-corpus.png', 'fundo': 'remover', 'tolerancia': 10},
     'copo-palhinhas': {'ficheiro': 'copo-palhinhas.png', 'fundo': 'remover', 'tolerancia': 10},
+    'graca-magina': {'ficheiro': 'graca-magina.jpeg', 'fundo': 'remover', 'tolerancia': 8},
+    # O escudo já vem com fundo transparente (folha A4): só se recorta a margem vazia.
+    'quintas-narada': {'ficheiro': 'quintas-narada.png', 'fundo': None},
 }
 
 ALTURA_MINIMA = 320  # px: o maior cartão mostra o logótipo a ~130px de altura, em ecrãs 2×.
