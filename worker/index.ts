@@ -15,6 +15,7 @@ import { api } from './api';
 import { faseAtual } from './fase';
 import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsualizacao';
 import { eVersaoInterna, PREFIXO_VERSOES } from './caminhos';
+import { paginaDinamica, rotaDinamica } from './paginas';
 import { erro, paginaSimples } from './respostas';
 import type { Env, Fase } from './tipos';
 
@@ -64,7 +65,7 @@ function comFaixa(resposta: Response, fase: Parameters<typeof htmlFaixa>[0]): Re
     .transform(r);
 }
 
-async function publico(pedido: Request, env: Env): Promise<Response> {
+async function publico(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(pedido.url);
   // As versões por fase só se servem através do Worker.
   if (eVersaoInterna(url.pathname)) {
@@ -75,6 +76,13 @@ async function publico(pedido: Request, env: Env): Promise<Response> {
   const ver = temCookiePrevisualizacao(pedido) ? await previsualizacao(env, pedido) : null;
   const fase = ver ?? (await faseAtual(env));
   if (fase === 'pre-sorteio' && !ver) return env.ASSETS.fetch(pedido);
+
+  // Página de uma equipa ou de um jogo: um modelo por tipo, preenchido pelo Worker (ou 404).
+  const rota = rotaDinamica(url.pathname);
+  if (rota) {
+    const r = await paginaDinamica(pedido, env, ctx, fase, ver !== null, rota);
+    return ver ? comFaixa(r, ver) : r;
+  }
 
   const resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(pedido));
   return ver ? comFaixa(resposta, ver) : resposta;
@@ -117,7 +125,7 @@ export default {
       }
     }
     try {
-      return await publico(pedido, env);
+      return await publico(pedido, env, ctx);
     } catch (e) {
       console.error('público: plano B (static asset tal e qual)', e);
       return env.ASSETS.fetch(pedido);

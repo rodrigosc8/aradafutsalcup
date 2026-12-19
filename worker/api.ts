@@ -5,6 +5,8 @@
 //   GET  /api/torneio                     público, só leitura, cache de 5 s: equipas, jogos,
 //                                         classificações e plantéis (vazio em 'pre-sorteio')
 //   GET  /api/cores.css                   público, cache de 5 s: cor de cada equipa (classes .eq-<id>)
+//   GET  /api/jogo/<ref>                  público, cache de 5 s: cronologia do jogo (sem anulações)
+//   GET  /api/calendario/<ref>.ics        público, cache de 5 s: o jogo para o calendário (hora de Lisboa)
 //   GET  /api/admin/painel                admin: quem sou, fase, pré-visualização, dados de teste, registo
 //   GET  /api/admin/eu                    qualquer perfil: email e perfil
 //   GET  /api/admin/auditoria?antes=ID    admin: registo de alterações (paginado)
@@ -34,7 +36,9 @@ import {
 } from './previsualizacao';
 import { agoraIso, erro, json, texto } from './respostas';
 import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from './registos';
-import { lerTorneio } from './torneio';
+import { lerCronologia, lerTorneio, lerTorneioCompleto } from './torneio';
+import { calendarioJogo, encontrarJogo } from './paginas';
+import { RE_JOGO } from './enderecos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
 import { escolherSorteio, esquemaGuardarRegra, esquemaSorteio, guardarRegra, painelEliminatorias, preencherEliminatorias } from './eliminatorias-admin';
@@ -136,6 +140,27 @@ async function torneioPublico(pedido: Request, env: Env, ctx: ExecutionContext):
     if (c.fase === 'pre-sorteio') return json(200, { fase: c.fase, previsualizacao: false, atualizado: agoraIso() });
     const dados = await lerTorneio(env, c.previsualizacao);
     return json(200, { fase: c.fase, previsualizacao: c.previsualizacao, atualizado: agoraIso(), ...dados });
+  });
+}
+
+/**
+ * Cronologia de um jogo (GET /api/jogo/<ref>) ou o seu .ics (GET /api/calendario/<ref>.ics).
+ * Como as páginas: 404 antes da fase 'torneio' (fora da pré-visualização) e para jogos que não existem.
+ */
+async function porJogo(pedido: Request, env: Env, ctx: ExecutionContext, tipo: 'cronologia' | 'ics', caminho: string): Promise<Response> {
+  const m = metodo(pedido, ['GET', 'HEAD']);
+  if (m) return m;
+  if (!RE_JOGO.test(caminho)) return erro(404, 'Esse jogo não existe.');
+  const c = await contexto(pedido, env);
+  if (c.fase === 'pre-sorteio') return erro(404, 'Esse jogo não existe.');
+  return leituraPublica(pedido, ctx, c.privado, async () => {
+    const lidos = await lerTorneioCompleto(env, c.previsualizacao);
+    const j = encontrarJogo(lidos, caminho);
+    if (!j?.ref) return erro(404, 'Esse jogo não existe.');
+    if (tipo === 'cronologia') return json(200, { jogo: j.id, cronologia: await lerCronologia(env, j.id, c.previsualizacao) });
+    return texto(200, calendarioJogo(lidos, j), 'text/calendar; charset=utf-8', {
+      'Content-Disposition': `attachment; filename="jogo-${caminho}.ics"`,
+    });
   });
 }
 
@@ -447,6 +472,9 @@ export async function api(pedido: Request, env: Env, ctx: ExecutionContext): Pro
   if (caminho === '/api/aovivo') return aoVivo(pedido, env);
   if (caminho === '/api/torneio') return torneioPublico(pedido, env, ctx);
   if (caminho === '/api/cores.css') return coresCss(pedido, env, ctx);
+  if (caminho.startsWith('/api/jogo/')) return porJogo(pedido, env, ctx, 'cronologia', caminho.slice('/api/jogo/'.length));
+  const ics = /^\/api\/calendario\/([^/]+)\.ics$/.exec(caminho);
+  if (ics) return porJogo(pedido, env, ctx, 'ics', ics[1]);
   if (caminho === '/api/previsualizacao.css') {
     const m = metodo(pedido, ['GET', 'HEAD']);
     if (m) return m;
