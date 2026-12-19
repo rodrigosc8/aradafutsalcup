@@ -61,19 +61,39 @@ export interface LinhaClassificacao {
   /** Empatada com a seguinte em todos os critérios até ao sorteio, sem ordem de sorteio definida. */
   porSortear?: boolean;
 }
+/** Linha da classificação provisória: lugares ganhos (positivo) ou perdidos (negativo) face à definitiva. */
+export interface LinhaProvisoria extends LinhaClassificacao {
+  variacao: number;
+}
 export interface GrupoPublico {
   grupo: string;
   /** Quantas equipas passam diretamente (regra publicada das eliminatórias); null enquanto não houver. */
   apurados: number | null;
   /** Posição que ainda pode passar na repescagem (ex.: 3 = o melhor 3.º entre grupos); null se não há. */
   repescagem: number | null;
+  /** Classificação definitiva: só os jogos terminados (é a que conta para as eliminatórias). */
   linhas: LinhaClassificacao[];
+  /**
+   * Classificação provisória, com o resultado do momento dos jogos a decorrer (ou no intervalo) e os
+   * mesmos desempates; null quando não há jogo do grupo a decorrer.
+   */
+  provisoria: LinhaProvisoria[] | null;
+  /** Equipas do grupo em jogo agora (vazio sem jogo a decorrer). */
+  emJogo: number[];
 }
 /** Resumo público da regra publicada (null = "em breve"). Os jogos são linhas de "jogos". */
 export interface EliminatoriasPublicas {
   provisorio: boolean;
   apurados: Record<string, number>;
-  repescagem: { grupos: string[]; posicao: number; quantos: number; decidida: boolean; linhas: LinhaRepescagem[] } | null;
+  repescagem: {
+    grupos: string[];
+    posicao: number;
+    quantos: number;
+    decidida: boolean;
+    linhas: LinhaRepescagem[];
+    /** Com jogos a decorrer nalgum destes grupos: a comparação com o resultado do momento; senão null. */
+    provisoria: (LinhaRepescagem & { variacao: number })[] | null;
+  } | null;
   jogos: { ref: string; nome: string; fase: string }[];
 }
 export interface JogadorPublico {
@@ -174,17 +194,20 @@ export async function lerTorneioCompleto(
     return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs), ...(ficha ? { ficha } : {}) };
   });
 
-  const grupos = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => ({
-    grupo: g,
-    apurados: regra?.apurados[g] ?? null,
-    repescagem: regra?.repescagem?.grupos.includes(g) ? regra.repescagem.posicao : null,
-    linhas: classificar(
-      equipas.filter((e) => e.grupo === g),
-      jogos.filter((j) => j.fase === 'grupos' && j.grupo === g),
-      porJogo,
-      sorteio?.[g] ?? null,
-    ),
-  }));
+  const grupos: GrupoPublico[] = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => {
+    const doGrupo = equipas.filter((e) => e.grupo === g);
+    const jogosGrupo = jogos.filter((j) => j.fase === 'grupos' && j.grupo === g);
+    const linhas = classificar(doGrupo, jogosGrupo, porJogo, sorteio?.[g] ?? null);
+    const vivos = jogosGrupo.filter(emDireto);
+    return {
+      grupo: g,
+      apurados: regra?.apurados[g] ?? null,
+      repescagem: regra?.repescagem?.grupos.includes(g) ? regra.repescagem.posicao : null,
+      linhas,
+      provisoria: vivos.length ? comVariacao(linhas, classificar(doGrupo, jogosGrupo, porJogo, sorteio?.[g] ?? null, true)) : null,
+      emJogo: vivos.flatMap((j) => [j.casa, j.fora]).filter((e): e is number => e !== null),
+    };
+  });
 
   const estat = new Map<number, { golos: number; amarelos: number; vermelhos: number }>();
   for (const e of eventos) {
@@ -205,13 +228,29 @@ export async function lerTorneioCompleto(
 
   // As eliminatórias só usam jogos reais (os dados de teste podem ter as mesmas referências).
   const jogosReais = jogos.filter((j) => reais.has(j.id));
+  // As eliminatórias usam só a classificação definitiva (jogos terminados).
   const resolucao = regra ? resolver(regra, grupos, jogosReais, sorteio) : null;
+  // Repescagem provisória: a mesma comparação, com as classificações provisórias dos grupos em jogo.
+  const repProvisoria =
+    regra?.repescagem && resolucao?.repescagem && grupos.some((g) => g.provisoria && regra.repescagem!.grupos.includes(g.grupo))
+      ? resolver(regra, grupos.map((g) => ({ ...g, linhas: g.provisoria ?? g.linhas })), jogosReais, sorteio).repescagem
+      : null;
   const eliminatorias: EliminatoriasPublicas | null =
     regra && resolucao
       ? {
           provisorio: regra.provisorio,
           apurados: regra.apurados,
-          repescagem: resolucao.repescagem,
+          repescagem: resolucao.repescagem
+            ? {
+                ...resolucao.repescagem,
+                provisoria: repProvisoria
+                  ? repProvisoria.linhas.map(({ variacao: _v, ...l }: LinhaRepescagem & { variacao?: number }, i) => {
+                      const antes = resolucao.repescagem!.linhas.findIndex((x) => x.equipa === l.equipa);
+                      return { ...l, variacao: antes >= 0 ? antes - i : 0 };
+                    })
+                  : null,
+              }
+            : null,
           jogos: regra.jogos.map((j) => ({ ref: j.ref, nome: nomeJogo(regra, j.ref), fase: j.fase })),
         }
       : null;
@@ -281,13 +320,29 @@ export function contarPenaltis(j: { casa: number | null }, evs: Pick<Evento, 'ti
 
 type JogoClass = Pick<JogoPublico, 'id' | 'casa' | 'fora' | 'estado' | 'golos'>;
 
+/** Jogo a decorrer (ou no intervalo), já com resultado: conta para a classificação provisória. */
+export const emDireto = (j: JogoClass) => (j.estado === 'a-decorrer' || j.estado === 'intervalo') && j.golos !== null && j.casa !== null && j.fora !== null;
+
+/** A provisória com os lugares ganhos (positivo) ou perdidos face à definitiva. */
+export function comVariacao(definitiva: LinhaClassificacao[], provisoria: LinhaClassificacao[]): LinhaProvisoria[] {
+  const antes = new Map(definitiva.map((l, i) => [l.equipa, i]));
+  return provisoria.map((l, i) => ({ ...l, variacao: (antes.get(l.equipa) ?? i) - i }));
+}
+
+/**
+ * Classificação de um grupo. Por omissão só com os jogos terminados (a definitiva); com `comDireto`,
+ * conta também o resultado do momento dos jogos a decorrer (a provisória), com os mesmos desempates.
+ */
 export function classificar(
   equipas: Pick<EquipaPublica, 'id' | 'posicao' | 'nome'>[],
   jogos: JogoClass[],
   porJogo: Map<number, Evento[]>,
   ordemSorteio: number[] | null,
+  comDireto = false,
 ): LinhaClassificacao[] {
-  const terminados = jogos.filter((j) => j.estado === 'terminado' && j.golos && j.casa !== null && j.fora !== null);
+  const terminados = jogos.filter(
+    (j) => (j.estado === 'terminado' && j.golos && j.casa !== null && j.fora !== null) || (comDireto && emDireto(j)),
+  );
   const linha = new Map<number, LinhaClassificacao>(
     equipas.map((e) => [
       e.id,
