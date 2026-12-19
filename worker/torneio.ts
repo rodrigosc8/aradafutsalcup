@@ -45,6 +45,8 @@ export interface JogoPublico {
   penaltis: [number, number] | null;
   /** Relógio do jogo (mesa): parte, tempo contado (ms) e desde quando conta (ms), ou null. */
   relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
+  /** Versão da ficha de jogo ("linhas:última gravação"), só nos jogos com ficha: a página do jogo volta a lê-la quando muda. */
+  ficha?: string;
 }
 export interface LinhaClassificacao {
   equipa: number;
@@ -129,7 +131,7 @@ export async function lerTorneioCompleto(
   comTeste: boolean,
 ): Promise<{ dados: DadosTorneio; regra: Regra | null; resolucao: Resolucao | null; sorteio: Record<string, number[]> | null; jogosReais: JogoPublico[] }> {
   const f = filtro(comTeste);
-  const [eq, jo, ev, jg, cfg, cv] = await env.DB.batch([
+  const [eq, jo, ev, jg, cfg, cv, fi] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
     ),
@@ -147,7 +149,10 @@ export async function lerTorneioCompleto(
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
     // Taça da Cerveja: soma por equipa (as anulações são linhas negativas).
     env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),
+    // Fichas de jogo: só a versão por jogo (os jogadores saem no /api/jogo/<ref>).
+    env.DB.prepare(`SELECT jogo_id AS jogo, count(*) || ':' || max(criado_em) AS versao FROM fichas WHERE 1 = 1${f} GROUP BY jogo_id`),
   ]);
+  const versaoFicha = new Map((fi.results as { jogo: number; versao: string }[]).map((r) => [r.jogo, r.versao]));
   const equipas = eq.results as unknown as EquipaPublica[];
   const eventos = ev.results as unknown as Evento[];
   const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
@@ -165,7 +170,8 @@ export async function lerTorneioCompleto(
     const r = lerRelogio(j.relogio);
     // Só o necessário para o site mostrar o minuto (sem a parte "antes" interna).
     const relogio = r ? { periodo: r.periodo, acumulado: r.acumulado, desde: r.desde } : null;
-    return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs) };
+    const ficha = versaoFicha.get(j.id);
+    return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs), ...(ficha ? { ficha } : {}) };
   });
 
   const grupos = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => ({
