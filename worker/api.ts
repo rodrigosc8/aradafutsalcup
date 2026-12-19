@@ -2,6 +2,9 @@
 //   GET  /api/estado                      público, só leitura, cache de 5 s (fase e resumo)
 //   GET  /api/aovivo                      público, WebSocket do direto (só recebe)
 //   GET  /api/previsualizacao.css         público, estilo da faixa de pré-visualização
+//   GET  /api/torneio                     público, só leitura, cache de 5 s: equipas, jogos,
+//                                         classificações e plantéis (vazio em 'pre-sorteio')
+//   GET  /api/cores.css                   público, cache de 5 s: cor de cada equipa (classes .eq-<id>)
 //   GET  /api/admin/painel                admin: quem sou, fase, pré-visualização, dados de teste, registo
 //   GET  /api/admin/eu                    qualquer perfil: email e perfil
 //   GET  /api/admin/auditoria?antes=ID    admin: registo de alterações (paginado)
@@ -26,6 +29,7 @@ import {
 } from './previsualizacao';
 import { agoraIso, erro, json, texto } from './respostas';
 import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from './registos';
+import { lerTorneio } from './torneio';
 import { contarTeste, declaracoesApagar, declaracoesCarregar } from './teste';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
@@ -74,6 +78,91 @@ async function estado(pedido: Request, env: Env, ctx: ExecutionContext): Promise
   );
   ctx.waitUntil(cache.put(chave, resposta.clone()));
   return resposta;
+}
+
+/**
+ * Fase que este pedido vê: a da pré-visualização (cookie válido de um administrador) ou a do site.
+ * Com qualquer cookie de pré-visualização (válido ou não), a resposta nunca vai para a cache partilhada.
+ */
+async function contexto(pedido: Request, env: Env) {
+  if (temCookiePrevisualizacao(pedido)) {
+    const ver = await previsualizacao(env, pedido);
+    return { fase: ver ?? (await faseAtual(env)), previsualizacao: ver !== null, privado: true };
+  }
+  return { fase: await faseAtual(env), previsualizacao: false, privado: false };
+}
+
+/** Leitura pública com cache curta no Cloudflare (5 s + stale-while-revalidate), exceto com o cookie. */
+async function leituraPublica(
+  pedido: Request,
+  ctx: ExecutionContext,
+  privado: boolean,
+  gerar: () => Promise<Response>,
+): Promise<Response> {
+  if (privado) {
+    const r = await gerar();
+    r.headers.set('Cache-Control', 'private, no-store');
+    r.headers.set('Vary', 'Cookie');
+    return r;
+  }
+  const url = new URL(pedido.url);
+  const chave = new Request(new URL(url.pathname, url.origin).toString(), { method: 'GET' });
+  const guardada = await caches.default.match(chave);
+  if (guardada) return guardada;
+  const r = await gerar();
+  r.headers.set('Cache-Control', `public, max-age=${CACHE_ESTADO_S}, stale-while-revalidate=25`);
+  r.headers.set('Vary', 'Cookie');
+  if (r.status === 200) ctx.waitUntil(caches.default.put(chave, r.clone()));
+  return r;
+}
+
+async function torneioPublico(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const m = metodo(pedido, ['GET', 'HEAD']);
+  if (m) return m;
+  const c = await contexto(pedido, env);
+  return leituraPublica(pedido, ctx, c.privado, async () => {
+    // Antes da troca de fase, os dados do torneio não saem (só em pré-visualização).
+    if (c.fase === 'pre-sorteio') return json(200, { fase: c.fase, previsualizacao: false, atualizado: agoraIso() });
+    const dados = await lerTorneio(env, c.previsualizacao);
+    return json(200, { fase: c.fase, previsualizacao: c.previsualizacao, atualizado: agoraIso(), ...dados });
+  });
+}
+
+/** Luminância relativa (WCAG) de #RRGGBB. */
+function luminancia(cor: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(cor.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** Texto (sigla) branco ou escuro, o que tiver mais contraste com a cor da equipa. */
+export function corDoTexto(cor: string): string {
+  const l = luminancia(cor);
+  const contrasteBranco = 1.05 / (l + 0.05);
+  const contrasteEscuro = (l + 0.05) / (luminancia('#2A1418') + 0.05);
+  return contrasteBranco >= contrasteEscuro ? '#FFFFFF' : '#2A1418';
+}
+
+async function coresCss(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const m = metodo(pedido, ['GET', 'HEAD']);
+  if (m) return m;
+  const c = await contexto(pedido, env);
+  return leituraPublica(pedido, ctx, c.privado, async () => {
+    let css = '';
+    if (c.fase !== 'pre-sorteio') {
+      const r = await env.DB.prepare(`SELECT id, cor FROM equipas${c.previsualizacao ? '' : ' WHERE teste = 0'}`).all<{
+        id: number;
+        cor: string;
+      }>();
+      // A cor vem da base de dados já validada (#RRGGBB, CHECK na migração); volta a validar-se aqui.
+      css = r.results
+        .filter((e) => /^#[0-9A-Fa-f]{6}$/.test(e.cor) && Number.isInteger(e.id))
+        .map((e) => `.eq-${e.id}{--cor:${e.cor}!important;color:${corDoTexto(e.cor)}!important}`)
+        .join('\n');
+    }
+    return texto(200, `${css}\n`, 'text/css; charset=utf-8');
+  });
 }
 
 async function aoVivo(pedido: Request, env: Env): Promise<Response> {
@@ -265,6 +354,8 @@ export async function api(pedido: Request, env: Env, ctx: ExecutionContext): Pro
   if (caminho === '/api/admin' || caminho.startsWith('/api/admin/')) return admin(pedido, env, caminho);
   if (caminho === '/api/estado') return estado(pedido, env, ctx);
   if (caminho === '/api/aovivo') return aoVivo(pedido, env);
+  if (caminho === '/api/torneio') return torneioPublico(pedido, env, ctx);
+  if (caminho === '/api/cores.css') return coresCss(pedido, env, ctx);
   if (caminho === '/api/previsualizacao.css') {
     const m = metodo(pedido, ['GET', 'HEAD']);
     if (m) return m;

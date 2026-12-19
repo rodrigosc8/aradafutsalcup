@@ -14,20 +14,32 @@ import { autenticar } from './acesso';
 import { api } from './api';
 import { faseAtual } from './fase';
 import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsualizacao';
+import { eVersaoInterna, PREFIXO_VERSOES } from './caminhos';
 import { erro, paginaSimples } from './respostas';
 import type { Env, Fase } from './tipos';
 
 export { AoVivo } from './aovivo';
 
-/** Prefixo interno das versões das páginas por fase (nunca acessível diretamente). */
-const PREFIXO_VERSOES = '/v/';
 
 async function versaoDaFase(env: Env, pedido: Request, fase: Fase): Promise<Response | null> {
   if (fase === 'pre-sorteio') return null;
   const url = new URL(pedido.url);
-  url.pathname = `${PREFIXO_VERSOES}${fase}${url.pathname}`;
+  const prefixo = `${PREFIXO_VERSOES}${fase}`;
+  url.pathname = `${prefixo}${url.pathname}`;
   const r = await env.ASSETS.fetch(new Request(url, { method: pedido.method, headers: pedido.headers }));
-  return r.status === 200 ? r : null;
+  if (r.status === 200) return r;
+  // Barra final (/jogos → /jogos/): o redirecionamento dos assets aponta para o endereço interno;
+  // devolve-se o mesmo redirecionamento para o endereço público.
+  const destino = r.headers.get('Location');
+  if (r.status >= 300 && r.status < 400 && destino) {
+    const d = new URL(destino, url);
+    if (d.origin === url.origin && d.pathname.startsWith(`${prefixo}/`)) {
+      const h = new Headers(r.headers);
+      h.set('Location', d.pathname.slice(prefixo.length) + d.search);
+      return new Response(null, { status: r.status, headers: h });
+    }
+  }
+  return null;
 }
 
 function comFaixa(resposta: Response, fase: Parameters<typeof htmlFaixa>[0]): Response {
@@ -55,7 +67,7 @@ function comFaixa(resposta: Response, fase: Parameters<typeof htmlFaixa>[0]): Re
 async function publico(pedido: Request, env: Env): Promise<Response> {
   const url = new URL(pedido.url);
   // As versões por fase só se servem através do Worker.
-  if (url.pathname === PREFIXO_VERSOES.slice(0, -1) || url.pathname.startsWith(PREFIXO_VERSOES)) {
+  if (eVersaoInterna(url.pathname)) {
     return env.ASSETS.fetch(new Request(new URL('/404-sem-pagina', url), { headers: pedido.headers }));
   }
   if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);

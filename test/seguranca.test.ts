@@ -355,8 +355,10 @@ describe('Páginas públicas em "Antes do sorteio"', () => {
     }
   });
 
-  it('as versões internas por fase (/v/…) não se abrem diretamente', async () => {
-    expect((await pedir('/v/torneio/')).status).toBe(404);
+  it('as versões internas por fase (/v/…) não se abrem diretamente, nem disfarçadas', async () => {
+    for (const c of ['/v/torneio/', '/v', '/%76/torneio/', '/%2576/torneio/', '//v/torneio/', '/V/torneio/', '/v%2Ftorneio/']) {
+      expect((await pedir(c, { redirect: 'manual' })).status, c).toBe(404);
+    }
   });
 });
 

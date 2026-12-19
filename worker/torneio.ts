@@ -1,0 +1,280 @@
+// Dados públicos do torneio (GET /api/torneio): equipas, jogos com resultado, classificações dos
+// grupos, marcadores e plantéis. Tudo é calculado a partir da base de dados: nenhum número
+// (equipas, grupos, jornadas, jogadores) está escrito à mão.
+//
+// Resultado de um jogo: calculado a partir dos acontecimentos não anulados.
+// - golo e golo-sem-marcador contam para a equipa do acontecimento; autogolo conta para a outra.
+// - penalti-marcado / penalti-falhado são do desempate por penáltis (eliminatórias): não são golos.
+// Classificação: só os jogos terminados. Vitória 3, empate 1, derrota 0. Desempate, pela ordem do
+// regulamento: pontos, confronto direto (mini-liga entre as equipas empatadas em pontos),
+// diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho 3;
+// menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
+// linha fica marcada como empate por decidir).
+import type { Env } from './tipos';
+
+export interface EquipaPublica {
+  id: number;
+  nome: string;
+  sigla: string;
+  cor: string;
+  grupo: string | null;
+  posicao: number | null;
+}
+export interface JogoPublico {
+  id: number;
+  ref: string | null;
+  fase: string;
+  grupo: string | null;
+  jornada: number | null;
+  inicio: string;
+  casa: number | null;
+  fora: number | null;
+  casaOrigem: string | null;
+  foraOrigem: string | null;
+  estado: 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
+  local: string | null;
+  /** Golos [casa, fora]; null se ainda não começou. */
+  golos: [number, number] | null;
+  /** Desempate por penáltis [casa, fora], se houve. */
+  penaltis: [number, number] | null;
+}
+export interface LinhaClassificacao {
+  equipa: number;
+  jogos: number;
+  vitorias: number;
+  empates: number;
+  derrotas: number;
+  golosMarcados: number;
+  golosSofridos: number;
+  pontos: number;
+  fairPlay: number;
+  /** Empatada com a seguinte em todos os critérios até ao sorteio, sem ordem de sorteio definida. */
+  porSortear?: boolean;
+}
+export interface GrupoPublico {
+  grupo: string;
+  /** Quantas equipas passam (da configuração das eliminatórias); null enquanto não houver regra. */
+  apurados: number | null;
+  linhas: LinhaClassificacao[];
+}
+export interface JogadorPublico {
+  id: number;
+  equipa: number;
+  nome: string;
+  numero: number | null;
+  golos: number;
+  amarelos: number;
+  vermelhos: number;
+}
+export interface DadosTorneio {
+  equipas: EquipaPublica[];
+  jogos: JogoPublico[];
+  grupos: GrupoPublico[];
+  jogadores: JogadorPublico[];
+  /** Regra das eliminatórias (configuração "eliminatorias"); null = "em breve". */
+  eliminatorias: unknown;
+}
+
+interface Evento {
+  jogo_id: number;
+  tipo: string;
+  equipa_id: number | null;
+  jogador_id: number | null;
+}
+
+/** Filtro das linhas de teste: o público só vê dados reais; a pré-visualização vê também os de teste. */
+const filtro = (comTeste: boolean) => (comTeste ? '' : ' AND teste = 0');
+
+export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorneio> {
+  const f = filtro(comTeste);
+  const [eq, jo, ev, jg, cfg] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, nome, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
+    ),
+    env.DB.prepare(
+      `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
+              fora_origem AS foraOrigem, estado, local FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
+    ),
+    // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
+    env.DB.prepare(
+      `SELECT e.jogo_id, e.tipo, e.equipa_id, e.jogador_id FROM eventos e
+       WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
+         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
+    ),
+    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
+    env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
+  ]);
+  const equipas = eq.results as unknown as EquipaPublica[];
+  const eventos = ev.results as unknown as Evento[];
+  const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
+  const eliminatorias = lerJson(config.get('eliminatorias'));
+  const sorteio = lerJson(config.get('sorteio-desempate')) as Record<string, number[]> | null;
+
+  const porJogo = new Map<number, Evento[]>();
+  for (const e of eventos) porJogo.set(e.jogo_id, [...(porJogo.get(e.jogo_id) ?? []), e]);
+
+  const jogos = (jo.results as unknown as Omit<JogoPublico, 'golos' | 'penaltis'>[]).map((j) => {
+    const evs = porJogo.get(j.id) ?? [];
+    const comecou = j.estado !== 'agendado' || evs.length > 0;
+    return { ...j, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs) };
+  });
+
+  const apurados = numeroApurados(eliminatorias);
+  const grupos = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => ({
+    grupo: g,
+    apurados,
+    linhas: classificar(
+      equipas.filter((e) => e.grupo === g),
+      jogos.filter((j) => j.fase === 'grupos' && j.grupo === g),
+      porJogo,
+      sorteio?.[g] ?? null,
+    ),
+  }));
+
+  const estat = new Map<number, { golos: number; amarelos: number; vermelhos: number }>();
+  for (const e of eventos) {
+    if (e.jogador_id === null) continue;
+    const s = estat.get(e.jogador_id) ?? { golos: 0, amarelos: 0, vermelhos: 0 };
+    if (e.tipo === 'golo') s.golos++;
+    else if (e.tipo === 'amarelo') s.amarelos++;
+    else if (e.tipo === 'vermelho') s.vermelhos++;
+    estat.set(e.jogador_id, s);
+  }
+  const jogadores = (jg.results as unknown as Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'>[]).map((p) => ({
+    ...p,
+    ...(estat.get(p.id) ?? { golos: 0, amarelos: 0, vermelhos: 0 }),
+  }));
+
+  return { equipas, jogos, grupos, jogadores, eliminatorias };
+}
+
+function lerJson(v: string | undefined): unknown {
+  if (!v) return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+function numeroApurados(regra: unknown): number | null {
+  const n = (regra as { apuradosPorGrupo?: unknown } | null)?.apuradosPorGrupo;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+export function contarGolos(j: { casa: number | null; fora: number | null }, evs: Evento[]): [number, number] {
+  let c = 0;
+  let f = 0;
+  for (const e of evs) {
+    if (e.tipo !== 'golo' && e.tipo !== 'golo-sem-marcador' && e.tipo !== 'autogolo') continue;
+    const daCasa = e.equipa_id === j.casa;
+    // Autogolo: a equipa do acontecimento é a de quem o marcou; o golo conta para a outra.
+    const paraCasa = e.tipo === 'autogolo' ? !daCasa : daCasa;
+    if (paraCasa) c++;
+    else f++;
+  }
+  return [c, f];
+}
+
+function contarPenaltis(j: { casa: number | null }, evs: Evento[]): [number, number] | null {
+  const p = evs.filter((e) => e.tipo === 'penalti-marcado' || e.tipo === 'penalti-falhado');
+  if (!p.length) return null;
+  const marcados = p.filter((e) => e.tipo === 'penalti-marcado');
+  const c = marcados.filter((e) => e.equipa_id === j.casa).length;
+  return [c, marcados.length - c];
+}
+
+type JogoClass = Pick<JogoPublico, 'id' | 'casa' | 'fora' | 'estado' | 'golos'>;
+
+export function classificar(
+  equipas: Pick<EquipaPublica, 'id' | 'posicao' | 'nome'>[],
+  jogos: JogoClass[],
+  porJogo: Map<number, Evento[]>,
+  ordemSorteio: number[] | null,
+): LinhaClassificacao[] {
+  const terminados = jogos.filter((j) => j.estado === 'terminado' && j.golos && j.casa !== null && j.fora !== null);
+  const linha = new Map<number, LinhaClassificacao>(
+    equipas.map((e) => [
+      e.id,
+      { equipa: e.id, jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golosMarcados: 0, golosSofridos: 0, pontos: 0, fairPlay: 0 },
+    ]),
+  );
+  for (const j of terminados) {
+    const [gc, gf] = j.golos!;
+    const c = linha.get(j.casa!);
+    const f = linha.get(j.fora!);
+    if (!c || !f) continue;
+    c.jogos++;
+    f.jogos++;
+    c.golosMarcados += gc;
+    c.golosSofridos += gf;
+    f.golosMarcados += gf;
+    f.golosSofridos += gc;
+    if (gc > gf) {
+      c.vitorias++;
+      c.pontos += 3;
+      f.derrotas++;
+    } else if (gc < gf) {
+      f.vitorias++;
+      f.pontos += 3;
+      c.derrotas++;
+    } else {
+      c.empates++;
+      f.empates++;
+      c.pontos++;
+      f.pontos++;
+    }
+    for (const e of porJogo.get(j.id) ?? []) {
+      const l = e.equipa_id === null ? undefined : linha.get(e.equipa_id);
+      if (!l) continue;
+      if (e.tipo === 'amarelo') l.fairPlay += 1;
+      else if (e.tipo === 'vermelho') l.fairPlay += 3;
+    }
+  }
+
+  // Confronto direto: pontos entre as equipas empatadas em pontos (mini-liga).
+  const h2h = new Map<number, number>();
+  const porPontos = new Map<number, number[]>();
+  for (const l of linha.values()) porPontos.set(l.pontos, [...(porPontos.get(l.pontos) ?? []), l.equipa]);
+  for (const ids of porPontos.values()) {
+    if (ids.length < 2) continue;
+    const conjunto = new Set(ids);
+    for (const j of terminados) {
+      if (!conjunto.has(j.casa!) || !conjunto.has(j.fora!)) continue;
+      const [gc, gf] = j.golos!;
+      const pc = gc > gf ? 3 : gc === gf ? 1 : 0;
+      const pf = gf > gc ? 3 : gc === gf ? 1 : 0;
+      h2h.set(j.casa!, (h2h.get(j.casa!) ?? 0) + pc);
+      h2h.set(j.fora!, (h2h.get(j.fora!) ?? 0) + pf);
+    }
+  }
+  const sorteio = new Map((ordemSorteio ?? []).map((id, i) => [id, i]));
+  const posicao = new Map(equipas.map((e) => [e.id, e.posicao ?? 99]));
+  const chave = (l: LinhaClassificacao) => [
+    -l.pontos,
+    -(h2h.get(l.equipa) ?? 0),
+    -(l.golosMarcados - l.golosSofridos),
+    -l.golosMarcados,
+    l.golosSofridos,
+    l.fairPlay,
+  ];
+  const comparar = (a: LinhaClassificacao, b: LinhaClassificacao) => {
+    const ka = chave(a);
+    const kb = chave(b);
+    for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+    return 0;
+  };
+  const ordenadas = [...linha.values()].sort(
+    (a, b) =>
+      comparar(a, b) ||
+      (sorteio.get(a.equipa) ?? 99) - (sorteio.get(b.equipa) ?? 99) ||
+      posicao.get(a.equipa)! - posicao.get(b.equipa)!,
+  );
+  // Empate total até ao sorteio, sem ordem de sorteio: só interessa depois de haver jogos.
+  for (let i = 0; i < ordenadas.length - 1; i++) {
+    const a = ordenadas[i];
+    const b = ordenadas[i + 1];
+    if (a.jogos > 0 && comparar(a, b) === 0 && !(sorteio.has(a.equipa) && sorteio.has(b.equipa))) a.porSortear = true;
+  }
+  return ordenadas;
+}
