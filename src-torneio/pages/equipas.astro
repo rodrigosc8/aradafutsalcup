@@ -44,6 +44,13 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
     return el;
   };
 
+  /** Nome do adversário; nos jogos fora, "fora" discreto a seguir. */
+  const adversario = (nome: string, fora: boolean) => {
+    const el = elemento('span', 'adversario', nome);
+    if (fora) el.append(' ', elemento('span', 'fora', 'fora'));
+    return el;
+  };
+
   aoReceber(
     (d) => {
       const equipas = porId(d.equipas);
@@ -85,7 +92,7 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
             }
             a.append(
               elemento('span', 'quando', quando),
-              elemento('span', 'adversario', `${j.casa === e.id ? '' : '@ '}${adv}`),
+              adversario(adv, j.casa !== e.id),
               elemento('span', `resultado${aDecorrer(j) ? ' ao-vivo' : ''}`, aDecorrer(j) ? `${resultado} · a decorrer` : resultado),
             );
             li.append(a);
@@ -226,6 +233,18 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
   }
   .equipas :global(.jogos a:hover .adversario) {
     text-decoration: underline;
+  }
+  .equipas :global(.fora) {
+    margin-left: 4px;
+    padding: 1px 6px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-capsula);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--texto-2);
+    white-space: nowrap;
   }
   .equipas :global(.quando) {
     font-size: 13px;

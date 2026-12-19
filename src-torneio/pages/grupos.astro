@@ -123,6 +123,22 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     border-radius: var(--raio-linha);
     color: var(--texto-2);
   }
+  /* Telemóvel: só #, Equipa, J, DG e Pts (colunas 1, 2, 3, 9 e 10), sem deslizar para os lados.
+     A tabela completa (V, E, D, GM, GS) fica para ecrãs a partir de 600px. */
+  @media (max-width: 599.98px) {
+    .grupos :global(table) {
+      min-width: 0;
+    }
+    .grupos :global(:is(th, td):nth-child(n + 4):nth-child(-n + 8)) {
+      display: none;
+    }
+    .grupos :global(.equipa) {
+      white-space: normal;
+    }
+    .grupos :global(.num) {
+      width: 40px;
+    }
+  }
   @media (min-width: 1024px) {
     .grupos {
       grid-template-columns: repeat(2, minmax(0, 1fr));

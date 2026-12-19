@@ -154,6 +154,17 @@ const dias = torneio.dias.map((iso) => ({
   .lista :global(.vazio-dia) {
     grid-column: 1 / -1;
   }
+  /* Nomes das equipas: até duas linhas, sem reticências (o LinhaJogo aprovado corta numa linha). */
+  .lista :global(.g-nome) {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+  }
+  .lista :global(.g-casa .g-nome) {
+    text-align: right;
+  }
   @media (max-width: 1023.98px) {
     .jogos-dia :global(.acao) {
       width: 100%;
@@ -173,6 +184,28 @@ const dias = torneio.dias.map((iso) => ({
     .lista {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
+    }
+    /* Telemóvel: o nome não cabe ao lado do emblema; emblema com a sigla e o nome por baixo. */
+    .lista :global(.grelha) {
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+    .lista :global(:is(.g-casa, .g-fora)) {
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+    .lista :global(.grelha .emblema) {
+      display: inline-flex;
+      order: -1;
+    }
+    .lista :global(.g-casa .g-nome),
+    .lista :global(.g-fora .g-nome) {
+      font-size: 13px;
+      text-align: center;
+    }
+    .esqueleto {
+      height: 96px;
     }
   }
 </style>
