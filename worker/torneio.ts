@@ -89,6 +89,12 @@ export interface DadosTorneio {
   jogadores: JogadorPublico[];
   /** Eliminatórias publicadas no admin (configuração "eliminatorias"); null = "em breve". */
   eliminatorias: EliminatoriasPublicas | null;
+  /** Taça da Cerveja: só o total de cada equipa (nunca a hora nem o número de cada venda). */
+  taca: LinhaTaca[];
+}
+export interface LinhaTaca {
+  equipa: number;
+  pontos: number;
 }
 
 interface Evento {
@@ -122,7 +128,7 @@ export async function lerTorneioCompleto(
   comTeste: boolean,
 ): Promise<{ dados: DadosTorneio; regra: Regra | null; resolucao: Resolucao | null; sorteio: Record<string, number[]> | null; jogosReais: JogoPublico[] }> {
   const f = filtro(comTeste);
-  const [eq, jo, ev, jg, cfg] = await env.DB.batch([
+  const [eq, jo, ev, jg, cfg, cv] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
     ),
@@ -138,6 +144,8 @@ export async function lerTorneioCompleto(
     ),
     env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
+    // Taça da Cerveja: soma por equipa (as anulações são linhas negativas).
+    env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),
   ]);
   const equipas = eq.results as unknown as EquipaPublica[];
   const eventos = ev.results as unknown as Evento[];
@@ -197,7 +205,12 @@ export async function lerTorneioCompleto(
           jogos: regra.jogos.map((j) => ({ ref: j.ref, nome: nomeJogo(regra, j.ref), fase: j.fase })),
         }
       : null;
-  return { dados: { equipas, jogos, grupos, jogadores, eliminatorias }, regra, resolucao, sorteio, jogosReais };
+  const pontosCerveja = new Map((cv.results as unknown as LinhaTaca[]).map((l) => [l.equipa, l.pontos]));
+  const taca: LinhaTaca[] = equipas
+    .map((e) => ({ equipa: e.id, pontos: Math.max(0, pontosCerveja.get(e.id) ?? 0), nome: e.nome }))
+    .sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt'))
+    .map(({ equipa, pontos }) => ({ equipa, pontos }));
+  return { dados: { equipas, jogos, grupos, jogadores, eliminatorias, taca }, regra, resolucao, sorteio, jogosReais };
 }
 
 /** Um acontecimento na cronologia pública de um jogo (sem anulações nem acontecimentos anulados). */

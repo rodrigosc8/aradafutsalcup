@@ -93,7 +93,7 @@ describe('Bar: só regista cervejas', () => {
   });
 
   it('quantidades fora do normal e equipas inexistentes são recusadas', async () => {
-    for (const quantidade of [0, -1, 51, 1.5]) {
+    for (const quantidade of [0, -1, 21, 1.5]) {
       expect((await escrever('/api/admin/cervejas', { equipa_id: 1, quantidade }, BAR)).status).toBe(400);
     }
     expect((await escrever('/api/admin/cervejas', { equipa_id: 99, quantidade: 1 }, BAR)).status).toBe(404);

@@ -18,6 +18,7 @@
 //   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
+//   GET  /api/admin/bar                   bar e admin: equipas, totais e últimos 20 registos
 //   GET  /api/admin/eliminatorias         admin: rascunho, regra publicada, como ficam os lugares e empates por sortear
 //   POST /api/admin/eliminatorias/guardar admin: guarda o rascunho; com publicar, cria/atualiza os jogos
 //   POST /api/admin/sorteio               admin: ordem escolhida para um empate que só se resolve por sorteio
@@ -35,7 +36,7 @@ import {
   temCookiePrevisualizacao,
 } from './previsualizacao';
 import { agoraIso, erro, json, texto } from './respostas';
-import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from './registos';
+import { esquemaCerveja, esquemaEvento, painelBar, registarCerveja, registarEvento } from './registos';
 import { lerCronologia, lerTorneio, lerTorneioCompleto } from './torneio';
 import { calendarioJogo, encontrarJogo } from './paginas';
 import { RE_JOGO } from './enderecos';
@@ -253,6 +254,7 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/relogio': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
+  '/api/admin/bar': { metodo: 'GET', perfis: ['admin', 'bar'] },
   '/api/admin/eliminatorias': { metodo: 'GET', perfis: ['admin'] },
   '/api/admin/eliminatorias/guardar': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/sorteio': { metodo: 'POST', perfis: ['admin'] },
@@ -414,6 +416,9 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
     case '/api/admin/cervejas':
       return escrever(env, pedido, u, { esquema: esquemaCerveja, executar: (d) => registarCerveja(env, u, d) });
 
+    case '/api/admin/bar':
+      return json(200, await painelBar(env), { 'Cache-Control': 'private, no-store' });
+
     case '/api/admin/eliminatorias':
       return json(200, await painelEliminatorias(env), { 'Cache-Control': 'private, no-store' });
 
@@ -429,6 +434,7 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 /** Escritas que mudam o que o público vê: depois de gravadas, o direto avisa as páginas abertas. */
 const MUDAM_O_SITE = new Set([
   '/api/admin/eventos',
+  '/api/admin/cervejas',
   '/api/admin/relogio',
   '/api/admin/fase',
   '/api/admin/teste/carregar',
