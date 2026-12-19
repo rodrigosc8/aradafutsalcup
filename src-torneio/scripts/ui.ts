@@ -67,3 +67,41 @@ export function mostrarErro(contentor: Element | null) {
   contentor.replaceChildren(p);
   contentor.removeAttribute('aria-busy');
 }
+
+/**
+ * Ajusta o tamanho da letra de um nome de equipa para caber na coluna: quebra só entre palavras
+ * (sem partir palavras), no máximo `linhas` linhas. Começa no tamanho do CSS e desce 1px de cada
+ * vez até caber (ou até `minimo`). O elemento tem de ter a largura da coluna (não a do texto).
+ */
+export function caberNome(el: HTMLElement, linhas = 2, minimo = 11) {
+  el.style.removeProperty('font-size');
+  const texto = el.firstChild;
+  if (!texto || !el.textContent?.trim()) return;
+  const intervalo = document.createRange();
+  intervalo.selectNodeContents(el);
+  const cabe = () => {
+    const largura = el.clientWidth;
+    const rects = [...intervalo.getClientRects()].filter((r) => r.width > 0);
+    if (rects.some((r) => r.width > largura + 0.5)) return false; // uma palavra não cabe na coluna
+    return new Set(rects.map((r) => Math.round(r.top))).size <= linhas;
+  };
+  let tamanho = parseFloat(getComputedStyle(el).fontSize);
+  while (!cabe() && tamanho > minimo) {
+    tamanho -= 1;
+    el.style.fontSize = `${tamanho}px`;
+  }
+}
+
+/** Volta a ajustar os nomes quando chegam as letras e quando muda a largura da janela (rodar o telemóvel, por exemplo). */
+export function caberNomesAoRedimensionar(seletor: string, linhas = 2, minimo = 11) {
+  let pendente = 0;
+  let largura = window.innerWidth;
+  // A letra Barlow pode chegar depois da primeira medida: medir outra vez quando estiver pronta.
+  void document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>(seletor).forEach((el) => caberNome(el, linhas, minimo)));
+  window.addEventListener('resize', () => {
+    if (window.innerWidth === largura) return;
+    largura = window.innerWidth;
+    cancelAnimationFrame(pendente);
+    pendente = requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(seletor).forEach((el) => caberNome(el, linhas, minimo)));
+  });
+}

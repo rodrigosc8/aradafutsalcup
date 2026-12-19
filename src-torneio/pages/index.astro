@@ -69,7 +69,7 @@ import { torneio } from '../../src/data/torneio';
 
 <script>
   import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
+  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
 
   const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
   const classificacao = document.querySelector('[data-classificacao]')!;
@@ -98,10 +98,14 @@ import { torneio } from '../../src/data/torneio';
     destaque.querySelector('[data-casa]')!.textContent = nomeLado(equipas, j.casa, j.casaOrigem);
     destaque.querySelector('[data-fora]')!.textContent = nomeLado(equipas, j.fora, j.foraOrigem);
     destaque.querySelector('[data-marcador]')!.textContent = placar(j) ?? horaLisboa(j.inicio);
-    const dia = diaLongo(j.inicio);
+    // "Segunda-feira" numa linha e "21 de dezembro" na outra (sem partir no hífen).
+    const [semana, resto = ''] = diaLongo(j.inicio).split(', ');
+    const dia = `${semana}\n${resto}`;
     destaque.querySelector('[data-quando]')!.textContent = placar(j) && j.estado === 'terminado' ? 'Terminado' : placar(j) ? horaLisboa(j.inicio) : dia.charAt(0).toUpperCase() + dia.slice(1);
     destaque.querySelector('[data-etiqueta]')!.textContent = `${etiquetaJogo(j)} · ${j.local ?? 'Pavilhão de Arada'}`;
     destaque.querySelector<HTMLAnchorElement>('[data-ver]')!.href = `/jogos#jogo-${j.id}`;
+    // No fim: a largura das colunas dos nomes depende do que ficou no centro.
+    destaque.querySelectorAll<HTMLElement>('.nome-equipa').forEach((el) => caberNome(el, 2, 12));
   }
 
   function desenharClassificacao(d: Dados) {
@@ -171,6 +175,8 @@ import { torneio } from '../../src/data/torneio';
     );
   }
 
+  caberNomesAoRedimensionar('.destaque .nome-equipa', 2, 12);
+
   aoReceber(
     (d) => {
       desenharDestaque(d);
@@ -237,21 +243,31 @@ import { torneio } from '../../src/data/torneio';
     font-size: 20px;
     line-height: 1.15;
     text-transform: uppercase;
-    overflow-wrap: anywhere;
+    /* Só quebra entre palavras; se a palavra mais longa não couber, o script baixa a letra (caberNome). */
+    overflow-wrap: normal;
+    word-break: normal;
+    align-self: stretch;
+    text-align: center;
   }
+  /* O centro tem a largura do marcador; o dia quebra por baixo (não rouba largura aos nomes). */
   .centro {
+    width: min-content;
+    min-width: 0;
     padding-top: 6px;
   }
   .marcador {
     margin: 0;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: 48px;
+    font-size: clamp(36px, 12vw, 48px);
     line-height: 1;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .quando {
-    min-height: 1.4em;
+    min-height: 2.8em;
+    line-height: 1.4;
+    white-space: pre;
     margin: 6px 0 0;
     font-size: 13px;
     color: var(--bordo-claro);

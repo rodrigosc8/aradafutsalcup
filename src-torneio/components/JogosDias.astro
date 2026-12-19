@@ -44,7 +44,7 @@ const dias = torneio.dias.map((iso) => ({
 
 <script>
   import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar } from '../scripts/ui';
+  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar } from '../scripts/ui';
 
   const raiz = document.querySelector<HTMLElement>('[data-jogos-dia]')!;
   const botoes = [...raiz.querySelectorAll<HTMLButtonElement>('[data-separador]')];
@@ -53,13 +53,16 @@ const dias = torneio.dias.map((iso) => ({
   const escolher = (dia: string) => {
     botoes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.separador === dia)));
     paineis.forEach((p) => (p.hidden = p.dataset.painel !== dia));
+    ajustarVisivel();
   };
+  const ajustarVisivel = () => raiz.querySelectorAll<HTMLElement>('[data-painel]:not([hidden]) .g-nome').forEach((el) => caberNome(el, 2, 11));
   botoes.forEach((b) =>
     b.addEventListener('click', () => {
       escolhido = true;
       escolher(b.dataset.separador!);
     }),
   );
+  caberNomesAoRedimensionar('[data-painel]:not([hidden]) .g-nome', 2, 11);
   // Hoje, se for dia de jogos (mesmo antes de chegarem os dados).
   const hoje = diaLisboa(new Date());
   if (botoes.some((b) => b.dataset.separador === hoje)) escolher(hoje);
@@ -107,6 +110,8 @@ const dias = torneio.dias.map((iso) => ({
         painel.replaceChildren(...(doDia.length ? doDia.map((j) => linha(j, d, equipas)) : [clonar('modelo-dia-vazio')]));
         painel.removeAttribute('aria-busy');
       }
+      // Só o painel visível tem medidas; os outros ajustam-se ao abrir o dia.
+      ajustarVisivel();
       // Sem escolha da pessoa: hoje, ou o próximo dia com jogos por terminar, ou o último dia.
       if (!escolhido && !botoes.some((b) => b.dataset.separador === hoje)) {
         const proximo = d.jogos.find((j) => j.estado !== 'terminado');
@@ -160,7 +165,9 @@ const dias = torneio.dias.map((iso) => ({
     white-space: normal;
     text-overflow: clip;
     line-height: 1.2;
-    overflow-wrap: break-word;
+    /* Só quebra entre palavras; se a palavra mais longa não couber, o script baixa a letra (caberNome). */
+    overflow-wrap: normal;
+    word-break: normal;
   }
   .lista :global(.g-casa .g-nome) {
     text-align: right;
@@ -201,6 +208,7 @@ const dias = torneio.dias.map((iso) => ({
     }
     .lista :global(.g-casa .g-nome),
     .lista :global(.g-fora .g-nome) {
+      align-self: stretch;
       font-size: 13px;
       text-align: center;
     }
