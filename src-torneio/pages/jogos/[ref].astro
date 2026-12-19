@@ -6,17 +6,21 @@
 // - por jogar: dia e hora (ou "a confirmar"), local, calendário (.ics) e os dois plantéis;
 // - a decorrer: placar, minuto e parte, e a cronologia a crescer;
 // - terminado: resultado final (com penáltis), cronologia completa e marcadores.
+// Nos jogos dos grupos, a tabela do grupo com as duas equipas realçadas (em direto: a provisória).
+// Com as equipas definidas, a ficha de jogo (ou o plantel inteiro, se ainda não foi entregue).
 // Eliminatórias sem equipas: as origens ("1.º Grupo A × Melhor 3.º") e "equipas por definir".
 import Torneio from '../../layouts/Torneio.astro';
 import CartaoJogo from '../../components/CartaoJogo.astro';
 import EmblemaEquipa from '../../../src/components/EmblemaEquipa.astro';
 import EstadoVazio from '../../../src/components/EstadoVazio.astro';
 import Icone from '../../../src/components/Icone.astro';
+import TabelaGrupo from '../../../src/components/TabelaGrupo.astro';
 import { torneio } from '../../../src/data/torneio';
 
 export function getStaticPaths() {
   return [{ params: { ref: 'modelo' } }];
 }
+const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golosMarcados: 0, golosSofridos: 0, pontos: 0 }];
 ---
 
 <Torneio titulo="Jogo" atual="jogos" faixa>
@@ -42,6 +46,11 @@ export function getStaticPaths() {
       <div class="marcadores" data-marcadores></div>
     </section>
 
+    <section class="bloco" aria-labelledby="titulo-classificacao" data-bloco-classificacao hidden>
+      <h2 class="titulo-seccao" id="titulo-classificacao">Classificação</h2>
+      <div class="tabela-jogo" data-classificacao></div>
+    </section>
+
     <section class="bloco" aria-labelledby="titulo-planteis" data-bloco-planteis hidden>
       <h2 class="titulo-seccao" id="titulo-planteis">Ficha de jogo</h2>
       <div class="planteis" data-planteis></div>
@@ -57,6 +66,7 @@ export function getStaticPaths() {
     </nav>
   </div>
 
+  <template id="modelo-grupo"><TabelaGrupo grupo="X" linhas={modelo} apurados={0} /></template>
   <template id="modelo-plantel">
     <section class="cartao-plantel">
       <h3 class="cabeca-plantel"><EmblemaEquipa sigla="" neutro tamanho={32} anel={0} /><span class="nome"></span></h3>
@@ -76,7 +86,7 @@ export function getStaticPaths() {
 
 <script>
   import { aoReceber, porId, versaoDados, type Dados, type Equipa, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, hrefJogo, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto } from '../../scripts/ui';
+  import { aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, hrefJogo, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
   import { desenharCartao } from '../../scripts/cartao';
   import { caminhoJogo, enderecoJogo } from '../../../worker/enderecos';
   import { quandoCurto } from '../../../worker/textos-jogo';
@@ -282,6 +292,46 @@ export function getStaticPaths() {
     );
   }
 
+  /** Jogos dos grupos: a tabela do grupo com as duas equipas realçadas (em direto, a provisória). */
+  function desenharClassificacao(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-classificacao]')!;
+    const g = j.fase === 'grupos' ? d.grupos.find((x) => x.grupo === j.grupo) : undefined;
+    bloco.hidden = !g;
+    if (!g) return;
+    const titulo = document.getElementById('titulo-classificacao')!;
+    titulo.textContent = `Classificação do Grupo ${g.grupo}`;
+    const s = clonar<HTMLElement>('modelo-grupo');
+    s.removeAttribute('id');
+    s.removeAttribute('aria-labelledby');
+    s.querySelector('h2')?.remove();
+    const caption = s.querySelector('caption');
+    if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
+    const corpo = s.querySelector('tbody')!;
+    const modeloLinha = corpo.querySelector('tr')!;
+    const emJogo = new Set(g.emJogo ?? []);
+    corpo.replaceChildren(
+      ...(g.provisoria ?? g.linhas).map((l, i) => {
+        const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+        tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
+        tr.classList.toggle('realce', l.equipa === j.casa || l.equipa === j.fora);
+        tr.classList.remove('vago');
+        const celulas = tr.querySelectorAll('td');
+        celulas[0].textContent = String(i + 1);
+        const nome = tr.querySelector('.equipa');
+        emblema(nome?.querySelector('.emblema') ?? null, equipas.get(l.equipa));
+        nomeFinal(nome, equipas.get(l.equipa), `${equipas.get(l.equipa)?.nome ?? '?'}${l.porSortear ? ' *' : ''}`);
+        const dg = l.golosMarcados - l.golosSofridos;
+        [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos].forEach((v, k) => {
+          if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
+        });
+        marcarDireto(tr, l, emJogo);
+        return tr;
+      }),
+    );
+    document.querySelector('[data-classificacao]')!.replaceChildren(s);
+    notaDireto(titulo, !!g.provisoria);
+  }
+
   function desenharVizinhos(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
     const ordem = d.jogos.filter((x) => x.ref !== null);
     const i = ordem.findIndex((x) => x.id === j.id);
@@ -318,6 +368,7 @@ export function getStaticPaths() {
     desenharPlanteis(d, j, equipas);
     desenharCronologia(d, j, equipas);
     desenharMarcadores(d, j, equipas);
+    desenharClassificacao(d, j, equipas);
     desenharVizinhos(d, j, equipas);
   }
 
@@ -527,6 +578,27 @@ export function getStaticPaths() {
   .cronologia :global(.quem) {
     font-size: 14px;
     color: var(--texto-2);
+  }
+  /* Tabela do grupo: as duas equipas do jogo realçadas. */
+  .tabela-jogo :global(tr.realce td) {
+    background: var(--papel);
+    font-weight: 700;
+  }
+  .tabela-jogo :global(tr.realce .equipa) {
+    color: var(--bordo);
+    font-weight: 800;
+  }
+  /* Telemóvel: na tabela do grupo, só #, Equipa, J, DG e Pts (como em Grupos e na página da equipa). */
+  @media (max-width: 599.98px) {
+    .tabela-jogo :global(table) {
+      min-width: 0;
+    }
+    .tabela-jogo :global(:is(th, td):nth-child(n + 4):nth-child(-n + 8)) {
+      display: none;
+    }
+    .tabela-jogo :global(.equipa) {
+      white-space: normal;
+    }
   }
   .planteis :global(.nota-ficha) {
     margin: 0 0 8px;
