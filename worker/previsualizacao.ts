@@ -95,7 +95,9 @@ export const NOMES_FASE: Record<string, string> = {
 
 // Faixa "PRÉ-VISUALIZAÇÃO" no topo das páginas (só com o cookie). O CSS vem de um ficheiro
 // (/api/previsualizacao.css), por isso a CSP de cada página continua igual: style-src 'self'.
-export const CSS_FAIXA = `.faixa-previsualizacao{position:fixed;inset:0 0 auto 0;z-index:2147483647;display:flex;gap:12px;justify-content:center;align-items:center;min-height:32px;padding:4px 12px;background:#c98e2b;color:#2a1418;font:800 15px/1.1 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgb(0 0 0/.25)}.faixa-previsualizacao a{color:inherit;text-decoration:underline;text-underline-offset:3px}html:has(.faixa-previsualizacao){scroll-padding-top:40px}body:has(.faixa-previsualizacao){padding-top:32px}\n`;
+// A faixa ocupa o seu lugar no topo da página (sticky: empurra o conteúdo, não fica por cima) e, no
+// computador, a navegação sticky desce a altura dela. Só existe na pré-visualização.
+export const CSS_FAIXA = `.faixa-previsualizacao{position:sticky;top:0;z-index:2147483647;display:flex;gap:12px;justify-content:center;align-items:center;height:32px;padding:0 12px;overflow:hidden;white-space:nowrap;background:#c98e2b;color:#2a1418;font:800 15px/1.1 'Barlow Condensed','Arial Narrow',sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgb(0 0 0/.25)}.faixa-previsualizacao a{color:inherit;text-decoration:underline;text-underline-offset:3px}html:has(.faixa-previsualizacao){scroll-padding-top:40px}@media (min-width:1024px){body:has(.faixa-previsualizacao) .topo{top:32px}html:has(.faixa-previsualizacao){scroll-padding-top:120px}}\n`;
 
 export function htmlFaixa(fase: FasePrevisualizavel): string {
   return `<div class="faixa-previsualizacao" role="status"><span>Pré-visualização · ${NOMES_FASE[fase]}</span><a href="/admin/">Admin</a></div>`;
