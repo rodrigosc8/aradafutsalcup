@@ -2,7 +2,7 @@
 //   sem ?jogo  lista dos jogos (com os de teste, marcados), para escolher
 //   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados) e suspensos
 // Os dados de teste só existem em "Antes do sorteio" (não se troca de fase com eles carregados).
-import { lerRelogio } from './relogio';
+import { desempateDoJogo, lerRelogio } from './relogio';
 import type { Env } from './tipos';
 
 export async function listaMesa(env: Env) {
@@ -49,9 +49,11 @@ export async function jogoMesa(env: Env, id: number) {
     ).bind(id, jogo.inicio, ...ids),
   ]);
   const { relogio, ...resto } = jogo;
+  const fase = String(jogo.fase);
   return {
     agora: Date.now(),
-    jogo: { ...resto, relogio: lerRelogio(relogio) },
+    // desempate: null nos grupos; 'penaltis' ou 'prolongamento' nas eliminatórias.
+    jogo: { ...resto, relogio: lerRelogio(relogio), desempate: fase === 'grupos' ? null : await desempateDoJogo(env, fase) },
     equipas: eq.results,
     jogadores: jg.results,
     eventos: (ev.results as { anulado: number }[]).map((e) => ({ ...e, anulado: !!e.anulado })),

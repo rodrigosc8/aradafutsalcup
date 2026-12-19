@@ -296,4 +296,60 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     expect(fim.status).toBe(409);
     expect(((await fim.json()) as { erro: string }).erro).toMatch(/Empate/);
   });
+
+  it('desempate na mesa: quartos vão direto a penáltis; a final tem prolongamento e depois penáltis', async () => {
+    await publicar();
+    await jogarGrupo('A');
+    await jogarGrupo('B');
+    await jogarGrupo('C', (c, f) => (c === 'C3' && f === 'C4' ? [3, 0] : c === 'C4' && f === 'C3' ? [0, 3] : null));
+    await preencherEliminatorias(env, 'teste');
+    const mesa = { email: 'mesa@exemplo.pt' };
+    const jogoRef = async (ref: string) =>
+      (await env.DB.prepare('SELECT id, casa_id, fora_id FROM jogos WHERE ref = ?1 AND teste = 0').bind(ref).first<{ id: number; casa_id: number; fora_id: number }>())!;
+    const relogio = (jogo_id: number, acao: string) => escrever('/api/admin/relogio', { jogo_id, acao }, mesa);
+    const evento = (jogo_id: number, tipo: string, equipa_id: number) =>
+      escrever('/api/admin/eventos', { jogo_id, tipo, equipa_id, jogador_id: null, minuto: 40 }, mesa);
+
+    // Q2 empatado 1–1 no fim da 2.ª parte.
+    const q2 = await jogoRef('Q2');
+    for (const a of ['comecar', 'intervalo', 'segunda']) expect((await relogio(q2.id, a)).status).toBe(200);
+    expect((await evento(q2.id, 'golo-sem-marcador', q2.casa_id)).status).toBe(201);
+    // Não empatado: nem prolongamento nem penáltis.
+    expect((await relogio(q2.id, 'penaltis')).status).toBe(409);
+    expect((await evento(q2.id, 'golo-sem-marcador', q2.fora_id)).status).toBe(201);
+    const semProl = await relogio(q2.id, 'prolongamento');
+    expect(semProl.status).toBe(409);
+    expect(((await semProl.json()) as { erro: string }).erro).toMatch(/direto a penáltis/);
+    expect((await relogio(q2.id, 'penaltis')).status).toBe(200);
+    expect((await evento(q2.id, 'penalti-marcado', q2.casa_id)).status).toBe(201);
+    expect((await evento(q2.id, 'penalti-falhado', q2.fora_id)).status).toBe(201);
+    expect((await relogio(q2.id, 'terminar')).status).toBe(200);
+    // O vencedor nos penáltis segue no quadro; o site mostra 1–1 e os penáltis.
+    expect((await lugares()).M2.casa_id).toBe(q2.casa_id);
+    await env.DB.prepare("UPDATE config SET valor = 'torneio' WHERE chave = 'fase'").run();
+    const r = (await (await pedir('/api/torneio')).json()) as { jogos: { ref: string; golos: number[]; penaltis: number[] }[] };
+    expect(r.jogos.find((j) => j.ref === 'Q2')).toMatchObject({ golos: [1, 1], penaltis: [1, 0] });
+
+    // Final (equipas postas à mão): penáltis só depois do prolongamento.
+    const f = await jogoRef('F');
+    await env.DB.prepare('UPDATE jogos SET casa_id = ?1, fora_id = ?2 WHERE id = ?3').bind(await id('A1'), await id('B1'), f.id).run();
+    for (const a of ['comecar', 'intervalo', 'segunda']) expect((await relogio(f.id, a)).status).toBe(200);
+    const fim = await relogio(f.id, 'terminar');
+    expect(((await fim.json()) as { erro: string }).erro).toMatch(/prolongamento \(2×5 min\)/);
+    expect((await relogio(f.id, 'penaltis')).status).toBe(409);
+    expect((await relogio(f.id, 'prolongamento')).status).toBe(200);
+    expect((await relogio(f.id, 'penaltis')).status).toBe(200);
+  });
+
+  it('o desempate do 3.º/4.º lugar é configurável (penáltis diretos por omissão)', async () => {
+    const r = structuredClone(PROPOSTA) as Regra;
+    r.desempate = { ...r.desempate, terceiro: 'prolongamento' };
+    expect((await publicar(r)).status).toBe(200);
+    const t = (await env.DB.prepare("SELECT id FROM jogos WHERE ref = 'T' AND teste = 0").first<{ id: number }>())!.id;
+    await env.DB.prepare('UPDATE jogos SET casa_id = ?1, fora_id = ?2 WHERE id = ?3').bind(await id('A1'), await id('B1'), t).run();
+    const mesa = { email: 'mesa@exemplo.pt' };
+    for (const a of ['comecar', 'intervalo', 'segunda']) expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: a }, mesa)).status).toBe(200);
+    expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: 'penaltis' }, mesa)).status).toBe(409);
+    expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: 'prolongamento' }, mesa)).status).toBe(200);
+  });
 });

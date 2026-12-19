@@ -2,6 +2,8 @@
 import * as v from 'valibot';
 import { FASES_ELIMINATORIAS, type Regra } from './eliminatorias-base';
 
+const MODO = v.picklist(['penaltis', 'prolongamento'] as const);
+
 export * from './eliminatorias-base';
 
 
@@ -39,6 +41,15 @@ export const esquemaRegra = v.strictObject({
     v.array(v.strictObject({ ref: REF, fase: v.picklist(FASES_ELIMINATORIAS), inicio: INICIO, casa: esquemaLugar, fora: esquemaLugar })),
     v.minLength(1),
     v.maxLength(31),
+  ),
+  desempate: v.optional(
+    v.strictObject({
+      oitavos: v.optional(MODO),
+      quartos: v.optional(MODO),
+      meias: v.optional(MODO),
+      terceiro: v.optional(MODO),
+      final: v.optional(MODO),
+    }),
   ),
 });
 // O esquema e os tipos da parte pura têm de dizer o mesmo (erro de compilação se divergirem).

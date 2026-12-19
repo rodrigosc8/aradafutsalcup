@@ -25,7 +25,7 @@ describe('Relógio (transições)', () => {
   it('1.ª parte, pausa, intervalo, 2.ª parte e fim: o tempo é contínuo e para nas pausas', () => {
     let r: Relogio | null = null;
     const passo = (acao: Parameters<typeof transicao>[1], t: number) => {
-      const x = transicao(r, acao, t, false, false);
+      const x = transicao(r, acao, t, null, false);
       if ('erro' in x) throw new Error(x.erro);
       r = x.relogio;
       return x.estado;
@@ -43,22 +43,27 @@ describe('Relógio (transições)', () => {
     expect(minutoDe(r, T0 + 99 * 60000)).toBe(40);
   });
   it('recusa o que não faz sentido', () => {
-    expect(transicao(null, 'pausar', T0, false, false)).toHaveProperty('erro');
-    const a = transicao(null, 'comecar', T0, false, false) as { relogio: Relogio };
-    expect(transicao(a.relogio, 'comecar', T0, false, false)).toHaveProperty('erro');
-    expect(transicao(a.relogio, 'segunda', T0, false, false)).toHaveProperty('erro');
-    const fim = transicao(a.relogio, 'terminar', T0, false, false) as { relogio: Relogio };
-    expect(transicao(fim.relogio, 'reabrir', T0, false, false)).toHaveProperty('erro'); // mesa
-    expect(transicao(fim.relogio, 'reabrir', T0, false, true)).not.toHaveProperty('erro'); // admin
+    expect(transicao(null, 'pausar', T0, null, false)).toHaveProperty('erro');
+    const a = transicao(null, 'comecar', T0, null, false) as { relogio: Relogio };
+    expect(transicao(a.relogio, 'comecar', T0, null, false)).toHaveProperty('erro');
+    expect(transicao(a.relogio, 'segunda', T0, null, false)).toHaveProperty('erro');
+    const fim = transicao(a.relogio, 'terminar', T0, null, false) as { relogio: Relogio };
+    expect(transicao(fim.relogio, 'reabrir', T0, null, false)).toHaveProperty('erro'); // mesa
+    expect(transicao(fim.relogio, 'reabrir', T0, null, true)).not.toHaveProperty('erro'); // admin
   });
-  it('prolongamento e penáltis só nas eliminatórias', () => {
-    let r = (transicao(null, 'comecar', T0, true, false) as { relogio: Relogio }).relogio;
-    expect(transicao(r, 'penaltis', T0, false, false)).toHaveProperty('erro');
-    r = (transicao(r, 'intervalo', T0, true, false) as { relogio: Relogio }).relogio;
-    r = (transicao(r, 'segunda', T0, true, false) as { relogio: Relogio }).relogio;
-    expect(transicao(r, 'prolongamento', T0, false, false)).toHaveProperty('erro');
-    r = (transicao(r, 'prolongamento', T0 + 60000, true, false) as { relogio: Relogio }).relogio;
-    expect((transicao(r, 'penaltis', T0 + 120000, true, false) as { relogio: Relogio }).relogio.periodo).toBe('penaltis');
+  it('prolongamento e penáltis só nas eliminatórias, conforme o modo de desempate', () => {
+    let r = (transicao(null, 'comecar', T0, 'prolongamento', false) as { relogio: Relogio }).relogio;
+    expect(transicao(r, 'penaltis', T0, null, false)).toHaveProperty('erro');
+    r = (transicao(r, 'intervalo', T0, 'prolongamento', false) as { relogio: Relogio }).relogio;
+    r = (transicao(r, 'segunda', T0, 'prolongamento', false) as { relogio: Relogio }).relogio;
+    expect(transicao(r, 'prolongamento', T0, null, false)).toHaveProperty('erro');
+    // Quartos, meias (e 3.º lugar por omissão): direto a penáltis, sem prolongamento.
+    expect(transicao(r, 'prolongamento', T0, 'penaltis', false)).toHaveProperty('erro');
+    expect((transicao(r, 'penaltis', T0, 'penaltis', false) as { relogio: Relogio }).relogio.periodo).toBe('penaltis');
+    // Final: penáltis só depois do prolongamento.
+    expect(transicao(r, 'penaltis', T0, 'prolongamento', false)).toHaveProperty('erro');
+    r = (transicao(r, 'prolongamento', T0 + 60000, 'prolongamento', false) as { relogio: Relogio }).relogio;
+    expect((transicao(r, 'penaltis', T0 + 120000, 'prolongamento', false) as { relogio: Relogio }).relogio.periodo).toBe('penaltis');
   });
 });
 

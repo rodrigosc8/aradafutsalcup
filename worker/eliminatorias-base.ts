@@ -15,6 +15,7 @@
 // "vencedor"/"vencido" quando o jogo de onde vêm termina. Um empate que só se resolve por sorteio
 // fica à espera da escolha do administrador (registada na auditoria).
 // Parte pura (sem valibot): usada pelo Worker, pelos testes e pelo admin no navegador.
+import type { ModoDesempate } from './relogio-base';
 import type { GrupoPublico, JogoPublico, LinhaClassificacao } from './torneio';
 
 export const FASES_ELIMINATORIAS = ['oitavos', 'quartos', 'meias', 'terceiro', 'final'] as const;
@@ -35,6 +36,17 @@ export interface Regra {
   apurados: Record<string, number>;
   repescagem: { grupos: string[]; posicao: number; quantos: number } | null;
   jogos: JogoRegra[];
+  /** Por fase: penáltis diretos ou prolongamento e penáltis (o que faltar: ver modoDesempate). */
+  desempate?: Partial<Record<(typeof FASES_ELIMINATORIAS)[number], ModoDesempate>>;
+}
+
+/**
+ * Como se desempata um jogo empatado no fim do tempo: o que a regra disser para a fase; sem regra,
+ * a final tem prolongamento (2×5 min) e as outras vão direto a penáltis. null na fase de grupos.
+ */
+export function modoDesempate(r: Regra | null, fase: string): ModoDesempate | null {
+  if (!(FASES_ELIMINATORIAS as readonly string[]).includes(fase)) return null;
+  return r?.desempate?.[fase as (typeof FASES_ELIMINATORIAS)[number]] ?? (fase === 'final' ? 'prolongamento' : 'penaltis');
 }
 
 /** Sem hora ("AAAA-MM-DD"): o jogo tem dia mas a hora ainda está por confirmar. */
@@ -59,6 +71,9 @@ export const PROPOSTA: Regra = {
     { ref: 'T', fase: 'terceiro', inicio: '2026-12-27', casa: { vencido: 'M1' }, fora: { vencido: 'M2' } },
     { ref: 'F', fase: 'final', inicio: '2026-12-27', casa: { vencedor: 'M1' }, fora: { vencedor: 'M2' } },
   ],
+  // Regulamento: quartos e meias vão direto a penáltis; a final tem prolongamento de 2×5 min e depois
+  // penáltis. O 3.º/4.º lugar está por confirmar pela comissão (penáltis diretos por omissão).
+  desempate: { quartos: 'penaltis', meias: 'penaltis', terceiro: 'penaltis', final: 'prolongamento' },
 };
 
 const chaveLugar = (l: Lugar) =>

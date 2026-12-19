@@ -7,16 +7,16 @@
 //   retomar        parado   -> a contar (1.ª, 2.ª parte ou prolongamento)
 //   intervalo      1.ª parte -> intervalo (parado)
 //   segunda        intervalo -> 2.ª parte, a contar
-//   prolongamento  2.ª parte -> prolongamento, a contar (só eliminatórias)
-//   penaltis       2.ª parte ou prolongamento -> penáltis (parado; só eliminatórias)
+//   prolongamento  2.ª parte -> prolongamento, a contar (só eliminatórias com prolongamento: a final)
+//   penaltis       2.ª parte (penáltis diretos) ou prolongamento -> penáltis (parado; só empatado)
 //   terminar       qualquer parte -> terminado (a mesa confirma o resumo antes)
 //   reabrir        terminado -> parte em que estava, parado (só o administrador)
 import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
 import type { Env, Utilizador } from './tipos';
 import { ACOES_RELOGIO, lerRelogio, transicao } from './relogio-base';
-import { contarGolos, contarPenaltis } from './torneio';
-import { vencedorDe } from './eliminatorias';
+import { contarGolos, contarPenaltis, lerRegra } from './torneio';
+import { modoDesempate, vencedorDe } from './eliminatorias';
 
 export * from './relogio-base';
 
@@ -30,6 +30,12 @@ export const esquemaRelogio = v.strictObject({
   quando: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
 });
 
+/** Modo de desempate da fase, pela regra publicada das eliminatórias (ou o do regulamento). */
+export async function desempateDoJogo(env: Env, fase: string) {
+  const c = await env.DB.prepare("SELECT valor FROM config WHERE chave = 'eliminatorias'").first<{ valor: string }>();
+  return modoDesempate(lerRegra(c?.valor), fase);
+}
+
 export async function mudarRelogio(env: Env, u: Utilizador, d: v.InferOutput<typeof esquemaRelogio>): Promise<ResultadoEscrita> {
   const recusa = (estado: number, erro: string): ResultadoEscrita => ({ estado, corpo: { erro }, declaracoes: [] });
   const jogo = await env.DB.prepare('SELECT id, fase, estado, relogio, casa_id, fora_id FROM jogos WHERE id = ?1')
@@ -41,10 +47,10 @@ export async function mudarRelogio(env: Env, u: Utilizador, d: v.InferOutput<typ
   const agoraServidor = Date.now();
   let agora = d.quando !== undefined && d.quando <= agoraServidor && d.quando >= agoraServidor - ATRASO_MAX_MS ? d.quando : agoraServidor;
   if (r?.desde != null && agora < r.desde) agora = r.desde;
-  const t = transicao(r, d.acao, agora, jogo.fase !== 'grupos', u.perfil === 'admin');
+  const modo = jogo.fase === 'grupos' ? null : await desempateDoJogo(env, jogo.fase);
+  const t = transicao(r, d.acao, agora, modo, u.perfil === 'admin');
   if ('erro' in t) return recusa(409, t.erro);
-  // Eliminatórias: não termina empatado (o quadro ficava parado sem vencedor).
-  if (d.acao === 'terminar' && jogo.fase !== 'grupos') {
+  if (modo && (d.acao === 'terminar' || d.acao === 'prolongamento' || d.acao === 'penaltis')) {
     const ev = await env.DB.prepare(
       `SELECT e.tipo, e.equipa_id FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
@@ -54,8 +60,16 @@ export async function mudarRelogio(env: Env, u: Utilizador, d: v.InferOutput<typ
     const lados = { casa: jogo.casa_id, fora: jogo.fora_id };
     const golos = contarGolos(lados, ev.results);
     const penaltis = contarPenaltis(lados, ev.results);
-    if (!vencedorDe({ estado: 'terminado', ...lados, golos, penaltis })) {
-      return recusa(409, 'Empate: nas eliminatórias o jogo só termina com um vencedor (prolongamento ou penáltis).');
+    // Prolongamento e penáltis só com o jogo empatado.
+    if (d.acao !== 'terminar' && golos[0] !== golos[1]) return recusa(409, 'Só há prolongamento ou penáltis com o jogo empatado.');
+    // Não termina empatado (o quadro ficava parado sem vencedor).
+    if (d.acao === 'terminar' && !vencedorDe({ estado: 'terminado', ...lados, golos, penaltis })) {
+      return recusa(
+        409,
+        modo === 'prolongamento' && r?.periodo === 'segunda'
+          ? 'Empate: neste jogo segue-se o prolongamento (2×5 min) e, se continuar empatado, penáltis.'
+          : 'Empate: nas eliminatórias o jogo só termina com um vencedor (penáltis).',
+      );
     }
   }
   const novo = JSON.stringify(t.relogio);

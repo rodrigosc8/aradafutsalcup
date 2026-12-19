@@ -35,12 +35,18 @@ export function minutoDe(r: Relogio | null, agora: number): number | null {
   return Math.min(120, Math.floor(ms / 60000));
 }
 
+/**
+ * Desempate de um jogo das eliminatórias empatado no fim da 2.ª parte: penáltis diretos, ou
+ * prolongamento e depois penáltis. null na fase de grupos (o empate fica).
+ */
+export type ModoDesempate = 'penaltis' | 'prolongamento';
+
 /** A transição pedida, ou a razão da recusa. Função pura (testada à parte). */
 export function transicao(
   r: Relogio | null,
   acao: AcaoRelogio,
   agora: number,
-  eliminatoria: boolean,
+  desempate: ModoDesempate | null,
   admin: boolean,
 ): { relogio: Relogio; estado: EstadoJogo } | { erro: string } {
   const parar = (x: Relogio): Relogio => ({ ...x, acumulado: x.acumulado + (x.desde !== null ? Math.max(0, agora - x.desde) : 0), desde: null });
@@ -63,11 +69,13 @@ export function transicao(
       if (!r || r.periodo !== 'intervalo') return { erro: 'A 2.ª parte começa depois do intervalo.' };
       return { relogio: { ...r, periodo: 'segunda', desde: agora }, estado: 'a-decorrer' };
     case 'prolongamento':
-      if (!eliminatoria) return { erro: 'Na fase de grupos não há prolongamento.' };
+      if (!desempate) return { erro: 'Na fase de grupos não há prolongamento.' };
+      if (desempate !== 'prolongamento') return { erro: 'Neste jogo, um empate vai direto a penáltis (sem prolongamento).' };
       if (!r || r.periodo !== 'segunda') return { erro: 'O prolongamento é depois da 2.ª parte.' };
       return { relogio: { ...parar(r), periodo: 'prolongamento', desde: agora }, estado: 'a-decorrer' };
     case 'penaltis':
-      if (!eliminatoria) return { erro: 'Na fase de grupos não há penáltis.' };
+      if (!desempate) return { erro: 'Na fase de grupos não há penáltis.' };
+      if (desempate === 'prolongamento' && r?.periodo !== 'prolongamento') return { erro: 'Neste jogo, os penáltis são depois do prolongamento.' };
       if (!r || (r.periodo !== 'segunda' && r.periodo !== 'prolongamento')) return { erro: 'Os penáltis são depois do tempo de jogo.' };
       return { relogio: { ...parar(r), periodo: 'penaltis' }, estado: 'a-decorrer' };
     case 'terminar':
