@@ -1,0 +1,172 @@
+---
+// Cartão bordô de um jogo: as duas equipas (emblema e nome, com link para a página da equipa), o
+// placar ou a hora, o minuto ou o dia, e a etiqueta (grupo ou fase · local). No Início é o jogo em
+// destaque; na página de um jogo é o cabeçalho. Desenhado por scripts/cartao.ts.
+import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
+
+interface Props {
+  rotulo?: string;
+}
+const { rotulo = 'Jogo em destaque' } = Astro.props;
+---
+
+<section class="faixa-destaque" aria-labelledby="rotulo-destaque">
+  <div class="destaque" data-destaque aria-live="polite">
+    <p class="rotulo" id="rotulo-destaque" data-rotulo>{rotulo}</p>
+    <div class="confronto">
+      <div class="lado">
+        <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
+        <p class="nome-equipa" data-casa>&nbsp;</p>
+      </div>
+      <div class="centro">
+        <p class="marcador" data-marcador>&nbsp;</p>
+        <p class="quando" data-quando>&nbsp;</p>
+      </div>
+      <div class="lado">
+        <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
+        <p class="nome-equipa" data-fora>&nbsp;</p>
+      </div>
+    </div>
+    <p class="etiqueta" data-etiqueta>&nbsp;</p>
+    <slot />
+  </div>
+</section>
+
+<style>
+  .faixa-destaque {
+    margin-top: calc(-1 * var(--nav-altura));
+    padding: calc(var(--nav-altura) + 64px) 20px 32px;
+    background: var(--bordo);
+    color: var(--branco);
+  }
+  .destaque {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 760px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .rotulo {
+    margin: 0;
+    padding: 4px 12px;
+    border-radius: var(--raio-capsula);
+    background: rgb(255 255 255 / 0.12);
+    color: var(--dourado-claro);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .destaque.vivo .rotulo {
+    background: var(--branco);
+    color: var(--destaque);
+  }
+  .confronto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    width: 100%;
+    margin-top: 20px;
+  }
+  .lado {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .nome-equipa {
+    min-height: 2.3em;
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.15;
+    text-transform: uppercase;
+    /* Só quebra entre palavras; se a palavra mais longa não couber, o script baixa a letra (caberNome). */
+    overflow-wrap: normal;
+    word-break: normal;
+    align-self: stretch;
+    text-align: center;
+  }
+  /* O centro tem a largura do marcador; o dia quebra por baixo (não rouba largura aos nomes). */
+  .centro {
+    width: min-content;
+    min-width: 0;
+    padding-top: 6px;
+  }
+  .marcador {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(36px, 12vw, 48px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* Jogo sem hora: "a confirmar" pequeno, na mesma altura do marcador (o cartão não salta). */
+  .marcador:global(.sem-hora) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: clamp(36px, 12vw, 48px);
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--bordo-claro);
+  }
+  .marcador:global(.mudou) {
+    animation: mudou 600ms ease-out;
+  }
+  @keyframes mudou {
+    from {
+      transform: scale(1.25);
+      opacity: 0.4;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .marcador:global(.mudou) {
+      animation: none;
+    }
+  }
+  .quando {
+    min-height: 2.8em;
+    line-height: 1.4;
+    white-space: pre;
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--bordo-claro);
+  }
+  .etiqueta {
+    min-height: 1.4em;
+    margin: 14px 0 0;
+    font-size: 14px;
+    color: var(--bordo-claro);
+  }
+  /* Nome com link para a página da equipa: o mesmo aspeto, sublinhado só ao passar. */
+  .nome-equipa :global(a) {
+    color: inherit;
+    text-decoration: none;
+  }
+  .nome-equipa :global(a:hover) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  @media (min-width: 1024px) {
+    .faixa-destaque {
+      padding: calc(var(--nav-altura) + 56px) var(--margem-largo) 48px;
+    }
+    .nome-equipa {
+      font-size: 30px;
+    }
+    .marcador {
+      font-size: 72px;
+    }
+  }
+</style>

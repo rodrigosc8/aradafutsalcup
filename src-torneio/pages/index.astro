@@ -4,7 +4,7 @@
 // marcadores e as secções fixas do site (patrocinadores, 1.ª edição). Dados de /api/torneio.
 import Torneio from '../layouts/Torneio.astro';
 import JogosDias from '../components/JogosDias.astro';
-import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
+import CartaoJogo from '../components/CartaoJogo.astro';
 import BarraPatrocinadores from '../../src/components/BarraPatrocinadores.astro';
 import CabecalhoSeccao from '../../src/components/CabecalhoSeccao.astro';
 import CartaoGrupo from '../../src/components/CartaoGrupo.astro';
@@ -17,27 +17,9 @@ import { torneio } from '../../src/data/torneio';
 
 <Torneio inicio>
   <h1 class="visually-hidden">{torneio.nome}: {torneio.subtitulo}</h1>
-  <section class="faixa-destaque" aria-labelledby="rotulo-destaque">
-    <div class="destaque" data-destaque aria-live="polite">
-      <p class="rotulo" id="rotulo-destaque" data-rotulo>Jogo em destaque</p>
-      <div class="confronto">
-        <div class="lado">
-          <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
-          <p class="nome-equipa" data-casa>&nbsp;</p>
-        </div>
-        <div class="centro">
-          <p class="marcador" data-marcador>&nbsp;</p>
-          <p class="quando" data-quando>&nbsp;</p>
-        </div>
-        <div class="lado">
-          <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
-          <p class="nome-equipa" data-fora>&nbsp;</p>
-        </div>
-      </div>
-      <p class="etiqueta" data-etiqueta>&nbsp;</p>
-      <a class="ver" href="/jogos" data-ver>Ver todos os jogos</a>
-    </div>
-  </section>
+  <CartaoJogo>
+    <a class="ver" href="/jogos" data-ver>Ver todos os jogos</a>
+  </CartaoJogo>
   <BarraPatrocinadores />
   <div class="pc">
     <div class="contentor bloco">
@@ -69,7 +51,8 @@ import { torneio } from '../../src/data/torneio';
 
 <script>
   import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, largarMinuto, marcarMinuto, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal, penaltisTexto, semHora } from '../scripts/ui';
+  import { aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir } from '../scripts/ui';
+  import { desenharCartao } from '../scripts/cartao';
 
   const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
   const classificacao = document.querySelector('[data-classificacao]')!;
@@ -110,41 +93,12 @@ import { torneio } from '../../src/data/torneio';
     const e = escolherDestaque(d.jogos);
     if (!e) return;
     const { jogo: j, rotulo } = e;
-    destaque.classList.toggle('vivo', aDecorrer(j));
-    const [ec, ef] = destaque.querySelectorAll('.emblema');
-    emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
-    emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
-    destaque.querySelector('[data-casa]')!.textContent = nomeLado(equipas, j.casa, j.casaOrigem);
-    destaque.querySelector('[data-fora]')!.textContent = nomeLado(equipas, j.fora, j.foraOrigem);
-    // Placar: animação curta quando muda no mesmo jogo (sem animação com "reduzir movimento").
-    const marcador = destaque.querySelector<HTMLElement>('[data-marcador]')!;
-    const texto = placar(j) ?? horaLisboa(j.inicio);
-    // Sem hora: "a confirmar" em letra pequena no lugar do marcador.
-    marcador.classList.toggle('sem-hora', !placar(j) && semHora(j.inicio));
-    if (marcador.dataset.jogo === String(j.id) && marcador.textContent !== texto && placar(j)) {
-      marcador.classList.remove('mudou');
-      void marcador.offsetWidth;
-      marcador.classList.add('mudou');
-    }
-    marcador.dataset.jogo = String(j.id);
-    marcador.textContent = texto;
-    // "Segunda-feira" numa linha e "21 de dezembro" na outra (sem partir no hífen).
-    const [semana, resto = ''] = diaLongo(j.inicio).split(', ');
-    const dia = `${semana}\n${resto}`;
-    const quando = destaque.querySelector('[data-quando]')!;
-    if (aDecorrer(j)) marcarMinuto(quando, j);
-    else {
-      largarMinuto(quando);
-      const pen = penaltisTexto(j);
-      quando.textContent = j.estado === 'terminado' ? `Terminado${pen ? `\n${pen}` : ''}` : dia.charAt(0).toUpperCase() + dia.slice(1);
-    }
+    desenharCartao(destaque, j, equipas);
     vivo = aDecorrer(j);
     rotuloAtual = rotulo;
     mostrarRotulo();
-    destaque.querySelector('[data-etiqueta]')!.textContent = `${etiquetaJogo(j)} · ${j.local ?? 'Pavilhão de Arada'}`;
-    destaque.querySelector<HTMLAnchorElement>('[data-ver]')!.href = `/jogos#jogo-${j.id}`;
-    // No fim: a largura das colunas dos nomes depende do que ficou no centro.
-    destaque.querySelectorAll<HTMLElement>('.nome-equipa').forEach((el) => caberNome(el, 2, 12));
+    destaque.querySelector<HTMLAnchorElement>('[data-ver]')!.href = hrefJogo(j);
+    destaque.querySelector('[data-ver]')!.textContent = 'Ver o jogo';
   }
 
   function desenharClassificacao(d: Dados) {
@@ -171,7 +125,7 @@ import { torneio } from '../../src/data/torneio';
             td[0].textContent = String(i + 1);
             const nome = tr.querySelector('.equipa');
             emblema(nome?.querySelector('.emblema') ?? null, equipas.get(l.equipa));
-            textoFinal(nome, equipas.get(l.equipa)?.nome ?? '?');
+            nomeFinal(nome, equipas.get(l.equipa));
             td[2].textContent = String(l.jogos);
             td[3].textContent = String(l.pontos);
             return tr;
@@ -201,7 +155,7 @@ import { torneio } from '../../src/data/torneio';
             const nome = document.createElement('strong');
             nome.textContent = j.nome;
             const equipa = document.createElement('span');
-            equipa.textContent = `${equipas.get(j.equipa)?.nome ?? ''}${j.numero !== null ? ` · n.º ${j.numero}` : ''}`;
+            equipa.append(nomeEquipa(equipas.get(j.equipa), equipas.get(j.equipa)?.nome ?? ''), j.numero !== null ? ` · n.º ${j.numero}` : '');
             quem.append(nome, equipa);
             const golos = document.createElement('span');
             golos.className = 'golos';
@@ -230,122 +184,6 @@ import { torneio } from '../../src/data/torneio';
 </script>
 
 <style>
-  .faixa-destaque {
-    margin-top: calc(-1 * var(--nav-altura));
-    padding: calc(var(--nav-altura) + 64px) 20px 32px;
-    background: var(--bordo);
-    color: var(--branco);
-  }
-  .destaque {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    max-width: 760px;
-    margin: 0 auto;
-    text-align: center;
-  }
-  .rotulo {
-    margin: 0;
-    padding: 4px 12px;
-    border-radius: var(--raio-capsula);
-    background: rgb(255 255 255 / 0.12);
-    color: var(--dourado-claro);
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .destaque.vivo .rotulo {
-    background: var(--branco);
-    color: var(--destaque);
-  }
-  .confronto {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: start;
-    gap: 12px;
-    width: 100%;
-    margin-top: 20px;
-  }
-  .lado {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .nome-equipa {
-    min-height: 2.3em;
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 20px;
-    line-height: 1.15;
-    text-transform: uppercase;
-    /* Só quebra entre palavras; se a palavra mais longa não couber, o script baixa a letra (caberNome). */
-    overflow-wrap: normal;
-    word-break: normal;
-    align-self: stretch;
-    text-align: center;
-  }
-  /* O centro tem a largura do marcador; o dia quebra por baixo (não rouba largura aos nomes). */
-  .centro {
-    width: min-content;
-    min-width: 0;
-    padding-top: 6px;
-  }
-  .marcador {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: clamp(36px, 12vw, 48px);
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  /* Jogo sem hora: "a confirmar" pequeno, na mesma altura do marcador (o cartão não salta). */
-  .marcador:global(.sem-hora) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: clamp(36px, 12vw, 48px);
-    font-family: var(--font-body);
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--texto-2);
-  }
-  .marcador:global(.mudou) {
-    animation: mudou 600ms ease-out;
-  }
-  @keyframes mudou {
-    from {
-      transform: scale(1.25);
-      opacity: 0.4;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .marcador:global(.mudou) {
-      animation: none;
-    }
-  }
-  .quando {
-    min-height: 2.8em;
-    line-height: 1.4;
-    white-space: pre;
-    margin: 6px 0 0;
-    font-size: 13px;
-    color: var(--bordo-claro);
-  }
-  .etiqueta {
-    min-height: 1.4em;
-    margin: 14px 0 0;
-    font-size: 14px;
-    color: var(--bordo-claro);
-  }
   .ver {
     display: inline-flex;
     align-items: center;
@@ -423,15 +261,6 @@ import { torneio } from '../../src/data/torneio';
     color: var(--bordo);
   }
   @media (min-width: 1024px) {
-    .faixa-destaque {
-      padding: calc(var(--nav-altura) + 56px) var(--margem-largo) 48px;
-    }
-    .nome-equipa {
-      font-size: 30px;
-    }
-    .marcador {
-      font-size: 72px;
-    }
     .contentor {
       padding: 0 var(--margem-largo);
     }

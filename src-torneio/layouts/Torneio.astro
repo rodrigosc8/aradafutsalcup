@@ -16,8 +16,10 @@ interface Props {
   atual?: ItemNav;
   /** Início: a navegação fica sobre a faixa bordô e o rodapé colado. */
   inicio?: boolean;
+  /** Página com faixa bordô no topo (página de um jogo): a navegação fica sobre ela; sem cabeçalho. */
+  faixa?: boolean;
 }
-const { titulo, frase, description, atual, inicio = false } = Astro.props;
+const { titulo, frase, description, atual, inicio = false, faixa = false } = Astro.props;
 ---
 
 <Base title={titulo ? `${titulo} · ${torneio.nome}` : undefined} description={description ?? frase}>
@@ -25,22 +27,25 @@ const { titulo, frase, description, atual, inicio = false } = Astro.props;
     <link rel="preload" href="/api/torneio" as="fetch" crossorigin />
     <link rel="stylesheet" href="/api/cores.css" />
   </Fragment>
-  <NavFlutuante atual={atual} sobreDestaque={inicio} />
+  <NavFlutuante atual={atual} sobreDestaque={inicio || faixa} />
   <noscript>
     <p class="sem-js">
       Ativa o JavaScript para ver os resultados. <a href={torneio.links.regulamento}>Ver o regulamento</a>
     </p>
   </noscript>
   {
-    inicio ? (
+    inicio || faixa ? (
       <main>
         <slot />
       </main>
     ) : (
       <main class="pagina">
         <header class="cabeca">
-          <h1>{titulo}</h1>
-          <p class="frase" data-frase>{frase}</p>
+          <slot name="cabeca" />
+          <div class="titulos">
+            <h1 data-titulo>{titulo}</h1>
+            <p class="frase" data-frase>{frase}</p>
+          </div>
         </header>
         <slot />
       </main>
@@ -78,6 +83,15 @@ const { titulo, frase, description, atual, inicio = false } = Astro.props;
     font-size: 12px;
     font-weight: 600;
     color: var(--texto-2);
+  }
+  /* Nome de equipa com link para a página dela: o mesmo aspeto do texto, sublinhado ao passar. */
+  :global(.ligacao-equipa) {
+    color: inherit;
+    text-decoration: none;
+  }
+  :global(.ligacao-equipa:hover) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .sem-js {
     max-width: calc(var(--max-largo) + 2 * var(--margem-largo));

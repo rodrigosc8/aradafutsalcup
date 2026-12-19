@@ -1,5 +1,6 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
 import { minutoMostrado } from '../../worker/relogio-base';
+import { enderecoEquipa, enderecoJogo } from '../../worker/enderecos';
 import type { Equipa, Jogo } from './dados';
 
 const FUSO = 'Europe/Lisbon';
@@ -44,6 +45,29 @@ export function textoFinal(el: Element | null, valor: string) {
   el.append(document.createTextNode(valor));
 }
 
+/** Endereço da página de um jogo (/jogos/g01, /jogos/meia-1…). */
+export const hrefJogo = (j: Pick<Jogo, 'id' | 'ref'>) => (j.ref ? enderecoJogo(j.ref) : `/jogos#jogo-${j.id}`);
+/** Endereço da página de uma equipa, ou null se não tiver. */
+export const hrefEquipa = (e: Pick<Equipa, 'slug'> | undefined) => (e?.slug ? enderecoEquipa(e.slug) : null);
+
+/** Nome de equipa com link para a página dela (ou só o texto, se não tiver página). */
+export function nomeEquipa(e: Equipa | undefined, texto = e?.nome ?? '?'): Node {
+  const href = hrefEquipa(e);
+  if (!href) return document.createTextNode(texto);
+  const a = document.createElement('a');
+  a.className = 'ligacao-equipa';
+  a.href = href;
+  a.textContent = texto;
+  return a;
+}
+
+/** Troca o texto que vem a seguir aos elementos de um contentor pelo nome da equipa, com link. */
+export function nomeFinal(el: Element | null, e: Equipa | undefined, texto?: string) {
+  if (!el) return;
+  for (const n of [...el.childNodes]) if (n.nodeType === Node.TEXT_NODE || (n as Element).classList?.contains('ligacao-equipa')) n.remove();
+  el.append(nomeEquipa(e, texto));
+}
+
 export function substituir(contentor: Element, filhos: Node[]) {
   contentor.replaceChildren(...filhos);
   contentor.removeAttribute('aria-busy');
@@ -76,16 +100,28 @@ export function minutoTexto(j: Jogo): string | null {
   return m === null ? 'A decorrer' : `${m}'`;
 }
 
+/** Parte do jogo a decorrer: "1.ª parte", "2.ª parte", "Prolongamento"; null nas outras. */
+export function parteTexto(j: Jogo): string | null {
+  if (!aDecorrer(j) || j.estado === 'intervalo') return null;
+  return ({ primeira: '1.ª parte', segunda: '2.ª parte', prolongamento: 'Prolongamento' } as Record<string, string>)[j.relogio?.periodo ?? ''] ?? null;
+}
+/** Minuto e, com `comParte`, a parte por baixo: "12'\n2.ª parte" (o cartão tem white-space: pre). */
+const minutoComParte = (j: Jogo, comParte: boolean) => {
+  const m = minutoTexto(j);
+  const p = comParte ? parteTexto(j) : null;
+  return m && p && /'$/.test(m) ? `${m}\n${p}` : m;
+};
+
 /** Elementos com o minuto de um jogo a decorrer: atualizados a cada 5 s, sem novo pedido. */
-const relogios = new Map<Element, Jogo>();
+const relogios = new Map<Element, { jogo: Jogo; comParte: boolean }>();
 let tique: ReturnType<typeof setInterval> | undefined;
-export function marcarMinuto(el: Element, j: Jogo) {
-  relogios.set(el, j);
-  el.textContent = minutoTexto(j) ?? el.textContent;
+export function marcarMinuto(el: Element, j: Jogo, comParte = false) {
+  relogios.set(el, { jogo: j, comParte });
+  el.textContent = minutoComParte(j, comParte) ?? el.textContent;
   tique ??= setInterval(() => {
-    for (const [e, jogo] of relogios) {
+    for (const [e, r] of relogios) {
       if (!e.isConnected) relogios.delete(e);
-      else e.textContent = minutoTexto(jogo) ?? e.textContent;
+      else e.textContent = minutoComParte(r.jogo, r.comParte) ?? e.textContent;
     }
   }, 5000);
 }
@@ -159,7 +195,7 @@ export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiq
   const estado = j.estado === 'terminado' ? 'terminado' : aDecorrer(j) ? 'a-decorrer' : 'por-jogar';
   a.classList.remove('por-jogar', 'a-decorrer', 'terminado');
   a.classList.add(estado);
-  a.href = `/jogos#jogo-${j.id}`;
+  a.href = hrefJogo(j);
   a.setAttribute(
     'aria-label',
     estado === 'terminado' && p

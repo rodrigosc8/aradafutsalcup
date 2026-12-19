@@ -8,6 +8,8 @@
 export interface Equipa {
   id: number;
   nome: string;
+  /** Página da equipa: /equipas/<slug> (null: sem página). */
+  slug: string | null;
   sigla: string;
   cor: string;
   grupo: string | null;
@@ -88,11 +90,20 @@ async function ler(versao?: number): Promise<Dados | null> {
     const r = await fetch(versao ? `${URL_DADOS}?v=${versao}` : URL_DADOS, { credentials: 'same-origin' });
     if (!r.ok) return null;
     const d = (await r.json()) as Partial<Dados>;
-    return Array.isArray(d.equipas) && Array.isArray(d.jogos) ? (d as Dados) : null;
+    if (!Array.isArray(d.equipas) || !Array.isArray(d.jogos)) return null;
+    versaoLida = versao;
+    return d as Dados;
   } catch {
     return null;
   }
 }
+
+let versaoLida: number | undefined;
+/**
+ * Versão do direto dos últimos dados lidos (undefined se vieram da consulta normal): outros pedidos
+ * da página (ex.: /api/jogo/<ref>) usam-na para não apanharem a resposta de antes da mudança.
+ */
+export const versaoDados = () => versaoLida;
 
 const primeiro = ler();
 let ultimos: Dados | null = null;
