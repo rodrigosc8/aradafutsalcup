@@ -43,6 +43,10 @@ const ACOES: Record<string, string> = {
   'eliminatorias/publicar': 'Publicou as eliminatórias',
   'eliminatorias/preencher': 'Lugares das eliminatórias preenchidos',
   'jogador/nome-curto': 'Mudou o nome curto de um jogador',
+  'jogadores/autoriza-imagem': 'Autorização de imagem confirmada',
+  'ficha/guardar': 'Guardou a ficha de jogo',
+  'ficha/juntar': 'Juntou um jogador à ficha de jogo',
+  'ficha/apagar': 'Apagou a ficha de jogo (volta ao plantel inteiro)',
 };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -121,6 +125,16 @@ function descrever(l: LinhaRegisto): string {
     const quem = Array.isArray(depois?.equipas) ? (depois.equipas as string[]).join(', ') : '?';
     const onde = depois?.chave === 'repescagem' ? 'repescagem' : `grupo ${String(depois?.chave ?? '?')}`;
     return `Sorteio (${onde}): ${quem}`;
+  }
+  if (l.acao.startsWith('ficha/')) {
+    const d = depois ?? antes;
+    const n = Array.isArray(d?.jogadores) ? ` · ${d.jogadores.length} jogadores` : '';
+    const susp = Array.isArray(depois?.suspensos_confirmados) || depois?.suspenso_confirmado ? ' · suspenso marcado mesmo assim' : '';
+    return `${ACOES[l.acao]} (jogo ${String(d?.jogo_id ?? '?')}, equipa ${String(d?.equipa_id ?? '?')})${n}${susp}`;
+  }
+  if (l.acao === 'jogadores/autoriza-imagem') {
+    const nota = typeof depois?.nota === 'string' ? depois.nota : typeof antes?.nota === 'string' ? antes.nota : '';
+    return nota ? `${ACOES[l.acao]}: ${nota}` : ACOES[l.acao];
   }
   if (l.acao === 'eliminatorias/preencher' && depois) return `${ACOES[l.acao]}: ${Object.keys(depois).join(', ')}`;
   return ACOES[l.acao] ?? l.acao;
