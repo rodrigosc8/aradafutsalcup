@@ -7,6 +7,8 @@ import { beforeEach } from 'vitest';
 export const MIGRACOES_DE_DADOS = /_equipas_e_calendario/;
 
 beforeEach(async () => {
+  // Deixa acabar os avisos ao direto (waitUntil) do teste anterior antes de apagar o Durable Object.
+  await new Promise((r) => setTimeout(r, 30));
   await reset();
   await applyD1Migrations(
     env.DB,

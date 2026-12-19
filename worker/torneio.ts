@@ -10,6 +10,7 @@
 // diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho 3;
 // menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
 // linha fica marcada como empate por decidir).
+import { lerRelogio, type Relogio } from './relogio';
 import type { Env } from './tipos';
 
 export interface EquipaPublica {
@@ -37,6 +38,8 @@ export interface JogoPublico {
   golos: [number, number] | null;
   /** Desempate por penáltis [casa, fora], se houve. */
   penaltis: [number, number] | null;
+  /** Relógio do jogo (mesa): parte, tempo contado (ms) e desde quando conta (ms), ou null. */
+  relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
 }
 export interface LinhaClassificacao {
   equipa: number;
@@ -93,7 +96,7 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
-              fora_origem AS foraOrigem, estado, local FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
+              fora_origem AS foraOrigem, estado, local, relogio FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
@@ -113,10 +116,13 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
   const porJogo = new Map<number, Evento[]>();
   for (const e of eventos) porJogo.set(e.jogo_id, [...(porJogo.get(e.jogo_id) ?? []), e]);
 
-  const jogos = (jo.results as unknown as Omit<JogoPublico, 'golos' | 'penaltis'>[]).map((j) => {
+  const jogos = (jo.results as unknown as (Omit<JogoPublico, 'golos' | 'penaltis' | 'relogio'> & { relogio: string | null })[]).map((j) => {
     const evs = porJogo.get(j.id) ?? [];
     const comecou = j.estado !== 'agendado' || evs.length > 0;
-    return { ...j, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs) };
+    const r = lerRelogio(j.relogio);
+    // Só o necessário para o site mostrar o minuto (sem a parte "antes" interna).
+    const relogio = r ? { periodo: r.periodo, acumulado: r.acumulado, desde: r.desde } : null;
+    return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs) };
   });
 
   const apurados = numeroApurados(eliminatorias);

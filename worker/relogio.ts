@@ -1,0 +1,54 @@
+// Relógio do jogo (mesa): o tempo vive no servidor (jogos.relogio, JSON), por isso o site mostra o
+// mesmo minuto em todos os telemóveis. O tempo de jogo é contínuo entre partes (1.ª parte de 0 a N,
+// 2.ª parte continua de N), e pausa nas paragens do cronómetro e no intervalo.
+//
+//   comecar        agendado -> 1.ª parte, a contar
+//   pausar         a contar -> parado (mesma parte)
+//   retomar        parado   -> a contar (1.ª, 2.ª parte ou prolongamento)
+//   intervalo      1.ª parte -> intervalo (parado)
+//   segunda        intervalo -> 2.ª parte, a contar
+//   prolongamento  2.ª parte -> prolongamento, a contar (só eliminatórias)
+//   penaltis       2.ª parte ou prolongamento -> penáltis (parado; só eliminatórias)
+//   terminar       qualquer parte -> terminado (a mesa confirma o resumo antes)
+//   reabrir        terminado -> parte em que estava, parado (só o administrador)
+import * as v from 'valibot';
+import type { ResultadoEscrita } from './escrita';
+import type { Env, Utilizador } from './tipos';
+import { ACOES_RELOGIO, lerRelogio, transicao } from './relogio-base';
+
+export * from './relogio-base';
+
+/** Uma ação enviada sem rede pode chegar mais tarde: aceita a hora do telemóvel até 2 h para trás. */
+const ATRASO_MAX_MS = 2 * 60 * 60 * 1000;
+
+export const esquemaRelogio = v.strictObject({
+  jogo_id: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2 ** 31)),
+  acao: v.picklist(ACOES_RELOGIO),
+  /** Hora da ação no telemóvel (ms), para ações que ficaram na fila sem rede. */
+  quando: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+});
+
+export async function mudarRelogio(env: Env, u: Utilizador, d: v.InferOutput<typeof esquemaRelogio>): Promise<ResultadoEscrita> {
+  const recusa = (estado: number, erro: string): ResultadoEscrita => ({ estado, corpo: { erro }, declaracoes: [] });
+  const jogo = await env.DB.prepare('SELECT id, fase, estado, relogio, casa_id, fora_id FROM jogos WHERE id = ?1')
+    .bind(d.jogo_id)
+    .first<{ id: number; fase: string; estado: string; relogio: string | null; casa_id: number | null; fora_id: number | null }>();
+  if (!jogo) return recusa(404, 'Esse jogo não existe.');
+  if (jogo.casa_id === null || jogo.fora_id === null) return recusa(409, 'As equipas deste jogo ainda não estão definidas.');
+  const r = lerRelogio(jogo.relogio);
+  const agoraServidor = Date.now();
+  let agora = d.quando !== undefined && d.quando <= agoraServidor && d.quando >= agoraServidor - ATRASO_MAX_MS ? d.quando : agoraServidor;
+  if (r?.desde != null && agora < r.desde) agora = r.desde;
+  const t = transicao(r, d.acao, agora, jogo.fase !== 'grupos', u.perfil === 'admin');
+  if ('erro' in t) return recusa(409, t.erro);
+  const novo = JSON.stringify(t.relogio);
+  return {
+    estado: 200,
+    corpo: { jogo_id: jogo.id, estado: t.estado, relogio: t.relogio },
+    declaracoes: [
+      // Só muda se ninguém mudou entretanto (o mesmo relógio que foi lido).
+      env.DB.prepare('UPDATE jogos SET relogio = ?1, estado = ?2 WHERE id = ?3 AND relogio IS ?4').bind(novo, t.estado, jogo.id, jogo.relogio),
+    ],
+    registo: { acao: `relogio/${d.acao}`, antes: { jogo_id: jogo.id, estado: jogo.estado, relogio: r }, depois: { estado: t.estado, relogio: t.relogio } },
+  };
+}

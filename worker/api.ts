@@ -12,6 +12,8 @@
 //   POST /api/admin/previsualizacao       admin: "ver como" (cookie assinado) ou parar
 //   POST /api/admin/teste/carregar        admin, só em 'pre-sorteio'
 //   POST /api/admin/teste/apagar          admin, só em 'pre-sorteio'
+//   GET  /api/admin/mesa[?jogo=ID]        mesa e admin: lista de jogos, ou o jogo com plantéis e acontecimentos
+//   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
 import * as v from 'valibot';
@@ -30,7 +32,9 @@ import {
 import { agoraIso, erro, json, texto } from './respostas';
 import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from './registos';
 import { lerTorneio } from './torneio';
-import { contarTeste, declaracoesApagar, declaracoesCarregar } from './teste';
+import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
+import { jogoMesa, listaMesa } from './mesa';
+import { esquemaRelogio, mudarRelogio } from './relogio';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
 const CACHE_ESTADO_S = 5;
@@ -106,7 +110,10 @@ async function leituraPublica(
     return r;
   }
   const url = new URL(pedido.url);
-  const chave = new Request(new URL(url.pathname, url.origin).toString(), { method: 'GET' });
+  // ?v=<versão> (do direto): outra entrada na cache, para não ficar com a resposta de antes da mudança.
+  const versao = url.searchParams.get('v');
+  const caminho = versao && /^\d{1,15}$/.test(versao) ? `${url.pathname}?v=${versao}` : url.pathname;
+  const chave = new Request(new URL(caminho, url.origin).toString(), { method: 'GET' });
   const guardada = await caches.default.match(chave);
   if (guardada) return guardada;
   const r = await gerar();
@@ -198,6 +205,8 @@ const esquemaFase = v.pipe(
 );
 const esquemaPrevisualizacao = v.strictObject({ fase: v.nullable(v.picklist(FASES_PREVISUALIZAVEIS)) });
 const esquemaVazio = v.strictObject({});
+/** "exemplo": 16 equipas e 32 jogos (ver o site cheio); "jogo": o jogo a fingir (mesa e formação). */
+const esquemaCarregarTeste = v.strictObject({ conjunto: v.optional(v.picklist(['exemplo', 'jogo'])) });
 
 interface Rota {
   metodo: 'GET' | 'POST';
@@ -211,6 +220,8 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/previsualizacao': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/teste/carregar': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/teste/apagar': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/mesa': { metodo: 'GET', perfis: ['admin', 'mesa'] },
+  '/api/admin/relogio': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
 };
@@ -225,7 +236,7 @@ async function auditoria(env: Env, antes: number | null, limite = 30) {
   return r.results;
 }
 
-async function admin(pedido: Request, env: Env, caminho: string): Promise<Response> {
+async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Response> {
   const rota = ROTAS_ADMIN[caminho];
   // Primeiro a autenticação (sem JWT válido: 401, mesmo em endereços que não existem).
   const acesso = await autenticar(env, pedido, rota?.perfis);
@@ -321,8 +332,9 @@ async function admin(pedido: Request, env: Env, caminho: string): Promise<Respon
     case '/api/admin/teste/apagar': {
       const carregar = caminho.endsWith('/carregar');
       return escrever(env, pedido, u, {
-        esquema: esquemaVazio,
-        executar: async () => {
+        esquema: carregar ? esquemaCarregarTeste : esquemaVazio,
+        executar: async (d: { conjunto?: 'exemplo' | 'jogo' }) => {
+          const conjunto = d.conjunto ?? 'exemplo';
           esquecerFase();
           const fase = await faseAtual(env);
           if (fase !== 'pre-sorteio') {
@@ -341,13 +353,28 @@ async function admin(pedido: Request, env: Env, caminho: string): Promise<Respon
           }
           return {
             estado: 200,
-            corpo: carregar ? { carregado: true } : { apagados: antes.total },
-            declaracoes: carregar ? declaracoesCarregar(env, u.email, agoraIso()) : declaracoesApagar(env),
-            registo: { acao: carregar ? 'teste/carregar' : 'teste/apagar', antes },
+            corpo: carregar ? { carregado: conjunto } : { apagados: antes.total },
+            declaracoes: carregar
+              ? conjunto === 'jogo'
+                ? declaracoesJogoAFingir(env)
+                : declaracoesCarregar(env, u.email, agoraIso())
+              : declaracoesApagar(env),
+            registo: { acao: carregar ? `teste/carregar/${conjunto}` : 'teste/apagar', antes },
           };
         },
       });
     }
+
+    case '/api/admin/mesa': {
+      const j = url.searchParams.get('jogo');
+      if (j === null) return json(200, await listaMesa(env), { 'Cache-Control': 'private, no-store' });
+      if (!/^\d{1,10}$/.test(j)) return erro(400, 'Jogo inválido.');
+      const dados = await jogoMesa(env, Number(j));
+      return dados ? json(200, dados, { 'Cache-Control': 'private, no-store' }) : erro(404, 'Esse jogo não existe.');
+    }
+
+    case '/api/admin/relogio':
+      return escrever(env, pedido, u, { esquema: esquemaRelogio, executar: (d) => mudarRelogio(env, u, d) });
 
     case '/api/admin/eventos':
       return escrever(env, pedido, u, { esquema: esquemaEvento, executar: (d) => registarEvento(env, u, d) });
@@ -358,9 +385,30 @@ async function admin(pedido: Request, env: Env, caminho: string): Promise<Respon
   return erro(404, 'Não existe.');
 }
 
+/** Escritas que mudam o que o público vê: depois de gravadas, o direto avisa as páginas abertas. */
+const MUDAM_O_SITE = new Set(['/api/admin/eventos', '/api/admin/relogio', '/api/admin/fase', '/api/admin/teste/carregar', '/api/admin/teste/apagar']);
+
+/** Avisa as páginas ligadas ao direto: voltam a pedir /api/torneio?v=<versão> (passa a cache de 5 s). */
+export async function avisarDireto(env: Env, versao = Date.now()): Promise<void> {
+  try {
+    const stub = env.AO_VIVO.get(env.AO_VIVO.idFromName('torneio'));
+    await stub.difundir(JSON.stringify({ tipo: 'mudou', v: versao }));
+  } catch (e) {
+    console.error('direto: aviso falhou (as páginas apanham a mudança na consulta seguinte)', e);
+  }
+}
+
+async function admin(pedido: Request, env: Env, caminho: string, ctx: ExecutionContext): Promise<Response> {
+  const r = await adminRota(pedido, env, caminho);
+  if (pedido.method === 'POST' && MUDAM_O_SITE.has(caminho) && r.status >= 200 && r.status < 300 && !r.headers.has('Idempotent-Replayed')) {
+    ctx.waitUntil(avisarDireto(env));
+  }
+  return r;
+}
+
 export async function api(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const caminho = new URL(pedido.url).pathname.replace(/\/+$/, '') || '/';
-  if (caminho === '/api/admin' || caminho.startsWith('/api/admin/')) return admin(pedido, env, caminho);
+  if (caminho === '/api/admin' || caminho.startsWith('/api/admin/')) return admin(pedido, env, caminho, ctx);
   if (caminho === '/api/estado') return estado(pedido, env, ctx);
   if (caminho === '/api/aovivo') return aoVivo(pedido, env);
   if (caminho === '/api/torneio') return torneioPublico(pedido, env, ctx);

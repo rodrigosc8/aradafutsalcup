@@ -111,3 +111,37 @@ export function declaracoesApagar(env: Env): D1PreparedStatement[] {
     env.DB.prepare(`DELETE FROM ${t} WHERE teste = 1`),
   );
 }
+
+/**
+ * "Jogo a fingir" (formação e testes de ponta a ponta da mesa): 2 equipas de teste no grupo H,
+ * 6 jogadores cada e 1 jogo daqui a 5 minutos. Tudo com teste = 1: só aparece na pré-visualização.
+ */
+export function declaracoesJogoAFingir(env: Env, agora = Date.now()): D1PreparedStatement[] {
+  const inicio = new Date(Math.ceil((agora + 5 * 60 * 1000) / 60000) * 60000).toISOString().replace('.000Z', 'Z');
+  const equipas = [
+    { ref: 'T1', nome: 'Teste Azul', sigla: 'TAZ', cor: '#2F80ED', posicao: 1 },
+    { ref: 'T2', nome: 'Teste Laranja', sigla: 'TLR', cor: '#E8772E', posicao: 2 },
+  ];
+  const jogadores = equipas.flatMap((e) =>
+    Array.from({ length: 6 }, (_, i) => ({ ref: `${e.ref}-${i + 1}`, equipa: e.ref, nome: `${e.nome.split(' ')[1]} ${i + 1}`, numero: i + 1 })),
+  );
+  return [
+    env.DB.prepare(
+      `INSERT INTO equipas (ref, nome, sigla, cor, grupo, posicao_grupo, teste)
+       SELECT json_extract(value, '$.ref'), json_extract(value, '$.nome'), json_extract(value, '$.sigla'),
+              json_extract(value, '$.cor'), 'H', json_extract(value, '$.posicao'), 1
+       FROM json_each(?1)`,
+    ).bind(JSON.stringify(equipas)),
+    env.DB.prepare(
+      `INSERT INTO jogadores (ref, equipa_id, nome, numero, posicao, autoriza_imagem, teste)
+       SELECT json_extract(j.value, '$.ref'), e.id, json_extract(j.value, '$.nome'), json_extract(j.value, '$.numero'), NULL, 0, 1
+       FROM json_each(?1) AS j JOIN equipas AS e ON e.ref = json_extract(j.value, '$.equipa') AND e.teste = 1`,
+    ).bind(JSON.stringify(jogadores)),
+    env.DB.prepare(
+      `INSERT INTO jogos (ref, fase, grupo, jornada, inicio, casa_id, fora_id, estado, teste)
+       VALUES ('T01', 'grupos', 'H', 1, ?1,
+               (SELECT id FROM equipas WHERE ref = 'T1' AND teste = 1),
+               (SELECT id FROM equipas WHERE ref = 'T2' AND teste = 1), 'agendado', 1)`,
+    ).bind(inicio),
+  ];
+}

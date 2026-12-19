@@ -10,8 +10,12 @@ import type { Env, Utilizador } from './tipos';
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2 ** 31));
 const TIPOS_EVENTO = ['golo', 'autogolo', 'golo-sem-marcador', 'amarelo', 'vermelho', 'penalti-marcado', 'penalti-falhado'] as const;
 
+/** Chave do acontecimento, gerada no telemóvel da mesa (migração 0005). */
+const chave = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{16,64}$/));
+
 export const esquemaEvento = v.union([
   v.strictObject({
+    chave: v.optional(chave),
     jogo_id: id,
     tipo: v.picklist(TIPOS_EVENTO),
     // Equipa do jogador (no autogolo, a equipa de quem o marcou).
@@ -20,6 +24,8 @@ export const esquemaEvento = v.union([
     minuto: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(120))),
   }),
   v.strictObject({ anula: id }),
+  // Desfazer pela chave: funciona mesmo que o registo tenha saído da fila sem rede há pouco.
+  v.strictObject({ anula_chave: chave }),
 ]);
 
 export const esquemaCerveja = v.union([
@@ -35,13 +41,14 @@ export async function registarEvento(
   d: v.InferOutput<typeof esquemaEvento>,
 ): Promise<ResultadoEscrita> {
   const agora = agoraIso();
-  if ('anula' in d) {
+  if ('anula' in d || 'anula_chave' in d) {
+    const porChave = 'anula_chave' in d;
     const alvo = await env.DB.prepare(
       `SELECT e.id, e.jogo_id, e.tipo, e.teste, j.estado,
               EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id) AS anulado
-       FROM eventos e JOIN jogos j ON j.id = e.jogo_id WHERE e.id = ?1`,
+       FROM eventos e JOIN jogos j ON j.id = e.jogo_id WHERE ${porChave ? 'e.chave = ?1' : 'e.id = ?1'}`,
     )
-      .bind(d.anula)
+      .bind(porChave ? d.anula_chave : d.anula)
       .first<{ id: number; jogo_id: number; tipo: string; teste: number; estado: string; anulado: number }>();
     if (!alvo) return recusa(404, 'Esse acontecimento não existe.');
     if (alvo.tipo === 'anulacao') return recusa(409, 'Uma anulação não se anula: regista outra vez o acontecimento.');
@@ -59,10 +66,17 @@ export async function registarEvento(
     };
   }
 
-  const jogo = await env.DB.prepare('SELECT id, casa_id, fora_id, estado, teste FROM jogos WHERE id = ?1')
+  if (d.chave) {
+    // Já gravado (o telemóvel voltou a enviar depois de perder a resposta): não grava duas vezes.
+    const existe = await env.DB.prepare('SELECT id FROM eventos WHERE chave = ?1').bind(d.chave).first<{ id: number }>();
+    if (existe) return { estado: 200, corpo: { registado: true, chave: d.chave, repetido: true }, declaracoes: [] };
+  }
+  const jogo = await env.DB.prepare('SELECT id, fase, casa_id, fora_id, estado, teste FROM jogos WHERE id = ?1')
     .bind(d.jogo_id)
-    .first<{ id: number; casa_id: number | null; fora_id: number | null; estado: string; teste: number }>();
+    .first<{ id: number; fase: string; casa_id: number | null; fora_id: number | null; estado: string; teste: number }>();
   if (!jogo) return recusa(404, 'Esse jogo não existe.');
+  if (jogo.casa_id === null || jogo.fora_id === null) return recusa(409, 'As equipas deste jogo ainda não estão definidas.');
+  if (d.tipo.startsWith('penalti-') && jogo.fase === 'grupos') return recusa(400, 'Na fase de grupos não há penáltis.');
   if (jogo.estado === 'terminado' && u.perfil !== 'admin') return recusa(409, 'O jogo já terminou: pede a correção ao administrador.');
   if (d.equipa_id !== jogo.casa_id && d.equipa_id !== jogo.fora_id) return recusa(400, 'Essa equipa não joga neste jogo.');
   if (d.tipo === 'golo-sem-marcador' && d.jogador_id !== null) return recusa(400, 'Um golo sem marcador não tem jogador.');
@@ -74,12 +88,12 @@ export async function registarEvento(
   }
   return {
     estado: 201,
-    corpo: { registado: true },
+    corpo: { registado: true, chave: d.chave ?? null },
     declaracoes: [
       env.DB.prepare(
-        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-      ).bind(jogo.id, d.tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste),
+        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste, chave)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      ).bind(jogo.id, d.tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste, d.chave ?? null),
     ],
     registo: { acao: 'evento', depois: { jogo_id: jogo.id, tipo: d.tipo, equipa_id: d.equipa_id, jogador_id: d.jogador_id, minuto: d.minuto } },
   };
