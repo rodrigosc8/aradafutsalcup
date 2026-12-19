@@ -66,7 +66,7 @@ O sorteio foi feito sem público. Não há ecrã de sorteio nem fase "sorteio": 
 
 **Grupos:** A (5 equipas), B (4) e C (4). No grupo A há 5 jornadas e em cada uma há uma equipa que folga; nas classificações, essa equipa simplesmente não tem jogo nessa jornada.
 
-**Eliminatórias:** o formato com 13 equipas ainda não está confirmado pela comissão (quantas passam de cada grupo, cruzamentos, dias e horas). O motor recebe essa regra como configuração na base de dados; enquanto não houver regra, a página Grupos mostra "Quadro das eliminatórias: em breve" e o site não inventa nada.
+**Eliminatórias:** passam 8 (3 do grupo A, 2 do B, 2 do C e o melhor 3.º entre B e C; decidido pela comissão a 20/12). Os cruzamentos e os horários são uma proposta ainda por aprovar e ficam como configuração editável no /admin (rascunho; só ficam públicos quando o administrador publicar). Até lá, a página Grupos mostra "Quadro das eliminatórias: em breve". Os lugares preenchem-se sozinhos quando os grupos terminam; um empate que só se resolve por sorteio é escolhido pelo administrador (fica no registo).
 
 ### Mesa do jogo
 
@@ -202,7 +202,7 @@ O sorteio já foi feito, por isso a prioridade passa para o site do torneio e pa
 
 - [x] Claude Code: mesa do jogo (relógio, golos, cartões, penáltis, desfazer, envio sem rede), em /admin/mesa
 - [x] Claude Code: resultados em direto e classificações (grupo A com 5 equipas: quem folga não tem jogo nessa jornada), com testes de desempate
-- [ ] Claude Code: motor das eliminatórias a receber o formato como configuração
+- [x] Claude Code: motor das eliminatórias a receber o formato como configuração (rascunho, publicação, lugares automáticos, sorteio no admin)
 - [x] Testes de ponta a ponta com um jogo a fingir, em pré-visualização (automáticos e num ensaio local no navegador; falta o ensaio em produção, com o Access)
 
 **Até segunda, 21 — bar**
@@ -236,7 +236,8 @@ Se o tempo apertar, corta-se de baixo para cima. As do grupo "Tem de ter" são a
 - [x] Horários da fase de grupos (22 jogos, de 21 a 26 de dezembro)
 - [ ] Número da camisola de cada jogador (o formulário não o pede)
 - [x] Emails das pessoas da mesa e do bar
-- [ ] Formato das eliminatórias com 13 equipas: quantas passam de cada grupo, cruzamentos, dias e horas
+- [x] Formato das eliminatórias com 13 equipas: quantas passam de cada grupo (decidido a 20/12)
+- [ ] Comissão: aprovar os cruzamentos e confirmar os horários (sábado 26 e domingo 27); depois, publicar no /admin
 - [ ] Confronto direto com 3 ou mais equipas empatadas: mini-liga entre elas?
 - [ ] Autorização de imagem: há jogadores menores de 18 anos?
 - [ ] Rede no pavilhão: há Wi-Fi para a mesa e o bar, ou usam dados móveis?
