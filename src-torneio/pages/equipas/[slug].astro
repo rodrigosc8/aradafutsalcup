@@ -45,9 +45,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
           <tr>
             <th scope="col" class="num-camisola"><abbr title="Número">N.º</abbr></th>
             <th scope="col">Jogador</th>
-            <th scope="col" class="num"><abbr title="Golos">G</abbr></th>
-            <th scope="col" class="num"><abbr title="Cartões amarelos">CA</abbr></th>
-            <th scope="col" class="num"><abbr title="Cartões vermelhos">CV</abbr></th>
+            <th scope="col" class="num golos"><abbr title="Golos" class="so-telemovel">G</abbr><span class="so-computador">Golos</span></th>
+            <th scope="col" class="num" aria-label="Cartões amarelos" title="Cartões amarelos"><span class="quadrado-cartao" aria-hidden="true"></span></th>
+            <th scope="col" class="num" aria-label="Cartões vermelhos" title="Cartões vermelhos"><span class="quadrado-cartao vermelho" aria-hidden="true"></span></th>
           </tr>
         </thead>
         <tbody data-plantel></tbody>
@@ -97,17 +97,28 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     if (!emCasa) advEl.append(' ', elemento('span', 'fora', 'fora'));
     let resultado = horaLisboa(j.inicio);
     let classe = 'resultado hora';
+    /** V / E / D (só nos terminados); nos penáltis, segue o vencedor dos penáltis. */
+    let vd: { letra: string; texto: string; classe: string } | null = null;
     if (j.golos && j.estado !== 'agendado') {
       const [gm, gs] = emCasa ? j.golos : [j.golos[1], j.golos[0]];
       resultado = `${gm}–${gs}`;
       classe = 'resultado';
       if (j.estado === 'terminado') {
-        const ganhou = gm > gs || (gm === gs && j.penaltis && (emCasa ? j.penaltis[0] > j.penaltis[1] : j.penaltis[1] > j.penaltis[0]));
-        const perdeu = gm < gs || (gm === gs && j.penaltis && !ganhou);
-        classe += ganhou ? ' vitoria' : perdeu ? ' derrota' : ' empate';
+        const [pm, ps] = j.penaltis ? (emCasa ? j.penaltis : [j.penaltis[1], j.penaltis[0]]) : [0, 0];
+        const saldo = gm !== gs ? gm - gs : pm - ps;
+        vd = saldo > 0 ? { letra: 'V', texto: 'Vitória', classe: 'v' } : saldo < 0 ? { letra: 'D', texto: 'Derrota', classe: 'd' } : { letra: 'E', texto: 'Empate', classe: 'e' };
       }
     }
-    const res = elemento('span', classe, resultado);
+    const res = elemento('span', classe, '');
+    const linhaRes = elemento('span', 'linha-resultado', '');
+    if (vd) {
+      const m = elemento('span', `ved ${vd.classe}`, vd.letra);
+      m.title = vd.texto;
+      m.setAttribute('aria-hidden', 'true');
+      linhaRes.append(m);
+    }
+    linhaRes.append(resultado);
+    res.append(linhaRes);
     if (j.penaltis) {
       const [pm, ps] = emCasa ? j.penaltis : [j.penaltis[1], j.penaltis[0]];
       res.append(elemento('span', 'gp', `(${pm}–${ps} g.p.)`));
@@ -120,7 +131,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     a.append(quando, advEl, res);
     a.setAttribute(
       'aria-label',
-      `${etiquetaJogo(j)}, ${emCasa ? 'em casa' : 'fora'}, contra ${adv}: ${j.golos && j.estado !== 'agendado' ? `${resultado}${j.penaltis ? ` ${penaltisTexto(j)}` : ''}${aDecorrer(j) ? ', a decorrer' : ''}` : `${dia}, ${horaLisboa(j.inicio)}`}`,
+      `${etiquetaJogo(j)}, ${emCasa ? 'em casa' : 'fora'}, contra ${adv}: ${vd ? `${vd.texto}, ` : ''}${j.golos && j.estado !== 'agendado' ? `${resultado}${j.penaltis ? ` ${penaltisTexto(j)}` : ''}${aDecorrer(j) ? ', a decorrer' : ''}` : `${dia}, ${horaLisboa(j.inicio)}`}`,
     );
     li.append(a);
     return li;
@@ -345,8 +356,32 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     font-size: 14px;
     color: var(--texto-2);
   }
-  .jogos-equipa :global(.resultado.vitoria) {
-    color: var(--bordo);
+  .jogos-equipa :global(.linha-resultado) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  /* V / E / D: cores discretas (texto branco com contraste ≥ 4,5:1). */
+  .jogos-equipa :global(.ved) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--branco);
+  }
+  .jogos-equipa :global(.ved.v) {
+    background: #2f6b45;
+  }
+  .jogos-equipa :global(.ved.e) {
+    background: var(--texto-2);
+  }
+  .jogos-equipa :global(.ved.d) {
+    background: var(--bordo);
   }
   .jogos-equipa :global(.gp),
   .jogos-equipa :global(.ao-vivo) {
@@ -399,6 +434,20 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   }
   .plantel abbr {
     text-decoration: none;
+  }
+  .plantel .golos .so-computador {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    .plantel .golos .so-telemovel {
+      display: none;
+    }
+    .plantel .golos .so-computador {
+      display: inline;
+    }
+    .plantel thead .num {
+      width: 4.5em;
+    }
   }
   .plantel :global(tbody tr + tr > *) {
     border-top: 1px solid var(--linha);
