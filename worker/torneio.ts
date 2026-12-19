@@ -10,6 +10,7 @@
 // diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho direto 3;
 // o 2.º amarelo no mesmo jogo é expulsão mas conta como amarelo: 1 + 1; menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
 // linha fica marcada como empate por decidir).
+import { comNomesCurtos } from './nomes';
 import * as v from 'valibot';
 import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
 import { lerRelogio, type Relogio } from './relogio';
@@ -142,7 +143,7 @@ export async function lerTorneioCompleto(
        WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
     ),
-    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
+    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, nome_curto, numero FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
     // Taça da Cerveja: soma por equipa (as anulações são linhas negativas).
     env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),
@@ -188,7 +189,10 @@ export async function lerTorneioCompleto(
     else if (cartao(e) === 'vermelho') s.vermelhos++;
     estat.set(e.jogador_id, s);
   }
-  const jogadores = (jg.results as unknown as Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'>[]).map((p) => ({
+  // Só o nome curto sai para o público (o completo fica no admin).
+  const jogadores = comNomesCurtos(
+    jg.results as unknown as (Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'> & { nome_curto: string | null })[],
+  ).map((p) => ({
     ...p,
     ...(estat.get(p.id) ?? { golos: 0, amarelos: 0, vermelhos: 0 }),
   }));

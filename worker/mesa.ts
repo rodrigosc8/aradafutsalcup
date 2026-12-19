@@ -1,3 +1,4 @@
+import { comNomesCurtos } from './nomes';
 // Leitura da mesa do jogo (GET /api/admin/mesa, perfis mesa e admin).
 //   sem ?jogo  lista dos jogos (com os de teste, marcados), para escolher
 //   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados) e suspensos
@@ -29,7 +30,7 @@ export async function jogoMesa(env: Env, id: number) {
   const [eq, jg, ev, verm] = await env.DB.batch([
     env.DB.prepare('SELECT id, nome, sigla, cor FROM equipas WHERE id IN (?1, ?2)').bind(...ids),
     env.DB.prepare(
-      'SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome',
+      'SELECT id, equipa_id AS equipa, nome, nome_curto, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome',
     ).bind(...ids),
     env.DB.prepare(
       `SELECT e.id, e.chave, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.criado_em AS criadoEm, e.segundo_amarelo AS segundoAmarelo,
@@ -55,7 +56,8 @@ export async function jogoMesa(env: Env, id: number) {
     // desempate: null nos grupos; 'penaltis' ou 'prolongamento' nas eliminatórias.
     jogo: { ...resto, relogio: lerRelogio(relogio), desempate: fase === 'grupos' ? null : await desempateDoJogo(env, fase) },
     equipas: eq.results,
-    jogadores: jg.results,
+    // Na mesa, só o nome curto (o completo fica no admin).
+    jogadores: comNomesCurtos(jg.results as { id: number; equipa: number; nome: string; nome_curto: string | null; numero: number | null }[]),
     eventos: (ev.results as { anulado: number; segundoAmarelo: number }[]).map((e) => ({ ...e, anulado: !!e.anulado, segundoAmarelo: !!e.segundoAmarelo })),
     suspensos: (verm.results as { jogador: number }[]).map((s) => s.jogador),
   };

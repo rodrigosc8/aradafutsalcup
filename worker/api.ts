@@ -19,6 +19,8 @@
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
 //   GET  /api/admin/bar                   bar e admin: equipas, totais e últimos 20 registos
+//   GET  /api/admin/jogadores             admin: nomes completos e curtos dos jogadores
+//   POST /api/admin/jogadores/nome-curto  admin: editar o nome curto de um jogador
 //   GET  /api/admin/eliminatorias         admin: rascunho, regra publicada, como ficam os lugares e empates por sortear
 //   POST /api/admin/eliminatorias/guardar admin: guarda o rascunho; com publicar, cria/atualiza os jogos
 //   POST /api/admin/sorteio               admin: ordem escolhida para um empate que só se resolve por sorteio
@@ -44,6 +46,7 @@ import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFi
 import { jogoMesa, listaMesa } from './mesa';
 import { escolherSorteio, esquemaGuardarRegra, esquemaSorteio, guardarRegra, painelEliminatorias, preencherEliminatorias } from './eliminatorias-admin';
 import { esquemaRelogio, mudarRelogio } from './relogio';
+import { esquemaNomeCurto, mudarNomeCurto, painelJogadores } from './jogadores-admin';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
 const CACHE_ESTADO_S = 5;
@@ -255,6 +258,8 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
   '/api/admin/bar': { metodo: 'GET', perfis: ['admin', 'bar'] },
+  '/api/admin/jogadores': { metodo: 'GET', perfis: ['admin'] },
+  '/api/admin/jogadores/nome-curto': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/eliminatorias': { metodo: 'GET', perfis: ['admin'] },
   '/api/admin/eliminatorias/guardar': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/sorteio': { metodo: 'POST', perfis: ['admin'] },
@@ -427,6 +432,12 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 
     case '/api/admin/sorteio':
       return escrever(env, pedido, u, { esquema: esquemaSorteio, executar: (d) => escolherSorteio(env, u, d) });
+
+    case '/api/admin/jogadores':
+      return json(200, await painelJogadores(env), { 'Cache-Control': 'private, no-store' });
+
+    case '/api/admin/jogadores/nome-curto':
+      return escrever(env, pedido, u, { esquema: esquemaNomeCurto, executar: (d) => mudarNomeCurto(env, d) });
   }
   return erro(404, 'Não existe.');
 }
@@ -434,6 +445,7 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 /** Escritas que mudam o que o público vê: depois de gravadas, o direto avisa as páginas abertas. */
 const MUDAM_O_SITE = new Set([
   '/api/admin/eventos',
+  '/api/admin/jogadores/nome-curto',
   '/api/admin/cervejas',
   '/api/admin/relogio',
   '/api/admin/fase',
