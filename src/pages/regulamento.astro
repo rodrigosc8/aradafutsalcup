@@ -14,6 +14,7 @@ import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
 import { diaDaSemanaLongo, diaDoMes, diaMesCurto, horaCurta } from '../scripts/datas';
 import { atributosInscricao, inscricao, ligacoes } from '../data/ligacoes';
+import { AvisoRegulamento } from '../data/fonte';
 
 const { sorteio } = torneio;
 const [diaFim, mesFim] = diaMesCurto(torneio.fimInscricoes).split(' ');
@@ -99,6 +100,7 @@ const premios = [
   titulo="Regulamento"
   frase="Regulamento Oficial do Torneio de Futsal de Natal de Arada, organizado por secções e com as alterações mais recentes."
 >
+  {AvisoRegulamento && <AvisoRegulamento slot="aviso" />}
   <Botao slot="acao" variante="secundario" icone="transferir" href={torneio.regulamentoPdf} download>
     Descarregar o regulamento (PDF)
   </Botao>

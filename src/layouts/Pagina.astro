@@ -19,6 +19,7 @@ const { titulo, frase, description, atual, largura = 'larga' } = Astro.props;
 <Base title={`${titulo} · ${torneio.nome}`} description={description ?? frase}>
   <NavFlutuante atual={atual} />
   <main class:list={['pagina', largura]}>
+    <slot name="aviso" />
     <header class="cabeca">
       <h1>{titulo}</h1>
       {frase && <p class="frase">{frase}</p>}

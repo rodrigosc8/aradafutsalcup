@@ -42,5 +42,8 @@ export const jogadoresDe = (idEquipa: string) => jogadores.filter((j) => j.equip
 /** Ligação para os jogadores na navegação e no rodapé (no site do torneio: "Equipas"). */
 export const ligacaoJogadores = { texto: 'Jogadores', href: '/cromos' };
 
+/** Aviso no topo do regulamento (só no site do torneio; aqui não há). */
+export const AvisoRegulamento: null = null;
+
 /** Os 4 grupos, mesmo antes do sorteio (os nomes dos grupos são reais). */
 export const GRUPOS = ['A', 'B', 'C', 'D'] as const;

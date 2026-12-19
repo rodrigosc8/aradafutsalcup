@@ -30,3 +30,6 @@ export const ligacaoJogadores = { texto: 'Equipas', href: '/equipas' };
 
 /** Os grupos vêm dos dados (/api/torneio); nada aqui. */
 export const GRUPOS: string[] = [];
+
+/** Aviso no topo do regulamento: em atualização enquanto a comissão não manda o texto novo. */
+export { default as AvisoRegulamento } from './components/AvisoRegulamento.astro';
