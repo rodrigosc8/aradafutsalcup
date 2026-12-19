@@ -43,7 +43,7 @@ export function getStaticPaths() {
     </section>
 
     <section class="bloco" aria-labelledby="titulo-planteis" data-bloco-planteis hidden>
-      <h2 class="titulo-seccao" id="titulo-planteis">Plantéis</h2>
+      <h2 class="titulo-seccao" id="titulo-planteis">Ficha de jogo</h2>
       <div class="planteis" data-planteis></div>
     </section>
 
@@ -60,6 +60,7 @@ export function getStaticPaths() {
   <template id="modelo-plantel">
     <section class="cartao-plantel">
       <h3 class="cabeca-plantel"><EmblemaEquipa sigla="" neutro tamanho={32} anel={0} /><span class="nome"></span></h3>
+      <p class="nota-ficha" hidden>Ficha de jogo ainda por entregar: plantel inteiro.</p>
       <ol class="lista-plantel"></ol>
     </section>
   </template>
@@ -112,8 +113,18 @@ export function getStaticPaths() {
     'penalti-falhado': 'penalti falhado',
   };
 
+  /** Ficha de jogo (do /api/jogo): o jogador e o número da camisola neste jogo. */
+  interface LinhaFicha {
+    equipa: number;
+    jogador: number;
+    numero: number | null;
+  }
+
   let ultimos: Dados | null = null;
   let acontecimentos: Acontecimento[] = [];
+  let fichas: LinhaFicha[] = [];
+  /** Número neste jogo: o da ficha, se o jogador estiver nela; senão, o do plantel. */
+  const numeroNoJogo = (p: { id: number; numero: number | null }) => fichas.find((l) => l.jogador === p.id)?.numero ?? (fichas.some((l) => l.jogador === p.id) ? null : p.numero);
   let pedidoCronologia = 0;
 
   const meu = (d: Dados) => d.jogos.find((j) => j.ref !== null && caminhoJogo(j.ref) === caminho);
@@ -144,7 +155,7 @@ export function getStaticPaths() {
 
   function desenharPlanteis(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
     const bloco = document.querySelector<HTMLElement>('[data-bloco-planteis]')!;
-    const mostrar = j.estado === 'agendado' && equipasDefinidas(j);
+    const mostrar = equipasDefinidas(j);
     bloco.hidden = !mostrar;
     if (!mostrar) return;
     document.querySelector('[data-planteis]')!.replaceChildren(
@@ -158,14 +169,21 @@ export function getStaticPaths() {
           emb.classList.add(`eq-${e.id}`);
         }
         s.querySelector('.nome')!.replaceChildren(nomeEquipa(e));
-        const jogadores = d.jogadores.filter((p) => p.equipa === id);
+        // Com ficha: só quem vai a jogo, pelo número deste jogo; sem ficha: o plantel inteiro, com a nota.
+        const ficha = fichas.filter((l) => l.equipa === id);
+        const plantel = d.jogadores.filter((p) => p.equipa === id);
+        const jogadores = ficha.length
+          ? ficha.map((l) => plantel.find((p) => p.id === l.jogador)).filter((p): p is (typeof plantel)[number] => !!p)
+          : plantel;
+        s.querySelector<HTMLElement>('.nota-ficha')!.hidden = ficha.length > 0 || !plantel.length;
         s.querySelector('.lista-plantel')!.replaceChildren(
           ...(jogadores.length
             ? jogadores.map((p) => {
                 const li = document.createElement('li');
                 const n = document.createElement('span');
                 n.className = 'numero';
-                n.textContent = p.numero === null ? '–' : String(p.numero);
+                const num = numeroNoJogo(p);
+                n.textContent = num === null ? '–' : String(num);
                 const nome = document.createElement('span');
                 nome.textContent = p.nome;
                 li.append(n, nome);
@@ -185,7 +203,8 @@ export function getStaticPaths() {
     if (!p) return equipa ?? '';
     // Autogolo: o emblema é o da equipa que beneficia; a equipa de quem o marcou vai no texto.
     if (a.tipo === 'autogolo') return `${p.nome}${equipa ? ` (${equipa})` : ''}`;
-    return `${p.nome}${p.numero !== null ? ` (n.º ${p.numero})` : ''}`;
+    const n = numeroNoJogo(p);
+    return `${p.nome}${n !== null ? ` (n.º ${n})` : ''}`;
   }
 
   function desenharCronologia(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
@@ -302,11 +321,12 @@ export function getStaticPaths() {
     desenharVizinhos(d, j, equipas);
   }
 
-  /** Cronologia: só depois de o jogo começar; com o direto, pela mesma versão do /api/torneio. */
+  /** Cronologia e fichas de jogo (com as equipas definidas); com o direto, pela mesma versão do /api/torneio. */
   async function lerCronologia(d: Dados) {
     const j = meu(d);
-    if (!j || j.estado === 'agendado') {
+    if (!j || !equipasDefinidas(j)) {
       acontecimentos = [];
+      fichas = [];
       return;
     }
     const n = ++pedidoCronologia;
@@ -314,8 +334,9 @@ export function getStaticPaths() {
     try {
       const r = await fetch(`/api/jogo/${caminho}${v ? `?v=${v}` : ''}`, { credentials: 'same-origin' });
       if (!r.ok || n !== pedidoCronologia) return;
-      const corpo = (await r.json()) as { cronologia?: Acontecimento[] };
-      if (Array.isArray(corpo.cronologia)) acontecimentos = corpo.cronologia;
+      const corpo = (await r.json()) as { cronologia?: Acontecimento[]; fichas?: LinhaFicha[] };
+      if (Array.isArray(corpo.cronologia)) acontecimentos = j.estado === 'agendado' ? [] : corpo.cronologia;
+      if (Array.isArray(corpo.fichas)) fichas = corpo.fichas;
     } catch {
       // fica a anterior; a consulta seguinte tenta outra vez
     }
@@ -351,6 +372,7 @@ export function getStaticPaths() {
         const j = meu(d);
         if (!j) return;
         const equipas = porId(d.equipas);
+        desenharPlanteis(d, j, equipas);
         desenharCronologia(d, j, equipas);
         desenharMarcadores(d, j, equipas);
       });
@@ -503,6 +525,11 @@ export function getStaticPaths() {
     font-weight: 700;
   }
   .cronologia :global(.quem) {
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .planteis :global(.nota-ficha) {
+    margin: 0 0 8px;
     font-size: 14px;
     color: var(--texto-2);
   }
