@@ -17,6 +17,10 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     <div class="esqueleto"></div>
     <div class="esqueleto"></div>
   </div>
+  <ul class="legenda" data-legenda hidden>
+    <li><span class="ponto apurado" aria-hidden="true"></span><span data-legenda-apurados>Apurados</span></li>
+    <li data-legenda-rep-item><span class="ponto pode-passar" aria-hidden="true"></span><span data-legenda-repescagem></span></li>
+  </ul>
   <p class="desempate">
     Vitória: 3 pontos; empate: 1; derrota: 0. Desempate por esta ordem: confronto direto, diferença de golos, golos
     marcados, golos sofridos, fair-play e sorteio.
@@ -39,7 +43,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Eliminatorias, type Equipa, type Linha } from '../scripts/dados';
-  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, mostrarErro, substituir, textoFinal } from '../scripts/ui';
+  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, mostrarErro, nomeFinal, substituir } from '../scripts/ui';
 
   const contentor = document.querySelector('[data-grupos]')!;
   const frase = document.querySelector('[data-frase]');
@@ -77,7 +81,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         celulas[0].textContent = String(i + 1);
         const nome = tr.querySelector('.equipa');
         emblema(nome?.querySelector('.emblema') ?? null, e);
-        textoFinal(nome, `${e?.nome ?? '?'}${l.grupo ? ` (${l.grupo})` : ''}${l.porSortear ? ' *' : ''}`);
+        nomeFinal(nome, e, `${e?.nome ?? '?'}${l.grupo ? ` (${l.grupo})` : ''}${l.porSortear ? ' *' : ''}`);
         const dg = l.golosMarcados - l.golosSofridos;
         const valores = [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos];
         valores.forEach((v, k) => {
@@ -99,10 +103,24 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     return `Passam ${total} equipas às eliminatórias: ${lista(partes)}.${el.provisorio ? ' Cruzamentos e horários provisórios: a organização ainda os vai confirmar.' : ''}`;
   }
 
+  /** Legenda das cores das tabelas (só com as eliminatórias publicadas). */
+  const PARA_A_FASE: Record<string, string> = { oitavos: 'os oitavos', quartos: 'os quartos', meias: 'as meias-finais', final: 'a final' };
+  function desenharLegenda(el: Eliminatorias | null) {
+    const legenda = document.querySelector<HTMLElement>('[data-legenda]')!;
+    legenda.hidden = !el;
+    if (!el) return;
+    const primeira = el.jogos[0]?.fase;
+    legenda.querySelector('[data-legenda-apurados]')!.textContent = `Apurados para ${PARA_A_FASE[primeira] ?? 'as eliminatórias'}`;
+    const rp = el.repescagem;
+    legenda.querySelector<HTMLElement>('[data-legenda-rep-item]')!.hidden = !rp;
+    if (rp) legenda.querySelector('[data-legenda-repescagem]')!.textContent = `Na disputa pelo melhor ${rp.posicao}.º (${lista(rp.grupos)})`;
+  }
+
   function desenharQuadro(d: Dados, equipas: Map<number, Equipa>) {
     const el = d.eliminatorias;
     vazio.hidden = !!el;
     quadro.hidden = !el;
+    desenharLegenda(el);
     if (!el) return;
     quadro.querySelector('[data-quadro-resumo]')!.textContent = resumo(el);
     const rp = el.repescagem;
@@ -200,6 +218,36 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   }
   .bloco {
     margin-top: 48px;
+  }
+  .legenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .legenda[hidden],
+  .legenda li[hidden] {
+    display: none;
+  }
+  .legenda li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ponto {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .ponto.apurado {
+    background: var(--bordo);
+  }
+  .ponto.pode-passar {
+    background: var(--dourado);
   }
   /* Quem passa: número da posição a bordô; quem ainda pode passar (repescagem): a dourado. */
   .grupos :global(tr.pode-passar .pos),
