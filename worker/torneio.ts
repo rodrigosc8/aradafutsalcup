@@ -18,6 +18,8 @@ import type { Env } from './tipos';
 export interface EquipaPublica {
   id: number;
   nome: string;
+  /** Endereço da página da equipa (/equipas/<slug>); null se ainda não tiver. */
+  slug: string | null;
   sigla: string;
   cor: string;
   grupo: string | null;
@@ -117,7 +119,7 @@ export async function lerTorneioCompleto(
   const f = filtro(comTeste);
   const [eq, jo, ev, jg, cfg] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT id, nome, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
+      `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
@@ -191,6 +193,28 @@ export async function lerTorneioCompleto(
         }
       : null;
   return { dados: { equipas, jogos, grupos, jogadores, eliminatorias }, regra, resolucao, sorteio, jogosReais };
+}
+
+/** Um acontecimento na cronologia pública de um jogo (sem anulações nem acontecimentos anulados). */
+export interface AcontecimentoPublico {
+  id: number;
+  tipo: 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
+  equipa: number | null;
+  jogador: number | null;
+  minuto: number | null;
+}
+
+/** Cronologia pública de um jogo, pela ordem em que a mesa registou. */
+export async function lerCronologia(env: Env, jogoId: number, comTeste: boolean): Promise<AcontecimentoPublico[]> {
+  const r = await env.DB.prepare(
+    `SELECT e.id, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto FROM eventos e
+     WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
+       AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
+     ORDER BY e.id`,
+  )
+    .bind(jogoId)
+    .all<AcontecimentoPublico>();
+  return r.results;
 }
 
 function lerJson(v: string | undefined): unknown {

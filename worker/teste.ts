@@ -2,6 +2,7 @@
 // Todas as linhas ficam com teste = 1. Cada tabela entra numa só consulta (json_each), para caber
 // no limite de consultas por pedido da D1 no plano gratuito.
 import { equipas, jogadores, jogos, resultados } from '../src/data/exemplo';
+import { slugDe } from './enderecos';
 import type { Env } from './tipos';
 
 const POSICOES = new Set(['Guarda-redes', 'Fixo', 'Ala', 'Pivô']);
@@ -16,6 +17,7 @@ function dados() {
   const eq = equipas.map((e) => ({
     ref: e.id,
     nome: e.nome,
+    slug: slugDe(e.nome),
     sigla: e.sigla,
     cor: e.cor,
     grupo: e.grupo,
@@ -73,8 +75,8 @@ export function declaracoesCarregar(env: Env, email: string, criadoEm: string): 
   const { eq, jg, jo, golos } = dados();
   return [
     env.DB.prepare(
-      `INSERT INTO equipas (ref, nome, sigla, cor, grupo, posicao_grupo, teste)
-       SELECT json_extract(value, '$.ref'), json_extract(value, '$.nome'), json_extract(value, '$.sigla'),
+      `INSERT INTO equipas (ref, nome, slug, sigla, cor, grupo, posicao_grupo, teste)
+       SELECT json_extract(value, '$.ref'), json_extract(value, '$.nome'), json_extract(value, '$.slug'), json_extract(value, '$.sigla'),
               json_extract(value, '$.cor'), json_extract(value, '$.grupo'), json_extract(value, '$.posicao'), 1
        FROM json_each(?1)`,
     ).bind(JSON.stringify(eq)),
@@ -127,11 +129,11 @@ export function declaracoesJogoAFingir(env: Env, agora = Date.now()): D1Prepared
   );
   return [
     env.DB.prepare(
-      `INSERT INTO equipas (ref, nome, sigla, cor, grupo, posicao_grupo, teste)
-       SELECT json_extract(value, '$.ref'), json_extract(value, '$.nome'), json_extract(value, '$.sigla'),
+      `INSERT INTO equipas (ref, nome, slug, sigla, cor, grupo, posicao_grupo, teste)
+       SELECT json_extract(value, '$.ref'), json_extract(value, '$.nome'), json_extract(value, '$.slug'), json_extract(value, '$.sigla'),
               json_extract(value, '$.cor'), 'H', json_extract(value, '$.posicao'), 1
        FROM json_each(?1)`,
-    ).bind(JSON.stringify(equipas)),
+    ).bind(JSON.stringify(equipas.map((e) => ({ ...e, slug: slugDe(e.nome) })))),
     env.DB.prepare(
       `INSERT INTO jogadores (ref, equipa_id, nome, numero, posicao, autoriza_imagem, teste)
        SELECT json_extract(j.value, '$.ref'), e.id, json_extract(j.value, '$.nome'), json_extract(j.value, '$.numero'), NULL, 0, 1

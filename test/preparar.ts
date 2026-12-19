@@ -4,7 +4,7 @@ import { applyD1Migrations, reset } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach } from 'vitest';
 
-export const MIGRACOES_DE_DADOS = /_equipas_e_calendario/;
+export const MIGRACOES_DE_DADOS = /_equipas_e_calendario|_slugs_equipas/;
 
 beforeEach(async () => {
   // Deixa acabar os avisos ao direto (waitUntil) do teste anterior antes de apagar o Durable Object.
