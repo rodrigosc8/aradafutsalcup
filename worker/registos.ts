@@ -1,0 +1,134 @@
+// Escritas da mesa (acontecimentos dos jogos) e do bar (cervejas).
+//   POST /api/admin/eventos   mesa e admin
+//   POST /api/admin/cervejas  bar e admin
+// Desfazer acrescenta uma anulação; cada registo só se anula uma vez (índice único, migração 0002).
+import * as v from 'valibot';
+import type { ResultadoEscrita } from './escrita';
+import { agoraIso } from './respostas';
+import type { Env, Utilizador } from './tipos';
+
+const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2 ** 31));
+const TIPOS_EVENTO = ['golo', 'autogolo', 'golo-sem-marcador', 'amarelo', 'vermelho', 'penalti-marcado', 'penalti-falhado'] as const;
+
+export const esquemaEvento = v.union([
+  v.strictObject({
+    jogo_id: id,
+    tipo: v.picklist(TIPOS_EVENTO),
+    // Equipa do jogador (no autogolo, a equipa de quem o marcou).
+    equipa_id: id,
+    jogador_id: v.nullable(id),
+    minuto: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(120))),
+  }),
+  v.strictObject({ anula: id }),
+]);
+
+export const esquemaCerveja = v.union([
+  v.strictObject({ equipa_id: id, quantidade: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50)) }),
+  v.strictObject({ anula: id }),
+]);
+
+const recusa = (estado: number, mensagem: string): ResultadoEscrita => ({ estado, corpo: { erro: mensagem }, declaracoes: [] });
+
+export async function registarEvento(
+  env: Env,
+  u: Utilizador,
+  d: v.InferOutput<typeof esquemaEvento>,
+): Promise<ResultadoEscrita> {
+  const agora = agoraIso();
+  if ('anula' in d) {
+    const alvo = await env.DB.prepare(
+      `SELECT e.id, e.jogo_id, e.tipo, e.teste, j.estado,
+              EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id) AS anulado
+       FROM eventos e JOIN jogos j ON j.id = e.jogo_id WHERE e.id = ?1`,
+    )
+      .bind(d.anula)
+      .first<{ id: number; jogo_id: number; tipo: string; teste: number; estado: string; anulado: number }>();
+    if (!alvo) return recusa(404, 'Esse acontecimento não existe.');
+    if (alvo.tipo === 'anulacao') return recusa(409, 'Uma anulação não se anula: regista outra vez o acontecimento.');
+    if (alvo.anulado) return recusa(409, 'Esse acontecimento já foi anulado.');
+    if (alvo.estado === 'terminado' && u.perfil !== 'admin') return recusa(409, 'O jogo já terminou: pede a correção ao administrador.');
+    return {
+      estado: 201,
+      corpo: { anulado: alvo.id },
+      declaracoes: [
+        env.DB.prepare(
+          `INSERT INTO eventos (jogo_id, tipo, criado_em, criado_por, anula_id, teste) VALUES (?1, 'anulacao', ?2, ?3, ?4, ?5)`,
+        ).bind(alvo.jogo_id, agora, u.email, alvo.id, alvo.teste),
+      ],
+      registo: { acao: 'evento/anular', antes: { id: alvo.id, jogo_id: alvo.jogo_id, tipo: alvo.tipo } },
+    };
+  }
+
+  const jogo = await env.DB.prepare('SELECT id, casa_id, fora_id, estado, teste FROM jogos WHERE id = ?1')
+    .bind(d.jogo_id)
+    .first<{ id: number; casa_id: number | null; fora_id: number | null; estado: string; teste: number }>();
+  if (!jogo) return recusa(404, 'Esse jogo não existe.');
+  if (jogo.estado === 'terminado' && u.perfil !== 'admin') return recusa(409, 'O jogo já terminou: pede a correção ao administrador.');
+  if (d.equipa_id !== jogo.casa_id && d.equipa_id !== jogo.fora_id) return recusa(400, 'Essa equipa não joga neste jogo.');
+  if (d.tipo === 'golo-sem-marcador' && d.jogador_id !== null) return recusa(400, 'Um golo sem marcador não tem jogador.');
+  if (d.jogador_id !== null) {
+    const j = await env.DB.prepare('SELECT 1 AS ok FROM jogadores WHERE id = ?1 AND equipa_id = ?2')
+      .bind(d.jogador_id, d.equipa_id)
+      .first();
+    if (!j) return recusa(400, 'Esse jogador não é desta equipa.');
+  }
+  return {
+    estado: 201,
+    corpo: { registado: true },
+    declaracoes: [
+      env.DB.prepare(
+        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      ).bind(jogo.id, d.tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste),
+    ],
+    registo: { acao: 'evento', depois: { jogo_id: jogo.id, tipo: d.tipo, equipa_id: d.equipa_id, jogador_id: d.jogador_id, minuto: d.minuto } },
+  };
+}
+
+export async function registarCerveja(
+  env: Env,
+  u: Utilizador,
+  d: v.InferOutput<typeof esquemaCerveja>,
+): Promise<ResultadoEscrita> {
+  const agora = agoraIso();
+  if ('anula' in d) {
+    const alvo = await env.DB.prepare(
+      `SELECT c.id, c.equipa_id, c.quantidade, c.anula_id, c.teste,
+              EXISTS (SELECT 1 FROM cervejas a WHERE a.anula_id = c.id) AS anulado
+       FROM cervejas c WHERE c.id = ?1`,
+    )
+      .bind(d.anula)
+      .first<{ id: number; equipa_id: number; quantidade: number; anula_id: number | null; teste: number; anulado: number }>();
+    if (!alvo) return recusa(404, 'Esse registo não existe.');
+    if (alvo.anula_id !== null) return recusa(409, 'Uma anulação não se anula: regista outra vez as cervejas.');
+    if (alvo.anulado) return recusa(409, 'Esse registo já foi anulado.');
+    return {
+      estado: 201,
+      corpo: { anulado: alvo.id },
+      declaracoes: [
+        env.DB.prepare(
+          'INSERT INTO cervejas (equipa_id, quantidade, criado_em, criado_por, anula_id, teste) VALUES (?1, ?2, ?3, ?4, ?5, ?6)',
+        ).bind(alvo.equipa_id, -alvo.quantidade, agora, u.email, alvo.id, alvo.teste),
+      ],
+      registo: { acao: 'cerveja/anular', antes: { id: alvo.id, equipa_id: alvo.equipa_id, quantidade: alvo.quantidade } },
+    };
+  }
+  const equipa = await env.DB.prepare('SELECT id, teste FROM equipas WHERE id = ?1')
+    .bind(d.equipa_id)
+    .first<{ id: number; teste: number }>();
+  if (!equipa) return recusa(404, 'Essa equipa não existe.');
+  return {
+    estado: 201,
+    corpo: { registado: true },
+    declaracoes: [
+      env.DB.prepare('INSERT INTO cervejas (equipa_id, quantidade, criado_em, criado_por, teste) VALUES (?1, ?2, ?3, ?4, ?5)').bind(
+        equipa.id,
+        d.quantidade,
+        agora,
+        u.email,
+        equipa.teste,
+      ),
+    ],
+    registo: { acao: 'cerveja', depois: { equipa_id: equipa.id, quantidade: d.quantidade } },
+  };
+}

@@ -9,6 +9,8 @@
 //   POST /api/admin/previsualizacao       admin: "ver como" (cookie assinado) ou parar
 //   POST /api/admin/teste/carregar        admin, só em 'pre-sorteio'
 //   POST /api/admin/teste/apagar          admin, só em 'pre-sorteio'
+//   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
+//   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
 import * as v from 'valibot';
 import { autenticar } from './acesso';
 import { escrever } from './escrita';
@@ -23,6 +25,7 @@ import {
   temCookiePrevisualizacao,
 } from './previsualizacao';
 import { agoraIso, erro, json, texto } from './respostas';
+import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from './registos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar } from './teste';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
@@ -110,6 +113,8 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/previsualizacao': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/teste/carregar': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/teste/apagar': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
+  '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
 };
 
 async function auditoria(env: Env, antes: number | null, limite = 30) {
@@ -245,6 +250,12 @@ async function admin(pedido: Request, env: Env, caminho: string): Promise<Respon
         },
       });
     }
+
+    case '/api/admin/eventos':
+      return escrever(env, pedido, u, { esquema: esquemaEvento, executar: (d) => registarEvento(env, u, d) });
+
+    case '/api/admin/cervejas':
+      return escrever(env, pedido, u, { esquema: esquemaCerveja, executar: (d) => registarCerveja(env, u, d) });
   }
   return erro(404, 'Não existe.');
 }
