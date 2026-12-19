@@ -24,7 +24,7 @@
     {
       "binding": "DB",
       "database_name": "torneio",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "5a5bf594-5687-4997-953f-b60adb6c9ae7",
       "migrations_dir": "migrations"
     }
   ],
@@ -38,8 +38,8 @@
   "vars": {
     // Preenchidos depois de configurar o Cloudflare Access (Zero Trust → Access → Applications).
     // Vazios = o admin recusa tudo (401).
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "https://dry-pine-dbee.cloudflareaccess.com",
+    "ACCESS_AUD": "678d9bfb275c1152ae06de5790ddc86142a88272119a88fe544dcdad59bb209a"
   },
   // SEGREDO_PREVISUALIZACAO: `npx wrangler secret put SEGREDO_PREVISUALIZACAO` (32+ caracteres).
   "observability": { "enabled": true },
