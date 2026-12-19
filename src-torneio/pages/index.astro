@@ -68,12 +68,32 @@ import { torneio } from '../../src/data/torneio';
 </Torneio>
 
 <script>
-  import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
+  import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
+  import { aDecorrer, largarMinuto, marcarMinuto, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
 
   const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
   const classificacao = document.querySelector('[data-classificacao]')!;
   const marcadores = document.querySelector('[data-marcadores]')!;
+
+  // "A atualizar…" em vez de dados velhos: direto em baixo há mais de 5 s com um jogo a decorrer.
+  let vivo = false;
+  let rotuloAtual = 'Jogo em destaque';
+  let semDireto = false;
+  let esperaDireto: ReturnType<typeof setTimeout> | undefined;
+  const mostrarRotulo = () => {
+    destaque.querySelector('[data-rotulo]')!.textContent = vivo && semDireto ? 'A atualizar…' : rotuloAtual;
+  };
+  aoMudarLigacao((ligado) => {
+    clearTimeout(esperaDireto);
+    if (ligado) {
+      semDireto = false;
+      mostrarRotulo();
+    } else
+      esperaDireto = setTimeout(() => {
+        semDireto = true;
+        mostrarRotulo();
+      }, 5000);
+  });
 
   /** O jogo a decorrer; senão o próximo por jogar; senão o último terminado. */
   function escolherDestaque(jogos: Jogo[]): { jogo: Jogo; rotulo: string } | null {
@@ -91,17 +111,33 @@ import { torneio } from '../../src/data/torneio';
     if (!e) return;
     const { jogo: j, rotulo } = e;
     destaque.classList.toggle('vivo', aDecorrer(j));
-    destaque.querySelector('[data-rotulo]')!.textContent = rotulo;
     const [ec, ef] = destaque.querySelectorAll('.emblema');
     emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
     emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
     destaque.querySelector('[data-casa]')!.textContent = nomeLado(equipas, j.casa, j.casaOrigem);
     destaque.querySelector('[data-fora]')!.textContent = nomeLado(equipas, j.fora, j.foraOrigem);
-    destaque.querySelector('[data-marcador]')!.textContent = placar(j) ?? horaLisboa(j.inicio);
+    // Placar: animação curta quando muda no mesmo jogo (sem animação com "reduzir movimento").
+    const marcador = destaque.querySelector<HTMLElement>('[data-marcador]')!;
+    const texto = placar(j) ?? horaLisboa(j.inicio);
+    if (marcador.dataset.jogo === String(j.id) && marcador.textContent !== texto && placar(j)) {
+      marcador.classList.remove('mudou');
+      void marcador.offsetWidth;
+      marcador.classList.add('mudou');
+    }
+    marcador.dataset.jogo = String(j.id);
+    marcador.textContent = texto;
     // "Segunda-feira" numa linha e "21 de dezembro" na outra (sem partir no hífen).
     const [semana, resto = ''] = diaLongo(j.inicio).split(', ');
     const dia = `${semana}\n${resto}`;
-    destaque.querySelector('[data-quando]')!.textContent = placar(j) && j.estado === 'terminado' ? 'Terminado' : placar(j) ? horaLisboa(j.inicio) : dia.charAt(0).toUpperCase() + dia.slice(1);
+    const quando = destaque.querySelector('[data-quando]')!;
+    if (aDecorrer(j)) marcarMinuto(quando, j);
+    else {
+      largarMinuto(quando);
+      quando.textContent = j.estado === 'terminado' ? 'Terminado' : dia.charAt(0).toUpperCase() + dia.slice(1);
+    }
+    vivo = aDecorrer(j);
+    rotuloAtual = rotulo;
+    mostrarRotulo();
     destaque.querySelector('[data-etiqueta]')!.textContent = `${etiquetaJogo(j)} · ${j.local ?? 'Pavilhão de Arada'}`;
     destaque.querySelector<HTMLAnchorElement>('[data-ver]')!.href = `/jogos#jogo-${j.id}`;
     // No fim: a largura das colunas dos nomes depende do que ficou no centro.
@@ -263,6 +299,24 @@ import { torneio } from '../../src/data/torneio';
     line-height: 1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .marcador:global(.mudou) {
+    animation: mudou 600ms ease-out;
+  }
+  @keyframes mudou {
+    from {
+      transform: scale(1.25);
+      opacity: 0.4;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .marcador:global(.mudou) {
+      animation: none;
+    }
   }
   .quando {
     min-height: 2.8em;

@@ -44,7 +44,7 @@ const dias = torneio.dias.map((iso) => ({
 
 <script>
   import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar } from '../scripts/ui';
+  import { aDecorrer, marcarMinuto, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar } from '../scripts/ui';
 
   const raiz = document.querySelector<HTMLElement>('[data-jogos-dia]')!;
   const botoes = [...raiz.querySelectorAll<HTMLButtonElement>('[data-separador]')];
@@ -86,7 +86,10 @@ const dias = torneio.dias.map((iso) => ({
           ? `${casa} contra ${fora}, a decorrer${p ? `, ${p}` : ''}`
           : `${casa} contra ${fora}, às ${horaLisboa(j.inicio)}`,
     );
-    a.querySelector('.g-hora')!.textContent = horaLisboa(j.inicio);
+    // A decorrer: o minuto no lugar da hora (atualiza sozinho).
+    const hora = a.querySelector('.g-hora')!;
+    if (estado === 'a-decorrer') marcarMinuto(hora, j);
+    else hora.textContent = horaLisboa(j.inicio);
     const [nc, nf] = a.querySelectorAll('.g-nome');
     nc.textContent = casa;
     nf.textContent = fora;

@@ -1,4 +1,5 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
+import { minutoMostrado } from '../../worker/relogio-base';
 import type { Equipa, Jogo } from './dados';
 
 const FUSO = 'Europe/Lisbon';
@@ -56,6 +57,32 @@ export const etiquetaJogo = (j: Jogo) =>
       ] ?? j.fase;
 
 export const aDecorrer = (j: Jogo) => j.estado === 'a-decorrer' || j.estado === 'intervalo';
+
+/** "12'" com o relógio a contar ou parado; "Intervalo"; "Penáltis"; null se não está a decorrer. */
+export function minutoTexto(j: Jogo): string | null {
+  if (!aDecorrer(j)) return null;
+  if (j.estado === 'intervalo' || j.relogio?.periodo === 'intervalo') return 'Intervalo';
+  if (j.relogio?.periodo === 'penaltis') return 'Penáltis';
+  const m = minutoMostrado(j.relogio, Date.now());
+  return m === null ? 'A decorrer' : `${m}'`;
+}
+
+/** Elementos com o minuto de um jogo a decorrer: atualizados a cada 5 s, sem novo pedido. */
+const relogios = new Map<Element, Jogo>();
+let tique: ReturnType<typeof setInterval> | undefined;
+export function marcarMinuto(el: Element, j: Jogo) {
+  relogios.set(el, j);
+  el.textContent = minutoTexto(j) ?? el.textContent;
+  tique ??= setInterval(() => {
+    for (const [e, jogo] of relogios) {
+      if (!e.isConnected) relogios.delete(e);
+      else e.textContent = minutoTexto(jogo) ?? e.textContent;
+    }
+  }, 5000);
+}
+export function largarMinuto(el: Element) {
+  relogios.delete(el);
+}
 export const placar = (j: Jogo) => (j.golos ? `${j.golos[0]}–${j.golos[1]}` : null);
 
 /** Mostra a mensagem de erro de um contentor (data-erro) e tira o esqueleto. */

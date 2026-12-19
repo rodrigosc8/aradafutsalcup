@@ -1,7 +1,9 @@
 // Dados do torneio para as páginas da fase "torneio": GET /api/torneio (o mesmo pedido que o
 // <link rel="preload"> do <head> já adiantou). O pedido parte logo que o módulo é avaliado.
-// Enquanto o direto por WebSocket não chega, a página volta a consultar a cada 15 s (só com o
-// separador visível) e só redesenha quando os dados mudam.
+// Direto: um WebSocket (/api/aovivo) avisa quando a mesa regista alguma coisa; a página volta a
+// pedir /api/torneio?v=<versão> (outra entrada na cache, por isso chega logo o novo). Se o direto
+// cair, volta a ligar sozinho; enquanto isso, a página consulta a cada 15 s (só com o separador
+// visível). Só redesenha quando os dados mudam.
 
 export interface Equipa {
   id: number;
@@ -27,6 +29,8 @@ export interface Jogo {
   local: string | null;
   golos: [number, number] | null;
   penaltis: [number, number] | null;
+  /** Relógio da mesa: parte, tempo contado (ms) e desde quando conta (ms), ou null. */
+  relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
 }
 export interface Linha {
   equipa: number;
@@ -65,12 +69,14 @@ export interface Dados {
   eliminatorias: unknown;
 }
 
+import type { Relogio } from '../../worker/relogio-base';
+
 const URL_DADOS = '/api/torneio';
 const INTERVALO_MS = 15_000;
 
-async function ler(): Promise<Dados | null> {
+async function ler(versao?: number): Promise<Dados | null> {
   try {
-    const r = await fetch(URL_DADOS, { credentials: 'same-origin' });
+    const r = await fetch(versao ? `${URL_DADOS}?v=${versao}` : URL_DADOS, { credentials: 'same-origin' });
     if (!r.ok) return null;
     const d = (await r.json()) as Partial<Dados>;
     return Array.isArray(d.equipas) && Array.isArray(d.jogos) ? (d as Dados) : null;
@@ -111,8 +117,62 @@ export function aoReceber(desenhar: (d: Dados) => void, falhou: () => void) {
   if (ultimos) desenhar(ultimos);
   else if (falhouPrimeira) falhou();
   consulta ??= setInterval(() => {
-    if (document.visibilityState === 'visible') void ler().then(aplicar);
+    // Com o direto ligado, a consulta só serve de rede de segurança (a cada 4 voltas, 1 min).
+    voltas++;
+    if (document.visibilityState === 'visible' && (!ligado || voltas % 4 === 0)) void ler().then(aplicar);
   }, INTERVALO_MS);
+  ligar();
+}
+
+// ---- Direto -----------------------------------------------------------------------------------
+
+let ws: WebSocket | null = null;
+let ligado = false;
+let voltas = 0;
+let espera = 2000;
+const ouvintesLigacao: ((ligado: boolean) => void)[] = [];
+
+/** Avisa quando o direto liga ou cai (para mostrar "a atualizar" em vez de dados velhos). */
+export function aoMudarLigacao(f: (ligado: boolean) => void) {
+  ouvintesLigacao.push(f);
+  f(ligado);
+}
+function marcarLigado(v: boolean) {
+  if (v === ligado) return;
+  ligado = v;
+  for (const f of ouvintesLigacao) f(v);
+}
+
+function ligar() {
+  if (ws || !('WebSocket' in window)) return;
+  try {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/aovivo`);
+  } catch {
+    ws = null;
+    return;
+  }
+  ws.addEventListener('open', () => {
+    espera = 2000;
+    marcarLigado(true);
+    // Pode ter mudado alguma coisa enquanto esteve desligado.
+    void ler(Date.now()).then(aplicar);
+  });
+  ws.addEventListener('message', (e) => {
+    try {
+      const m = JSON.parse(String(e.data)) as { tipo?: string; v?: number };
+      if (m.tipo === 'mudou' && typeof m.v === 'number') void ler(m.v).then(aplicar);
+    } catch {
+      // mensagem desconhecida: ignora
+    }
+  });
+  ws.addEventListener('close', () => {
+    ws = null;
+    marcarLigado(false);
+    // Volta a ligar, cada vez mais devagar (até 30 s); só com o separador visível.
+    const tentar = () => (document.visibilityState === 'visible' ? ligar() : document.addEventListener('visibilitychange', tentar, { once: true }));
+    setTimeout(tentar, espera);
+    espera = Math.min(espera * 2, 30_000);
+  });
 }
 
 /** Índice das equipas por id. */
