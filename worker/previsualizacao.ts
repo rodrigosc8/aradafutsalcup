@@ -1,4 +1,4 @@
-// Pré-visualização: um administrador escolhe "ver como: sorteio / torneio / terminado" e o Worker
+// Pré-visualização: um administrador escolhe "ver como: torneio / terminado" e o Worker
 // grava um cookie assinado (HMAC-SHA256 com SEGREDO_PREVISUALIZACAO), HttpOnly, Secure e
 // SameSite=Strict, preso ao email e com validade de 12 h. Só o Worker o lê. Em cada pedido o email
 // tem de continuar a ser administrador (tirar a linha de `permissoes` corta logo a pré-visualização).
@@ -89,7 +89,6 @@ export const temCookiePrevisualizacao = (pedido: Request) => lerCookie(pedido) !
 
 export const NOMES_FASE: Record<string, string> = {
   'pre-sorteio': 'Antes do sorteio',
-  sorteio: 'Sorteio ao vivo',
   torneio: 'Torneio',
   terminado: 'Terminado',
 };

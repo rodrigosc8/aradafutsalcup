@@ -85,7 +85,7 @@ describe('Perfis', () => {
   });
 
   it('o perfil mesa também não muda a fase nem carrega dados de teste: 403', async () => {
-    expect((await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' }, { email: 'mesa@exemplo.pt' })).status).toBe(403);
+    expect((await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' }, { email: 'mesa@exemplo.pt' })).status).toBe(403);
     expect((await escrever('/api/admin/teste/carregar', {}, { email: 'mesa@exemplo.pt' })).status).toBe(403);
     expect(await contar('equipas')).toBe(0);
   });
@@ -98,16 +98,16 @@ describe('Perfis', () => {
   });
 
   it('o admin muda a fase, com confirmação, e fica na auditoria', async () => {
-    const semConfirmar = await escrever('/api/admin/fase', { fase: 'torneio', confirmar: 'sorteio' });
+    const semConfirmar = await escrever('/api/admin/fase', { fase: 'torneio', confirmar: 'terminado' });
     expect(semConfirmar.status).toBe(400);
     expect(await lerFase()).toBe('pre-sorteio');
 
-    const r = await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' });
+    const r = await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' });
     expect(r.status).toBe(200);
-    expect(await lerFase()).toBe('sorteio');
+    expect(await lerFase()).toBe('terminado');
     const a = await env.DB.prepare('SELECT email, acao, antes, depois FROM auditoria').all();
     expect(a.results).toEqual([
-      { email: 'admin@exemplo.pt', acao: 'fase', antes: '{"fase":"pre-sorteio"}', depois: '{"fase":"sorteio"}' },
+      { email: 'admin@exemplo.pt', acao: 'fase', antes: '{"fase":"pre-sorteio"}', depois: '{"fase":"terminado"}' },
     ]);
   });
 });
@@ -160,7 +160,7 @@ describe('Idempotência', () => {
   it('a mesma chave noutro endereço ou de outro email é outro pedido', async () => {
     await darPerfil('admin2@exemplo.pt', 'admin');
     const chave = 'chave-partilhada-0123456789';
-    expect((await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' }, { chave })).status).toBe(200);
+    expect((await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' }, { chave })).status).toBe(200);
     const outro = await escrever('/api/admin/fase', { fase: 'torneio', confirmar: 'torneio' }, { chave, email: 'admin2@exemplo.pt' });
     expect(outro.headers.get('Idempotent-Replayed')).toBeNull();
     expect(await lerFase()).toBe('torneio');
@@ -239,7 +239,7 @@ describe('Dados de teste', () => {
   });
 
   it('só se carregam e apagam em "Antes do sorteio"', async () => {
-    expect((await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' })).status).toBe(200);
+    expect((await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' })).status).toBe(200);
     expect((await escrever('/api/admin/teste/carregar', {})).status).toBe(409);
     expect((await escrever('/api/admin/teste/apagar', {})).status).toBe(409);
     expect(await contar('equipas')).toBe(0);
@@ -255,7 +255,7 @@ describe('Dados de teste', () => {
 
 describe('Base de dados: só acrescentar', () => {
   it('a auditoria não se altera nem se apaga', async () => {
-    expect((await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' })).status).toBe(200);
+    expect((await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' })).status).toBe(200);
     await expect(env.DB.prepare("UPDATE auditoria SET email = 'outro'").run()).rejects.toThrow(/imutável/);
     await expect(env.DB.prepare('DELETE FROM auditoria').run()).rejects.toThrow(/imutável/);
     expect(await contar('auditoria')).toBe(1);
@@ -325,7 +325,7 @@ describe('Pré-visualização', () => {
   });
 
   it('se o email deixar de ser admin, a pré-visualização acaba logo', async () => {
-    const cookie = cookieDe(await verComo('sorteio'));
+    const cookie = cookieDe(await verComo('terminado'));
     await env.DB.prepare("DELETE FROM permissoes WHERE email = 'admin@exemplo.pt'").run();
     const r = await pedir('/', { headers: { Cookie: cookie } });
     expect(await r.text()).not.toContain('faixa-previsualizacao');
@@ -357,5 +357,36 @@ describe('Páginas públicas em "Antes do sorteio"', () => {
 
   it('as versões internas por fase (/v/…) não se abrem diretamente', async () => {
     expect((await pedir('/v/torneio/')).status).toBe(404);
+  });
+});
+
+describe('Fases e grupos (19/12)', () => {
+  it('já não há fase "sorteio": 400 e a fase não muda', async () => {
+    expect((await escrever('/api/admin/fase', { fase: 'sorteio', confirmar: 'sorteio' })).status).toBe(400);
+    expect((await escrever('/api/admin/previsualizacao', { fase: 'sorteio' }, { chave: null })).status).toBe(400);
+    expect(await lerFase()).toBe('pre-sorteio');
+    const t = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'sorteio'").first<{ n: number }>();
+    expect(t!.n).toBe(0);
+  });
+
+  it('um grupo de 5 equipas com 5 jornadas cabe na base de dados; posições repetidas não', async () => {
+    const eq = env.DB.prepare("INSERT INTO equipas (id, nome, sigla, cor, grupo, posicao_grupo) VALUES (?1, ?2, ?3, '#123456', 'A', ?4)");
+    await env.DB.batch([1, 2, 3, 4, 5].map((i) => eq.bind(i, `Equipa ${i}`, `E${i}`, i)));
+    await env.DB.prepare(
+      "INSERT INTO jogos (fase, grupo, jornada, inicio, casa_id, fora_id) VALUES ('grupos', 'A', 5, '2026-12-26T18:00:00Z', 4, 5)",
+    ).run();
+    await expect(
+      env.DB.prepare("INSERT INTO equipas (nome, sigla, cor, grupo, posicao_grupo) VALUES ('X', 'X', '#123456', 'A', 5)").run(),
+    ).rejects.toThrow(/UNIQUE/);
+    await expect(
+      env.DB.prepare("INSERT INTO jogos (fase, grupo, jornada, inicio, casa_id, fora_id) VALUES ('grupos', 'A', 1, 'x', 1, 1)").run(),
+    ).rejects.toThrow(/CHECK/);
+  });
+
+  it('jogos de teste não usam equipas reais', async () => {
+    await env.DB.prepare("INSERT INTO equipas (id, nome, sigla, cor) VALUES (1, 'Real', 'R', '#123456')").run();
+    await expect(
+      env.DB.prepare("INSERT INTO jogos (fase, inicio, casa_id, teste) VALUES ('grupos', 'x', 1, 1)").run(),
+    ).rejects.toThrow(/teste\/real/);
   });
 });

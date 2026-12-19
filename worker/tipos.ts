@@ -1,9 +1,10 @@
 import type { AoVivo } from './aovivo';
 
-export type Fase = 'pre-sorteio' | 'sorteio' | 'torneio' | 'terminado';
-export const FASES: readonly Fase[] = ['pre-sorteio', 'sorteio', 'torneio', 'terminado'];
+// Sem fase 'sorteio' (19/12): o sorteio foi feito sem público.
+export type Fase = 'pre-sorteio' | 'torneio' | 'terminado';
+export const FASES: readonly Fase[] = ['pre-sorteio', 'torneio', 'terminado'];
 /** Fases que um administrador pode pré-visualizar (a 'pre-sorteio' é o site de hoje). */
-export const FASES_PREVISUALIZAVEIS = ['sorteio', 'torneio', 'terminado'] as const;
+export const FASES_PREVISUALIZAVEIS = ['torneio', 'terminado'] as const;
 export type FasePrevisualizavel = (typeof FASES_PREVISUALIZAVEIS)[number];
 
 export type Perfil = 'admin' | 'mesa' | 'bar';

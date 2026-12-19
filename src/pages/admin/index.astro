@@ -10,7 +10,6 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
 
 const fases = [
   { id: 'pre-sorteio', nome: 'Antes do sorteio', nota: 'A página única de hoje.' },
-  { id: 'sorteio', nome: 'Sorteio ao vivo', nota: 'Os grupos enchem-se no site.' },
   { id: 'torneio', nome: 'Torneio', nota: 'O site completo, com jogos e resultados.' },
   { id: 'terminado', nome: 'Terminado', nota: 'Vencedores e agradecimentos.' },
 ];
@@ -78,8 +77,7 @@ const fases = [
         Vê o site numa fase antes de ela estar no ar. Só muda a vista neste navegador, durante 12 horas.
       </p>
       <p class="agora">A ver como: <strong data-ver-atual>…</strong></p>
-      <div class="botoes tres">
-        <button type="button" class="botao secundario" data-ver="sorteio">Sorteio</button>
+      <div class="botoes">
         <button type="button" class="botao secundario" data-ver="torneio">Torneio</button>
         <button type="button" class="botao secundario" data-ver="terminado">Terminado</button>
       </div>
@@ -300,9 +298,6 @@ const fases = [
     gap: 8px;
     margin-top: 8px;
   }
-  .botoes.tres {
-    grid-template-columns: repeat(3, 1fr);
-  }
   .botao {
     display: inline-flex;
     align-items: center;
@@ -380,7 +375,7 @@ const fases = [
     .cartao {
       padding: 24px;
     }
-    .botoes:not(.tres) {
+    .botoes {
       grid-template-columns: 1fr 1fr;
     }
   }

@@ -1,6 +1,6 @@
 // Durable Object do direto ("AoVivo"), com SQLite (plano gratuito) e WebSockets com hibernação.
 // ESQUELETO da fase 1: aceita ligações e tem o método para difundir; o conteúdo do direto
-// (sorteio, placar, relógio) chega na fase 2.
+// (placar, relógio, classificações) chega na fase 2.
 //
 // O público só recebe: qualquer mensagem de um cliente fecha a ligação (1008).
 // No máximo LIGACOES_POR_IP ligações abertas por endereço IP, contra abusos.

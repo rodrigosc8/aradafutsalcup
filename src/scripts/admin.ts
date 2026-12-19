@@ -2,7 +2,7 @@
 // JS das páginas públicas. Todas as escritas levam Idempotency-Key (o mesmo em cada nova tentativa
 // do mesmo clique) e o cabeçalho X-Requested-With do admin.
 
-type Fase = 'pre-sorteio' | 'sorteio' | 'torneio' | 'terminado';
+type Fase = 'pre-sorteio' | 'torneio' | 'terminado';
 interface LinhaRegisto {
   id: number;
   quando: string;
@@ -22,7 +22,6 @@ interface Painel {
 
 const NOMES: Record<string, string> = {
   'pre-sorteio': 'Antes do sorteio',
-  sorteio: 'Sorteio ao vivo',
   torneio: 'Torneio',
   terminado: 'Terminado',
 };
