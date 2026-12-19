@@ -518,6 +518,12 @@ function abrirFim() {
   if (!v || !servidor) return;
   const j = servidor.jogo;
   const [gc, gf] = golos(v);
+  // Eliminatórias: só termina com vencedor (o servidor também recusa).
+  const pen = penaltis(v);
+  if (j.fase !== 'grupos' && gc === gf && !(pen && pen[0] !== pen[1])) {
+    avisar('Empate: nas eliminatórias o jogo só termina com um vencedor. Passa ao prolongamento ou aos penáltis.');
+    return;
+  }
   const casa = equipaPorId(j.casa);
   const fora = equipaPorId(j.fora);
   $('[data-fim-resultado]').textContent = `${casa?.sigla} ${gc}–${gf} ${fora?.sigla}`;
@@ -529,7 +535,6 @@ function abrirFim() {
       p.textContent = `${e.minuto !== null ? `${e.minuto}' ` : ''}${NOMES_TIPO[e.tipo]} · ${favor ? `a favor de ${favor.sigla}` : equipaPorId(e.equipa)?.sigla ?? ''}${e.jogador ? ` · ${nomeJogador(jogadorPorId(e.jogador))}` : ''}`;
       return p;
     });
-  const pen = penaltis(v);
   if (pen) {
     const p = document.createElement('p');
     p.textContent = `Penáltis: ${pen[0]}–${pen[1]}`;
@@ -610,7 +615,8 @@ async function mostrarLista() {
     b.className = 'jogo-lista';
     const hora = document.createElement('span');
     hora.className = 'hora';
-    hora.textContent = HORA.format(new Date(j.inicio));
+    // Só o dia ("AAAA-MM-DD"): a hora ainda está por confirmar.
+    hora.textContent = j.inicio.length === 10 ? '--:--' : HORA.format(new Date(j.inicio));
     const quem = document.createElement('span');
     quem.textContent = `${j.casaSigla ?? j.casaOrigem ?? '?'} × ${j.foraSigla ?? j.foraOrigem ?? '?'}`;
     if (j.teste) {
@@ -621,7 +627,7 @@ async function mostrarLista() {
     }
     const det = document.createElement('small');
     det.className = 'estado';
-    det.textContent = ` ${j.grupo ? `Grupo ${j.grupo}` : j.fase}`;
+    det.textContent = ` ${j.grupo ? `Grupo ${j.grupo}` : ({ oitavos: 'Oitavos', quartos: 'Quartos', meias: 'Meia-final', terceiro: '3.º lugar', final: 'Final' } as Record<string, string>)[j.fase] ?? j.fase}${j.ref && !j.grupo ? ` · ${j.ref}` : ''}`;
     quem.append(document.createElement('br'), det);
     const est = document.createElement('span');
     est.className = `estado${j.estado === 'a-decorrer' || j.estado === 'intervalo' ? ' vivo' : ''}`;
