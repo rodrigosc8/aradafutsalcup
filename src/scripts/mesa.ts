@@ -4,7 +4,7 @@
 // - sem rede (ou com o servidor em baixo) ficam "por enviar" e voltam a tentar sozinhas;
 // - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
 // O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
-import { minutoMostrado, transicao, type AcaoRelogio, type Relogio } from '../../worker/relogio-base';
+import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
 
 type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
 type Estado = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
@@ -45,6 +45,8 @@ interface DadosJogo {
     fora: number | null;
     casaOrigem: string | null;
     foraOrigem: string | null;
+    /** Empate no fim do tempo: null (grupos), penáltis diretos, ou prolongamento e penáltis (final). */
+    desempate: ModoDesempate | null;
   };
   equipas: Equipa[];
   jogadores: Jogador[];
@@ -212,11 +214,11 @@ function vista(): Vista | null {
   let relogio = servidor.jogo.relogio;
   let estado = servidor.jogo.estado;
   const eventos = servidor.eventos.map((e) => ({ ...e }));
-  const eliminatoria = servidor.jogo.fase !== 'grupos';
+  const desempate = servidor.jogo.desempate ?? null;
   for (const p of fila) {
     if (p.jogo !== servidor.jogo.id) continue;
     if (p.tipo === 'relogio') {
-      const t = transicao(relogio, p.corpo.acao, p.corpo.quando, eliminatoria, true);
+      const t = transicao(relogio, p.corpo.acao, p.corpo.quando, desempate, true);
       if (!('erro' in t)) ({ relogio, estado } = t);
     } else if (p.tipo === 'evento') {
       if (!eventos.some((e) => e.chave === p.corpo.chave)) {
@@ -323,7 +325,6 @@ function desenhar() {
   // Relógio: só os botões que fazem sentido agora.
   const r = v.relogio;
   const corre = r?.desde != null;
-  const elim = j.fase !== 'grupos';
   const b: HTMLButtonElement[] = [];
   const rel = (acao: AcaoRelogio, texto: string, classe = 'botao secundario') => b.push(botao(texto, classe, () => relogio(acao)));
   if (!r) rel('comecar', 'Começar o jogo', 'botao primario');
@@ -333,8 +334,14 @@ function desenhar() {
   } else {
     if (r.periodo !== 'penaltis') rel(corre ? 'pausar' : 'retomar', corre ? 'Pausar' : 'Retomar', corre ? 'botao secundario' : 'botao primario');
     if (r.periodo === 'primeira') rel('intervalo', 'Intervalo');
-    if (elim && r.periodo === 'segunda') rel('prolongamento', 'Prolongamento');
-    if (elim && (r.periodo === 'segunda' || r.periodo === 'prolongamento')) rel('penaltis', 'Penáltis');
+    // Eliminatórias, só com o jogo empatado: quartos, meias (e 3.º lugar por omissão) vão direto a
+    // penáltis; a final tem prolongamento (2×5 min) e só depois penáltis.
+    const [g1, g2] = golos(v);
+    const empatado = g1 === g2;
+    const modo = j.desempate ?? null;
+    if (empatado && modo === 'prolongamento' && r.periodo === 'segunda') rel('prolongamento', 'Prolongamento (2×5 min)', 'botao primario');
+    if (empatado && ((modo === 'penaltis' && r.periodo === 'segunda') || (modo === 'prolongamento' && r.periodo === 'prolongamento')))
+      rel('penaltis', 'Penáltis', 'botao primario');
     if (r.periodo !== 'primeira') b.push(botao('Terminar o jogo', 'botao perigo', abrirFim));
   }
   $('[data-botoes-relogio]').replaceChildren(...b);
@@ -520,8 +527,13 @@ function abrirFim() {
   const [gc, gf] = golos(v);
   // Eliminatórias: só termina com vencedor (o servidor também recusa).
   const pen = penaltis(v);
-  if (j.fase !== 'grupos' && gc === gf && !(pen && pen[0] !== pen[1])) {
-    avisar('Empate: nas eliminatórias o jogo só termina com um vencedor. Passa ao prolongamento ou aos penáltis.');
+  if (j.desempate && gc === gf && !(pen && pen[0] !== pen[1])) {
+    const r = v.relogio;
+    avisar(
+      j.desempate === 'prolongamento' && r?.periodo === 'segunda'
+        ? 'Empate: segue-se o prolongamento (2×5 min) e, se continuar empatado, penáltis.'
+        : 'Empate: nas eliminatórias o jogo só termina com um vencedor. Passa aos penáltis.',
+    );
     return;
   }
   const casa = equipaPorId(j.casa);
@@ -616,9 +628,12 @@ async function mostrarLista() {
     const hora = document.createElement('span');
     hora.className = 'hora';
     // Só o dia ("AAAA-MM-DD"): a hora ainda está por confirmar.
-    hora.textContent = j.inicio.length === 10 ? '--:--' : HORA.format(new Date(j.inicio));
+    hora.textContent = j.inicio.length === 10 ? 'a confirmar' : HORA.format(new Date(j.inicio));
+    hora.classList.toggle('sem-hora', j.inicio.length === 10);
     const quem = document.createElement('span');
-    quem.textContent = `${j.casaSigla ?? j.casaOrigem ?? '?'} × ${j.foraSigla ?? j.foraOrigem ?? '?'}`;
+    // Origem ("Vencedor Meia 1"): o número não fica sozinho na linha de baixo.
+    const lado = (sigla: string | null, origem: string | null) => sigla ?? origem?.replace(/ (?=\S{1,5}$)/, '\u00a0') ?? '?';
+    quem.textContent = `${lado(j.casaSigla, j.casaOrigem)} × ${lado(j.foraSigla, j.foraOrigem)}`;
     if (j.teste) {
       const t = document.createElement('span');
       t.className = 'etiqueta-teste';
