@@ -129,6 +129,9 @@ async function torneioPublico(pedido: Request, env: Env, ctx: ExecutionContext):
 }
 
 /** Luminância relativa (WCAG) de #RRGGBB. */
+/** A partir daqui (0 a 1) a cor da equipa é "clara" e o emblema leva contorno. */
+const LUMINANCIA_CLARA = 0.75;
+
 function luminancia(cor: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(cor.slice(i, i + 2), 16) / 255;
@@ -159,10 +162,11 @@ async function coresCss(pedido: Request, env: Env, ctx: ExecutionContext): Promi
       css = r.results
         .filter((e) => /^#[0-9A-Fa-f]{6}$/.test(e.cor) && Number.isInteger(e.id))
         .map((e) => {
-          const texto = corDoTexto(e.cor);
-          // Cores claras (sigla escura): um contorno fino, para o emblema não desaparecer no fundo claro.
-          const contorno = texto === '#FFFFFF' ? '' : 'box-shadow:inset 0 0 0 1.5px #D9CFC6!important;';
-          return `.eq-${e.id}.eq-${e.id}{--cor:${e.cor}!important;color:${texto}!important;${contorno}}`;
+          // Cores de luminância alta (ex.: #FFFFFF, #F4F4F4): contorno de 1px na cor das linhas da
+          // tabela, para o emblema não desaparecer no fundo claro. Outline (não box-shadow), para não
+          // tirar o anel branco que alguns emblemas têm.
+          const contorno = luminancia(e.cor) >= LUMINANCIA_CLARA ? 'outline:1px solid var(--linha)!important;outline-offset:-1px;' : '';
+          return `.eq-${e.id}.eq-${e.id}{--cor:${e.cor}!important;color:${corDoTexto(e.cor)}!important;${contorno}}`;
         })
         .join('\n');
     }
