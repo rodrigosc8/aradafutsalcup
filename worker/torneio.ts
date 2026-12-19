@@ -202,19 +202,21 @@ export interface AcontecimentoPublico {
   equipa: number | null;
   jogador: number | null;
   minuto: number | null;
+  /** Vermelho por 2.º amarelo ("2.º amarelo · expulsão"). */
+  segundoAmarelo?: true;
 }
 
 /** Cronologia pública de um jogo, pela ordem em que a mesa registou. */
 export async function lerCronologia(env: Env, jogoId: number, comTeste: boolean): Promise<AcontecimentoPublico[]> {
   const r = await env.DB.prepare(
-    `SELECT e.id, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto FROM eventos e
+    `SELECT e.id, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.segundo_amarelo AS segundoAmarelo FROM eventos e
      WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
        AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
      ORDER BY e.id`,
   )
     .bind(jogoId)
-    .all<AcontecimentoPublico>();
-  return r.results;
+    .all<Omit<AcontecimentoPublico, 'segundoAmarelo'> & { segundoAmarelo: number }>();
+  return r.results.map(({ segundoAmarelo, ...a }) => (segundoAmarelo ? { ...a, segundoAmarelo: true as const } : a));
 }
 
 function lerJson(v: string | undefined): unknown {

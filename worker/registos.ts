@@ -86,16 +86,44 @@ export async function registarEvento(
       .first();
     if (!j) return recusa(400, 'Esse jogador não é desta equipa.');
   }
+  // Expulsões: cartões do jogador neste jogo (não anulados).
+  let tipo: string = d.tipo;
+  let segundoAmarelo = 0;
+  if (d.jogador_id !== null) {
+    const c = await env.DB.prepare(
+      `SELECT sum(e.tipo = 'amarelo') AS amarelos, sum(e.tipo = 'vermelho') AS vermelhos FROM eventos e
+       WHERE e.jogo_id = ?1 AND e.jogador_id = ?2 AND e.tipo IN ('amarelo', 'vermelho')
+         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
+    )
+      .bind(jogo.id, d.jogador_id)
+      .first<{ amarelos: number | null; vermelhos: number | null }>();
+    if (c?.vermelhos) {
+      return recusa(
+        409,
+        d.tipo === 'amarelo' || d.tipo === 'vermelho'
+          ? 'Esse jogador já foi expulso neste jogo.'
+          : 'Esse jogador foi expulso neste jogo (cartão vermelho): não pode marcar nem bater penáltis.',
+      );
+    }
+    // 2.º amarelo no mesmo jogo: expulsão (fica como vermelho, marcado como 2.º amarelo).
+    if (d.tipo === 'amarelo' && (c?.amarelos ?? 0) >= 1) {
+      tipo = 'vermelho';
+      segundoAmarelo = 1;
+    }
+  }
   return {
     estado: 201,
-    corpo: { registado: true, chave: d.chave ?? null },
+    corpo: { registado: true, chave: d.chave ?? null, ...(segundoAmarelo ? { expulsao: '2.º amarelo' } : {}) },
     declaracoes: [
       env.DB.prepare(
-        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste, chave)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-      ).bind(jogo.id, d.tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste, d.chave ?? null),
+        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste, chave, segundo_amarelo)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      ).bind(jogo.id, tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste, d.chave ?? null, segundoAmarelo),
     ],
-    registo: { acao: 'evento', depois: { jogo_id: jogo.id, tipo: d.tipo, equipa_id: d.equipa_id, jogador_id: d.jogador_id, minuto: d.minuto } },
+    registo: {
+      acao: 'evento',
+      depois: { jogo_id: jogo.id, tipo, equipa_id: d.equipa_id, jogador_id: d.jogador_id, minuto: d.minuto, ...(segundoAmarelo ? { segundo_amarelo: true } : {}) },
+    },
   };
 }
 

@@ -32,7 +32,7 @@ export async function jogoMesa(env: Env, id: number) {
       'SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome',
     ).bind(...ids),
     env.DB.prepare(
-      `SELECT e.id, e.chave, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.criado_em AS criadoEm,
+      `SELECT e.id, e.chave, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.criado_em AS criadoEm, e.segundo_amarelo AS segundoAmarelo,
               EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id) AS anulado
        FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao' ORDER BY e.id`,
     ).bind(id),
@@ -56,7 +56,7 @@ export async function jogoMesa(env: Env, id: number) {
     jogo: { ...resto, relogio: lerRelogio(relogio), desempate: fase === 'grupos' ? null : await desempateDoJogo(env, fase) },
     equipas: eq.results,
     jogadores: jg.results,
-    eventos: (ev.results as { anulado: number }[]).map((e) => ({ ...e, anulado: !!e.anulado })),
+    eventos: (ev.results as { anulado: number; segundoAmarelo: number }[]).map((e) => ({ ...e, anulado: !!e.anulado, segundoAmarelo: !!e.segundoAmarelo })),
     suspensos: (verm.results as { jogador: number }[]).map((s) => s.jogador),
   };
 }
