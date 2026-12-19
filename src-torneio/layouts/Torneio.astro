@@ -100,6 +100,72 @@ const { titulo, frase, description, atual, inicio = false, faixa = false } = Ast
   :global(.quadrado-cartao.vermelho) {
     background: var(--cartao-vermelho);
   }
+  /* Classificação em direto: equipas em jogo com um ponto a pulsar (parado com "reduzir movimento"),
+     setas com os lugares ganhos ou perdidos face à definitiva e a nota "Em direto". */
+  :global(tr.em-jogo td) {
+    background: rgb(122 30 44 / 0.06);
+  }
+  :global(.marcas-direto) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+  :global(.ponto-vivo) {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bordo);
+    animation: pulsar-vivo 1.4s ease-in-out infinite;
+  }
+  @keyframes pulsar-vivo {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.35;
+      transform: scale(0.7);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.ponto-vivo) {
+      animation: none;
+    }
+  }
+  :global(.variacao) {
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+  }
+  :global(.variacao.sobe) {
+    color: #1b7a3c;
+  }
+  :global(.variacao.desce) {
+    color: #b3261e;
+  }
+  :global(.nota-direto) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--texto-2);
+  }
+  :global(.etiqueta-vivo) {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bordo);
+    color: var(--branco);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
   /* Nome de equipa com link para a página dela: o mesmo aspeto do texto, sublinhado ao passar. */
   :global(.ligacao-equipa) {
     color: inherit;

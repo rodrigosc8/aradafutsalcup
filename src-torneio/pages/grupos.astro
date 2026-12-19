@@ -43,7 +43,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Eliminatorias, type Equipa, type Linha } from '../scripts/dados';
-  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, mostrarErro, nomeFinal, substituir } from '../scripts/ui';
+  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, marcarDireto, mostrarErro, nomeFinal, notaDireto, substituir } from '../scripts/ui';
 
   const contentor = document.querySelector('[data-grupos]')!;
   const frase = document.querySelector('[data-frase]');
@@ -58,8 +58,19 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   };
   const lista = (xs: string[]) => xs.join(', ').replace(/, ([^,]*)$/, ' e $1');
 
-  /** Uma tabela (componente TabelaGrupo) com as linhas dadas; "passa" e "pode passar" marcados. */
-  function tabela(id: string, titulo: string, linhas: (Linha & { grupo?: string })[], equipas: Map<number, Equipa>, passa: (i: number) => boolean, podePassar: (i: number) => boolean) {
+  /**
+   * Uma tabela (componente TabelaGrupo) com as linhas dadas; "passa" e "pode passar" marcados.
+   * Em direto (provisória): equipas em jogo, setas de variação e a nota "Em direto".
+   */
+  function tabela(
+    id: string,
+    titulo: string,
+    linhas: (Linha & { grupo?: string; variacao?: number })[],
+    equipas: Map<number, Equipa>,
+    passa: (i: number) => boolean,
+    podePassar: (i: number) => boolean,
+    direto: { provisoria: boolean; emJogo: Set<number> } = { provisoria: false, emJogo: new Set() },
+  ) {
     const s = clonar<HTMLElement>('modelo-grupo');
     s.id = id;
     s.setAttribute('aria-labelledby', `titulo-${id}`);
@@ -87,9 +98,11 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         valores.forEach((v, k) => {
           if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
         });
+        marcarDireto(tr, l, direto.emJogo);
         return tr;
       }),
     );
+    notaDireto(h, direto.provisoria);
     return s;
   }
 
@@ -127,7 +140,12 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     const caixaRep = quadro.querySelector('[data-quadro-repescagem]')!;
     caixaRep.replaceChildren(
       ...(rp && rp.linhas.length
-        ? [tabela('repescagem', `Melhor ${rp.posicao}.º · grupos ${lista(rp.grupos)}`, rp.linhas, equipas, (i) => i < rp.quantos, () => false)]
+        ? [
+            tabela('repescagem', `Melhor ${rp.posicao}.º · grupos ${lista(rp.grupos)}`, rp.provisoria ?? rp.linhas, equipas, (i) => i < rp.quantos, () => false, {
+              provisoria: !!rp.provisoria,
+              emJogo: new Set(d.grupos.filter((g) => rp.grupos.includes(g.grupo)).flatMap((g) => g.emJogo ?? [])),
+            }),
+          ]
         : []),
     );
     const porRef = new Map(d.jogos.filter((j) => j.fase !== 'grupos' && j.ref).map((j) => [j.ref!, j]));
@@ -176,10 +194,11 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         tabela(
           `grupo-${g.grupo.toLowerCase()}`,
           `Grupo ${g.grupo}`,
-          g.linhas,
+          g.provisoria ?? g.linhas,
           equipas,
           (i) => g.apurados !== null && i < g.apurados,
           (i) => g.repescagem !== null && i === g.repescagem - 1,
+          { provisoria: !!g.provisoria, emJogo: new Set(g.emJogo ?? []) },
         ),
       );
       substituir(contentor, tabelas);
@@ -190,7 +209,11 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         const algumEmpate = d.grupos.some((g) => g.linhas.some((l) => l.porSortear));
         frase.textContent =
           `${n} equipas em ${d.grupos.length} grupos (${tamanhos}). ` +
-          (algumEmpate ? '* Empate total: a ordem é decidida por sorteio.' : 'Classificação atualizada no fim de cada jogo.');
+          (algumEmpate
+            ? '* Empate total: a ordem é decidida por sorteio.'
+            : d.grupos.some((g) => g.provisoria)
+              ? 'Com jogos a decorrer, a tabela mostra a classificação provisória; fica definitiva no fim de cada jogo.'
+              : 'Classificação atualizada no fim de cada jogo.');
       }
     },
     () => mostrarErro(contentor),

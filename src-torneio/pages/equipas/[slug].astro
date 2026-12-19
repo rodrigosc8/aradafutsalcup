@@ -63,7 +63,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir } from '../../scripts/ui';
+  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
 
   const slug = location.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
   const titulo = document.querySelector('[data-titulo]')!;
@@ -152,8 +152,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
     const corpo = s.querySelector('tbody')!;
     const modeloLinha = corpo.querySelector('tr')!;
+    const emJogo = new Set(g.emJogo ?? []);
     corpo.replaceChildren(
-      ...g.linhas.map((l, i) => {
+      ...(g.provisoria ?? g.linhas).map((l, i) => {
         const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
         tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
         tr.classList.toggle('realce', l.equipa === e.id);
@@ -168,10 +169,12 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos].forEach((v, k) => {
           if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
         });
+        marcarDireto(tr, l, emJogo);
         return tr;
       }),
     );
     caixaGrupo.replaceChildren(s);
+    notaDireto(document.getElementById('titulo-grupo'), !!g.provisoria);
   }
 
   function desenhar(d: Dados) {
@@ -186,12 +189,15 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     titulo.textContent = e.nome;
     caberNome(titulo as HTMLElement, 3, 28);
     const g = d.grupos.find((x) => x.grupo === e.grupo);
-    const i = g ? g.linhas.findIndex((l) => l.equipa === e.id) : -1;
-    const linha = g && i >= 0 ? g.linhas[i] : null;
+    // Com um jogo do grupo a decorrer: lugar e pontos da provisória ("em direto").
+    const atuais = g ? (g.provisoria ?? g.linhas) : [];
+    const i = atuais.findIndex((l) => l.equipa === e.id);
+    const linha = i >= 0 ? atuais[i] : null;
     frase.textContent = [
       e.grupo ? `Grupo ${e.grupo}` : null,
       linha ? (linha.jogos > 0 ? `${i + 1}.º lugar` : 'ainda sem jogos') : null,
       linha ? `${linha.pontos} ponto${linha.pontos === 1 ? '' : 's'}` : null,
+      g?.provisoria && linha ? 'em direto' : null,
     ]
       .filter(Boolean)
       .join(' · ');

@@ -62,7 +62,7 @@ import { torneio } from '../../src/data/torneio';
 
 <script>
   import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir } from '../scripts/ui';
+  import { aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir, marcarDireto, notaDireto } from '../scripts/ui';
   import { desenharCartao } from '../scripts/cartao';
   import { linhasTaca } from '../scripts/taca';
 
@@ -129,8 +129,10 @@ import { torneio } from '../../src/data/torneio';
         if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
         const corpo = c.querySelector('tbody')!;
         const modelo = corpo.querySelector('tr')!;
+        // Com jogos do grupo a decorrer: a provisória (resultado do momento), com as marcas do direto.
+        const emJogo = new Set(g.emJogo ?? []);
         corpo.replaceChildren(
-          ...g.linhas.map((l, i) => {
+          ...(g.provisoria ?? g.linhas).map((l, i) => {
             const tr = modelo.cloneNode(true) as HTMLTableRowElement;
             tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
             tr.classList.remove('vago');
@@ -141,9 +143,11 @@ import { torneio } from '../../src/data/torneio';
             nomeFinal(nome, equipas.get(l.equipa));
             td[2].textContent = String(l.jogos);
             td[3].textContent = String(l.pontos);
+            marcarDireto(tr, l, emJogo);
             return tr;
           }),
         );
+        notaDireto(c.querySelector('h3'), !!g.provisoria);
         return c;
       }),
     );

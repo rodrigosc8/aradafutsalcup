@@ -46,18 +46,35 @@ export interface Linha {
   fairPlay: number;
   porSortear?: boolean;
 }
+/** Linha da classificação provisória (em direto): lugares ganhos (positivo) ou perdidos face à definitiva. */
+export interface LinhaDireto extends Linha {
+  variacao: number;
+}
 export interface Grupo {
   grupo: string;
   apurados: number | null;
   /** Posição que ainda pode passar como "melhor N.º" entre grupos (null se não há). */
   repescagem: number | null;
+  /** Definitiva: só jogos terminados. */
   linhas: Linha[];
+  /** Provisória, com o resultado dos jogos a decorrer; null sem jogo do grupo a decorrer. */
+  provisoria: LinhaDireto[] | null;
+  /** Equipas do grupo em jogo agora. */
+  emJogo: number[];
 }
 /** Eliminatórias publicadas no admin (null: "em breve"). Os jogos estão em Dados.jogos (pela ref). */
 export interface Eliminatorias {
   provisorio: boolean;
   apurados: Record<string, number>;
-  repescagem: { grupos: string[]; posicao: number; quantos: number; decidida: boolean; linhas: (Linha & { grupo: string })[] } | null;
+  repescagem: {
+    grupos: string[];
+    posicao: number;
+    quantos: number;
+    decidida: boolean;
+    linhas: (Linha & { grupo: string })[];
+    /** Com jogos a decorrer nestes grupos: a comparação com o resultado do momento. */
+    provisoria: (LinhaDireto & { grupo: string })[] | null;
+  } | null;
   jogos: { ref: string; nome: string; fase: string }[];
 }
 export interface Jogador {

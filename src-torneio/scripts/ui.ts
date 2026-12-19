@@ -1,7 +1,7 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
 import { minutoMostrado } from '../../worker/relogio-base';
 import { enderecoEquipa, enderecoJogo } from '../../worker/enderecos';
-import type { Equipa, Jogo } from './dados';
+import type { Equipa, Jogo, Linha, LinhaDireto } from './dados';
 
 const FUSO = 'Europe/Lisbon';
 const fHora = new Intl.DateTimeFormat('pt-PT', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
@@ -232,4 +232,57 @@ export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiq
   et.textContent = estado === 'a-decorrer' ? (j.estado === 'intervalo' ? 'Intervalo' : 'A decorrer') : etiqueta;
   et.classList.toggle('ao-vivo', estado === 'a-decorrer');
   return li;
+}
+
+// ---- Classificação em direto ------------------------------------------------------------------
+
+/**
+ * Marca uma linha da tabela: equipa em jogo agora (ponto a pulsar e linha realçada) e lugares
+ * ganhos ou perdidos face à definitiva (↑/↓). Chamar depois de nomeFinal (fica a seguir ao nome).
+ */
+export function marcarDireto(tr: HTMLTableRowElement, l: Linha | LinhaDireto, emJogo: Set<number>) {
+  const jogaAgora = emJogo.has(l.equipa);
+  tr.classList.toggle('em-jogo', jogaAgora);
+  const nome = tr.querySelector('.equipa');
+  nome?.querySelector('.marcas-direto')?.remove();
+  const variacao = 'variacao' in l ? l.variacao : 0;
+  if (!nome || (!jogaAgora && !variacao)) return;
+  const marcas = document.createElement('span');
+  marcas.className = 'marcas-direto';
+  if (jogaAgora) {
+    const p = document.createElement('span');
+    p.className = 'ponto-vivo';
+    p.setAttribute('aria-hidden', 'true');
+    const t = document.createElement('span');
+    t.className = 'visually-hidden';
+    t.textContent = ' (a jogar agora)';
+    marcas.append(p, t);
+  }
+  if (variacao) {
+    const v = document.createElement('span');
+    v.className = `variacao ${variacao > 0 ? 'sobe' : 'desce'}`;
+    v.setAttribute('aria-hidden', 'true');
+    v.textContent = `${variacao > 0 ? '↑' : '↓'}${Math.abs(variacao)}`;
+    const t = document.createElement('span');
+    t.className = 'visually-hidden';
+    const n = Math.abs(variacao);
+    t.textContent = ` (${variacao > 0 ? 'sobe' : 'desce'} ${n} ${n === 1 ? 'lugar' : 'lugares'} em direto)`;
+    marcas.append(v, t);
+  }
+  nome.append(marcas);
+}
+
+/** Põe (ou tira) a nota "Em direto · Classificação provisória…" logo a seguir a `depois`. */
+export function notaDireto(depois: Element | null, direto: boolean) {
+  if (!depois) return;
+  const seguinte = depois.nextElementSibling;
+  if (seguinte?.classList.contains('nota-direto')) seguinte.remove();
+  if (!direto) return;
+  const p = document.createElement('p');
+  p.className = 'nota-direto';
+  const e = document.createElement('span');
+  e.className = 'etiqueta-vivo';
+  e.textContent = 'Em direto';
+  p.append(e, ' Classificação provisória, com o resultado em direto.');
+  depois.after(p);
 }
