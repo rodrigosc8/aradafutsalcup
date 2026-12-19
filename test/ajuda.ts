@@ -89,7 +89,7 @@ export async function lerFase(): Promise<string> {
   return r!.valor;
 }
 
-export async function contar(tabela: 'auditoria' | 'equipas' | 'jogadores' | 'jogos' | 'eventos'): Promise<number> {
+export async function contar(tabela: 'auditoria' | 'equipas' | 'jogadores' | 'jogos' | 'eventos' | 'cervejas'): Promise<number> {
   const r = await env.DB.prepare(`SELECT count(*) AS n FROM ${tabela}`).first<{ n: number }>();
   return r!.n;
 }
