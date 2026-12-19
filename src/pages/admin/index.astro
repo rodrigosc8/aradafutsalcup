@@ -129,6 +129,9 @@ const fases = [
         <input type="checkbox" data-elim-provisorio />
         <span>Mostrar no site como provisório (cruzamentos e horários por confirmar)</span>
       </label>
+      <h3>Se acabar empatado</h3>
+      <div class="elim-desempate" data-elim-desempate></div>
+      <h3>Jogos</h3>
       <ol class="elim-jogos" data-elim-jogos></ol>
       <p class="aviso" data-elim-erro role="status" hidden></p>
       <div class="botoes">
@@ -411,6 +414,11 @@ const fases = [
     margin: 2px 0 0;
     accent-color: var(--bordo);
     flex: none;
+  }
+  .elim-desempate {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
   .elim-jogos,
   .elim-lugares {

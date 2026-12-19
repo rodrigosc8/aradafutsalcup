@@ -2,7 +2,7 @@
 // JS das páginas públicas. Todas as escritas levam Idempotency-Key (o mesmo em cada nova tentativa
 // do mesmo clique) e o cabeçalho X-Requested-With do admin.
 
-import { nomeJogo, semHora, textoLugar, verificarRegra, type Lugar, type Regra } from '../../worker/eliminatorias-base';
+import { FASES_ELIMINATORIAS, modoDesempate, nomeJogo, semHora, textoLugar, verificarRegra, type Lugar, type Regra } from '../../worker/eliminatorias-base';
 
 type Fase = 'pre-sorteio' | 'torneio' | 'terminado';
 interface LinhaRegisto {
@@ -332,6 +332,34 @@ function desenharJogos() {
   );
 }
 
+const NOME_FASE: Record<string, string> = { oitavos: 'Oitavos', quartos: 'Quartos', meias: 'Meias-finais', terceiro: '3.º e 4.º lugar', final: 'Final' };
+
+/** Um seletor por fase do quadro: penáltis diretos, ou prolongamento (2×5 min) e penáltis. */
+function desenharDesempate() {
+  if (!regra) return;
+  const r = regra;
+  const fases = FASES_ELIMINATORIAS.filter((f) => r.jogos.some((j) => j.fase === f));
+  $('[data-elim-desempate]').replaceChildren(
+    ...fases.map((f) => {
+      const s = document.createElement('select');
+      for (const [valor, texto] of [
+        ['penaltis', 'Penáltis diretos'],
+        ['prolongamento', 'Prolongamento (2×5 min) e penáltis'],
+      ]) {
+        const o = document.createElement('option');
+        o.value = valor;
+        o.textContent = texto;
+        o.selected = modoDesempate(r, f) === valor;
+        s.append(o);
+      }
+      s.addEventListener('change', () => {
+        r.desempate = { ...r.desempate, [f]: s.value as 'penaltis' | 'prolongamento' };
+      });
+      return campo(NOME_FASE[f] ?? f, s);
+    }),
+  );
+}
+
 function desenharElim(p: PainelElim) {
   elim = p;
   regra = structuredClone(p.rascunho);
@@ -344,6 +372,7 @@ function desenharElim(p: PainelElim) {
   $('[data-elim-regra]').textContent = resumoRegra(regra);
   const prov = $<HTMLInputElement>('[data-elim-provisorio]');
   prov.checked = regra.provisorio;
+  desenharDesempate();
   desenharJogos();
   mostrarErroRegra();
 
@@ -351,7 +380,7 @@ function desenharElim(p: PainelElim) {
   $('[data-elim-lugares]').replaceChildren(
     ...p.lugares.map((l) => {
       const li = document.createElement('li');
-      const lado = (x: (typeof l)['casa']) => (x.equipa ? x.equipa.nome : `(${x.origem})`);
+      const lado = (x: (typeof l)['casa']) => (x.equipa ? x.equipa.nome : `(${x.origem.replace(/ (?=\S{1,5}$)/, '\u00a0')})`);
       const forte = document.createElement('strong');
       forte.textContent = `${l.nome}: `;
       li.append(forte, `${lado(l.casa)} × ${lado(l.fora)}`);
