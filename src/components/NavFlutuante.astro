@@ -9,7 +9,7 @@ import SeletorEquipa from './SeletorEquipa.astro';
 import Botao from './Botao.astro';
 import Icone from './Icone.astro';
 // Antes do sorteio não há equipas: o seletor "Sigo: equipa" fica escondido.
-import { equipas, haSorteio } from '../data/fonte';
+import { equipas, haSorteio, ligacaoJogadores } from '../data/fonte';
 import { ancoras, atributosInscricao, inscricao, paginaUnica } from '../data/ligacoes';
 
 export type ItemNav = 'inicio' | 'jogos' | 'grupos' | 'cromos';
@@ -28,7 +28,7 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
   { id: 'inicio', texto: 'Início', href: '/' },
   { id: 'jogos', texto: 'Jogos', href: '/jogos' },
   { id: 'grupos', texto: 'Grupos', href: '/grupos' },
-  { id: 'cromos', texto: 'Jogadores', href: '/cromos' },
+  { id: 'cromos', texto: ligacaoJogadores.texto, href: ligacaoJogadores.href },
 ];
 ---
 
@@ -51,7 +51,7 @@ const itens: { id: ItemNav; texto: string; href: string }[] = [
       }
       {paginaUnica && <span class="indicador" aria-hidden="true" data-indicador />}
     </nav>
-    {haSorteio && <SeletorEquipa equipas={equipas} />}
+    {haSorteio && equipas.length > 0 && <SeletorEquipa equipas={equipas} />}
     {
       paginaUnica && (
         <Botao href={inscricao.href} class="inscrever so-computador" {...atributosInscricao}>

@@ -263,10 +263,108 @@ const cabecalhosSeguranca = () => ({
   },
 });
 
+// Páginas da fase "torneio" (src-torneio/): build separado (astro.torneio.config.mjs), para o
+// site de hoje não mudar nem um byte. Junta-se o resultado no fim:
+// - páginas em dist/v/torneio/… (o Worker serve-as no endereço público quando a fase é "torneio"
+//   ou em pré-visualização; /v/… nunca se abre diretamente);
+// - ficheiros com hash no nome em dist/_astro/ (nunca substitui um ficheiro diferente);
+// - CSP própria no fim do _headers (/v/*): as mesmas regras, com os hashes dos <style> destas páginas.
+/** @returns {import('astro').AstroIntegration} */
+const paginasTorneio = () => ({
+  name: 'paginas-torneio',
+  hooks: {
+    'astro:build:done': async ({ dir }) => {
+      const { spawnSync } = await import('node:child_process');
+      const { cp, mkdir, stat } = await import('node:fs/promises');
+      const raiz = new URL('./', import.meta.url);
+      const saida = new URL('dist-torneio/', raiz);
+      await rm(saida, { recursive: true, force: true });
+      const r = spawnSync('npx', ['astro', 'build', '--config', 'astro.torneio.config.mjs'], {
+        cwd: raiz,
+        stdio: 'inherit',
+        env: { ...process.env },
+      });
+      if (r.status !== 0) throw new Error('Build das páginas do torneio falhou.');
+
+      const desfazer = (v) => v.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+      const importante = (decl) =>
+        decl
+          .split(';')
+          .map((d) => d.trim())
+          .filter(Boolean)
+          .map((d) => (d.endsWith('!important') ? d : `${d} !important`))
+          .join(';');
+      const ficheiros = await readdir(saida, { recursive: true });
+      const blocos = new Set();
+      for (const f of ficheiros) {
+        const origem = new URL(f, saida);
+        if ((await stat(origem)).isDirectory()) continue;
+        if (f.startsWith('_astro/') || f.startsWith('_astro\\')) {
+          const destino = new URL(f, dir);
+          const existente = await readFile(destino).catch(() => null);
+          const novo = await readFile(origem);
+          if (existente && !existente.equals(novo)) throw new Error(`_astro: ${f} já existe com outro conteúdo.`);
+          if (!existente) await cp(origem, destino);
+          continue;
+        }
+        if (!f.endsWith('.html')) throw new Error(`Páginas do torneio: ficheiro inesperado ${f}`);
+        let html = await readFile(origem, 'utf8');
+        if (/<script(?![^>]*\bsrc=)(?![^>]*type="application\/json")[^>]*>/.test(html)) {
+          throw new Error(`CSP: v/torneio/${f} tem um <script> inline (deve ir para um ficheiro).`);
+        }
+        const regras = new Map();
+        html = html.replace(/(<[a-zA-Z][^>]*?)\sstyle="([^"]*)"/g, (_, inicio, valor) => {
+          const decl = desfazer(valor);
+          const id = createHash('sha256').update(decl).digest('base64url').slice(0, 10);
+          regras.set(id, decl);
+          return `${inicio} data-e="${id}"`;
+        });
+        if (regras.size) {
+          const css = [...regras].map(([id, decl]) => `[data-e="${id}"]{${importante(decl)}}`).join('');
+          html = /<\/style>/.test(html.split('</head>')[0])
+            ? html.replace(/<\/style>/, `${css}</style>`)
+            : html.replace('</head>', `<style>${css}</style></head>`);
+        }
+        if (/\sstyle="/.test(html)) throw new Error(`CSP: ficou um atributo style em v/torneio/${f}.`);
+        for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
+        const destino = new URL(`v/torneio/${f}`, dir);
+        await mkdir(new URL('./', destino), { recursive: true });
+        await writeFile(destino, html);
+      }
+      // A 404 também pode aparecer no lugar de uma página do torneio.
+      const html404 = await readFile(new URL('404.html', dir), 'utf8');
+      for (const m of html404.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) blocos.add(m[1]);
+
+      const hash = (v) => `'sha256-${createHash('sha256').update(v).digest('base64')}'`;
+      const modelo = await readFile(new URL('public/_headers', raiz), 'utf8');
+      const csp = modelo.split('\n').find((l) => l.includes('Content-Security-Policy:') && l.includes('__HASHES_STYLE__'));
+      if (!csp) throw new Error('_headers: não encontrei a linha da CSP');
+      const linhaCsp = csp.replace('__HASHES_STYLE__', [...blocos].map(hash).sort().join(' '));
+      if (linhaCsp.length > LIMITE_LINHA_HEADERS) {
+        throw new Error(`_headers: a CSP do torneio tem ${linhaCsp.length} caracteres (máx. ${LIMITE_LINHA_HEADERS}).`);
+      }
+      const ficheiro = new URL('_headers', dir);
+      const texto = await readFile(ficheiro, 'utf8');
+      await writeFile(
+        ficheiro,
+        `${texto}${[
+          '',
+          '# Fase "torneio": páginas servidas pelo Worker a partir de /v/torneio/ (a mesma CSP, com os hashes delas).',
+          '/v/*',
+          '  ! Content-Security-Policy',
+          linhaCsp,
+          '',
+        ].join('\n')}`,
+      );
+      await rm(saida, { recursive: true, force: true });
+    },
+  },
+});
+
 export default defineConfig({
   site: 'https://aradafutsalcup.pt',
   // CSS inline (autorizado por hash na CSP); JS sempre em ficheiros. Nunca 'unsafe-inline'.
   build: { inlineStylesheets: 'always' },
   vite: { build: { assetsInlineLimit: 0 } },
-  integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha(), semCatalogo(), cabecalhosSeguranca()],
+  integrations: [robotsRevisao(), redirecionamentos(), imagemPartilha(), semCatalogo(), cabecalhosSeguranca(), paginasTorneio()],
 });

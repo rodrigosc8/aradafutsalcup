@@ -9,6 +9,7 @@ import Logo from './Logo.astro';
 import LogoAbilioPinto from './LogoAbilioPinto.astro';
 import { torneio } from '../data/torneio';
 import { paginaUnica } from '../data/ligacoes';
+import { ligacaoJogadores } from '../data/fonte';
 
 interface Props {
   /** Sem margem por cima no computador (quando vem logo a seguir a uma faixa, ex.: patamares). */
@@ -44,7 +45,7 @@ const colunas = paginaUnica
         itens: [
           { texto: 'Jogos', href: '/jogos' },
           { texto: 'Grupos', href: '/grupos' },
-          { texto: 'Jogadores', href: '/cromos' },
+          { texto: ligacaoJogadores.texto, href: ligacaoJogadores.href },
           { texto: 'Regulamento', href: links.regulamento },
         ],
       },

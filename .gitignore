@@ -20,3 +20,4 @@ worker/worker-configuration.d.ts
 
 # Dados pessoais locais (jogadores): nunca entram no git
 privado/
+dist-torneio/

@@ -39,5 +39,8 @@ export { equipa, equipaDoLado, nomeDoLado } from './exemplo';
 /** Jogadores de uma equipa, com os golos calculados. */
 export const jogadoresDe = (idEquipa: string) => jogadores.filter((j) => j.equipa === idEquipa);
 
+/** Ligação para os jogadores na navegação e no rodapé (no site do torneio: "Equipas"). */
+export const ligacaoJogadores = { texto: 'Jogadores', href: '/cromos' };
+
 /** Os 4 grupos, mesmo antes do sorteio (os nomes dos grupos são reais). */
 export const GRUPOS = ['A', 'B', 'C', 'D'] as const;
