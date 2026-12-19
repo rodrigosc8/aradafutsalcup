@@ -117,6 +117,44 @@ const fases = [
       </div>
     </section>
 
+    <section class="cartao" data-so-admin hidden aria-labelledby="t-elim">
+      <h2 id="t-elim">Eliminatórias</h2>
+      <p class="agora" data-elim-estado>…</p>
+      <p class="nota" data-elim-regra></p>
+      <p class="nota">
+        Cruzamentos e horários editáveis. Sem hora, o jogo aparece com "hora a confirmar". Nada fica público até
+        carregares em "Publicar".
+      </p>
+      <label class="caixa">
+        <input type="checkbox" data-elim-provisorio />
+        <span>Mostrar no site como provisório (cruzamentos e horários por confirmar)</span>
+      </label>
+      <ol class="elim-jogos" data-elim-jogos></ol>
+      <p class="aviso" data-elim-erro role="status" hidden></p>
+      <div class="botoes">
+        <button type="button" class="botao secundario" data-elim-guardar>Guardar rascunho</button>
+        <button type="button" class="botao primario" data-elim-publicar>Publicar</button>
+      </div>
+      <div class="confirmar" data-confirmar-elim hidden>
+        <p data-elim-texto-confirmar></p>
+        <div class="botoes">
+          <button type="button" class="botao perigo" data-sim-elim>Sim, publicar</button>
+          <button type="button" class="botao secundario" data-nao-elim>Cancelar</button>
+        </div>
+      </div>
+      <div data-elim-agora hidden>
+        <h3>Como estão os lugares agora</h3>
+        <ol class="elim-lugares" data-elim-lugares></ol>
+      </div>
+      <div data-elim-sorteios hidden>
+        <h3>Empates por sortear</h3>
+        <p class="nota">
+          Empate em todos os critérios: faz o sorteio e escolhe aqui a ordem que saiu. Fica no registo de alterações.
+        </p>
+        <div data-elim-pendentes></div>
+      </div>
+    </section>
+
     <section class="cartao" data-so-admin hidden aria-labelledby="t-registo">
       <h2 id="t-registo">Registo de alterações</h2>
       <ol class="registo" data-registo></ol>
@@ -354,6 +392,82 @@ const fases = [
   .confirmar p {
     margin: 0;
     font-weight: 600;
+  }
+  .admin h3 {
+    margin: 20px 0 8px;
+    font: 800 1.15rem/1.1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .caixa {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 0 0 12px;
+    cursor: pointer;
+  }
+  .caixa input {
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: var(--bordo);
+    flex: none;
+  }
+  .elim-jogos,
+  .elim-lugares {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+  }
+  .elim-jogo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .elim-jogo .nome-jogo {
+    grid-column: 1 / -1;
+    margin: 0;
+    font: 800 1.05rem/1.1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .campo {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    font-size: 0.85rem;
+    color: #5c4a4e;
+  }
+  .campo :is(input, select) {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid #cdbfb2;
+    border-radius: 10px;
+    background: var(--branco);
+    color: var(--texto);
+    font: inherit;
+    font-size: 1rem;
+  }
+  .elim-lugares li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .elim-lugares .falta {
+    color: #5c4a4e;
+  }
+  .pendente {
+    margin: 0 0 12px;
+    padding: 14px;
+    border-radius: var(--raio-linha);
+    background: #fff4e0;
+    border: 1px solid var(--dourado);
+  }
+  .pendente p {
+    margin: 0 0 8px;
+  }
+  .pendente .campo {
+    margin-bottom: 8px;
   }
   .registo {
     list-style: none;

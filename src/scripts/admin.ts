@@ -2,6 +2,8 @@
 // JS das páginas públicas. Todas as escritas levam Idempotency-Key (o mesmo em cada nova tentativa
 // do mesmo clique) e o cabeçalho X-Requested-With do admin.
 
+import { nomeJogo, semHora, textoLugar, verificarRegra, type Lugar, type Regra } from '../../worker/eliminatorias-base';
+
 type Fase = 'pre-sorteio' | 'torneio' | 'terminado';
 interface LinhaRegisto {
   id: number;
@@ -37,6 +39,9 @@ const ACOES: Record<string, string> = {
   cerveja: 'Registou cervejas',
   'cerveja/anular': 'Anulou cervejas',
   'teste/apagar': 'Apagou os dados de teste',
+  'eliminatorias/rascunho': 'Guardou o rascunho das eliminatórias',
+  'eliminatorias/publicar': 'Publicou as eliminatórias',
+  'eliminatorias/preencher': 'Lugares das eliminatórias preenchidos',
 };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -111,6 +116,12 @@ function descrever(l: LinhaRegisto): string {
     };
     return `Relógio do jogo ${String(antes?.jogo_id ?? '?')}: ${RELOGIO[l.acao.slice(8)] ?? l.acao.slice(8)}`;
   }
+  if (l.acao === 'sorteio') {
+    const quem = Array.isArray(depois?.equipas) ? (depois.equipas as string[]).join(', ') : '?';
+    const onde = depois?.chave === 'repescagem' ? 'repescagem' : `grupo ${String(depois?.chave ?? '?')}`;
+    return `Sorteio (${onde}): ${quem}`;
+  }
+  if (l.acao === 'eliminatorias/preencher' && depois) return `${ACOES[l.acao]}: ${Object.keys(depois).join(', ')}`;
   return ACOES[l.acao] ?? l.acao;
 }
 
@@ -187,8 +198,235 @@ async function acao(caminho: string, corpo: unknown, sucesso: string, idempotent
   faseEscolhida = null;
   $('[data-confirmar-fase]').hidden = true;
   $('[data-confirmar-apagar]').hidden = true;
+  $('[data-confirmar-elim]').hidden = true;
   botoes.forEach((b) => (b.disabled = false));
   await atualizar().catch(() => undefined);
+  await carregarElim().catch(() => undefined);
+}
+
+// ---- Eliminatórias ---------------------------------------------------------------------------
+
+interface EquipaCurta {
+  id: number;
+  nome: string;
+  sigla: string;
+  grupo: string | null;
+}
+interface PainelElim {
+  rascunho: Regra;
+  rascunhoGuardado: boolean;
+  publicada: Regra | null;
+  grupos: Record<string, number>;
+  lugares: { ref: string; nome: string; casa: { equipa: EquipaCurta | null; origem: string }; fora: { equipa: EquipaCurta | null; origem: string } }[];
+  pendentes: { chave: string; contaParaApuramento: boolean; equipas: EquipaCurta[] }[];
+}
+
+let elim: PainelElim | null = null;
+let regra: Regra | null = null;
+
+const FUSO = 'Europe/Lisbon';
+const partesLisboa = new Intl.DateTimeFormat('en-CA', {
+  timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+/** "2026-12-26T19:00:00Z" -> dia e hora de Lisboa; "2026-12-27" -> hora vazia (por confirmar). */
+function paraLisboa(inicio: string): { dia: string; hora: string } {
+  if (semHora(inicio)) return { dia: inicio, hora: '' };
+  const p = Object.fromEntries(partesLisboa.formatToParts(new Date(inicio)).map((x) => [x.type, x.value]));
+  return { dia: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}` };
+}
+/** Dia e hora de Lisboa -> "AAAA-MM-DDTHH:MM:00Z" (ou só o dia, sem hora). */
+function deLisboa(dia: string, hora: string): string {
+  if (!hora) return dia;
+  const palpite = Date.parse(`${dia}T${hora}:00Z`);
+  const l = paraLisboa(new Date(palpite).toISOString());
+  const desvio = Date.parse(`${l.dia}T${l.hora}:00Z`) - palpite;
+  return new Date(palpite - desvio).toISOString().replace('.000Z', 'Z');
+}
+
+/** Lugares possíveis para um lado do jogo i: apurados, repescagem e vencedores/vencidos dos anteriores. */
+function opcoesLugar(r: Regra, i: number): Lugar[] {
+  const o: Lugar[] = [];
+  for (const [g, n] of Object.entries(r.apurados).sort()) for (let p = 1; p <= n; p++) o.push({ grupo: g, posicao: p });
+  if (r.repescagem) for (let m = 1; m <= r.repescagem.quantos; m++) o.push({ melhor: m });
+  for (const j of r.jogos.slice(0, i)) o.push({ vencedor: j.ref }, { vencido: j.ref });
+  return o;
+}
+
+function campo(rotulo: string, controlo: HTMLElement): HTMLLabelElement {
+  const l = document.createElement('label');
+  l.className = 'campo';
+  l.append(rotulo, controlo);
+  return l;
+}
+
+function resumoRegra(r: Regra): string {
+  const diretos = Object.entries(r.apurados).sort();
+  const total = diretos.reduce((s, [, n]) => s + n, 0) + (r.repescagem?.quantos ?? 0);
+  const partes = diretos.map(([g, n]) => `${n} do grupo ${g}`);
+  if (r.repescagem) {
+    const rp = r.repescagem;
+    partes.push(`${rp.quantos === 1 ? 'o melhor' : `os ${rp.quantos} melhores`} ${rp.posicao}.º entre os grupos ${rp.grupos.join(' e ')}`);
+  }
+  return `Passam ${total}: ${partes.join(', ').replace(/, ([^,]*)$/, ' e $1')}.`;
+}
+
+function verificar(): string | null {
+  if (!regra || !elim) return 'A carregar…';
+  return verificarRegra(regra, new Map(Object.entries(elim.grupos)));
+}
+
+function mostrarErroRegra() {
+  const e = verificar();
+  const el = $('[data-elim-erro]');
+  el.textContent = e ?? '';
+  el.hidden = !e;
+  $<HTMLButtonElement>('[data-elim-publicar]').disabled = !!e;
+  $<HTMLButtonElement>('[data-elim-guardar]').disabled = !!e;
+}
+
+function desenharJogos() {
+  if (!regra) return;
+  const r = regra;
+  const lista = $('[data-elim-jogos]');
+  lista.replaceChildren(
+    ...r.jogos.map((j, i) => {
+      const li = document.createElement('li');
+      li.className = 'elim-jogo';
+      const nome = document.createElement('p');
+      nome.className = 'nome-jogo';
+      nome.textContent = nomeJogo(r, j.ref);
+      const { dia, hora } = paraLisboa(j.inicio);
+      const d = document.createElement('input');
+      d.type = 'date';
+      d.value = dia;
+      d.required = true;
+      const h = document.createElement('input');
+      h.type = 'time';
+      h.value = hora;
+      h.step = '300';
+      const mudarHora = () => {
+        if (!d.value) return;
+        j.inicio = deLisboa(d.value, h.value);
+        mostrarErroRegra();
+      };
+      d.addEventListener('change', mudarHora);
+      h.addEventListener('change', mudarHora);
+      const lados = (['casa', 'fora'] as const).map((lado) => {
+        const s = document.createElement('select');
+        for (const l of opcoesLugar(r, i)) {
+          const o = document.createElement('option');
+          o.value = JSON.stringify(l);
+          o.textContent = textoLugar(l, r);
+          o.selected = o.value === JSON.stringify(j[lado]);
+          s.append(o);
+        }
+        s.addEventListener('change', () => {
+          j[lado] = JSON.parse(s.value) as Lugar;
+          mostrarErroRegra();
+        });
+        return campo(lado === 'casa' ? 'Casa' : 'Fora', s);
+      });
+      li.append(nome, campo('Dia', d), campo('Hora (vazia: a confirmar)', h), ...lados);
+      return li;
+    }),
+  );
+}
+
+function desenharElim(p: PainelElim) {
+  elim = p;
+  regra = structuredClone(p.rascunho);
+  const igual = p.publicada && JSON.stringify(p.publicada) === JSON.stringify(p.rascunho);
+  $('[data-elim-estado]').textContent = p.publicada
+    ? igual
+      ? 'Publicado: o site (fase Torneio) mostra o quadro.'
+      : 'Publicado, mas o rascunho tem alterações por publicar.'
+    : `Não publicado: o site mostra "Quadro das eliminatórias: em breve".${p.rascunhoGuardado ? '' : ' É a proposta da comissão (ainda por aprovar).'}`;
+  $('[data-elim-regra]').textContent = resumoRegra(regra);
+  const prov = $<HTMLInputElement>('[data-elim-provisorio]');
+  prov.checked = regra.provisorio;
+  desenharJogos();
+  mostrarErroRegra();
+
+  $('[data-elim-agora]').hidden = !p.publicada;
+  $('[data-elim-lugares]').replaceChildren(
+    ...p.lugares.map((l) => {
+      const li = document.createElement('li');
+      const lado = (x: (typeof l)['casa']) => (x.equipa ? x.equipa.nome : `(${x.origem})`);
+      const forte = document.createElement('strong');
+      forte.textContent = `${l.nome}: `;
+      li.append(forte, `${lado(l.casa)} × ${lado(l.fora)}`);
+      if (!l.casa.equipa || !l.fora.equipa) li.classList.add('falta');
+      return li;
+    }),
+  );
+
+  $('[data-elim-sorteios]').hidden = p.pendentes.length === 0;
+  $('[data-elim-pendentes]').replaceChildren(
+    ...p.pendentes.map((pe) => {
+      const caixa = document.createElement('div');
+      caixa.className = 'pendente';
+      const t = document.createElement('p');
+      const onde = pe.chave === 'repescagem' ? 'Repescagem' : `Grupo ${pe.chave}`;
+      t.textContent = `${onde}: empate total entre ${pe.equipas.map((e) => e.nome).join(', ').replace(/, ([^,]*)$/, ' e $1')}.${
+        pe.contaParaApuramento ? ' Decide quem passa ou com quem joga.' : ' Não muda o apuramento.'
+      }`;
+      const selects = pe.equipas.map((_, k) => {
+        const s = document.createElement('select');
+        for (const e of pe.equipas) {
+          const o = document.createElement('option');
+          o.value = String(e.id);
+          o.textContent = e.nome;
+          s.append(o);
+        }
+        s.selectedIndex = k;
+        return s;
+      });
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'botao primario';
+      b.textContent = 'Gravar o resultado do sorteio';
+      b.addEventListener('click', () => {
+        const ordem = selects.map((s) => Number(s.value));
+        if (new Set(ordem).size !== ordem.length) {
+          avisar('Cada equipa só pode aparecer uma vez na ordem do sorteio.');
+          return;
+        }
+        void acao('/api/admin/sorteio', { chave: pe.chave, ordem }, `Sorteio gravado (${onde}).`);
+      });
+      caixa.append(t, ...selects.map((s, k) => campo(`${k + 1}.º`, s)), b);
+      return caixa;
+    }),
+  );
+}
+
+async function carregarElim() {
+  const { estado, dados } = await pedir<PainelElim & { erro?: string }>('/api/admin/eliminatorias');
+  if (estado !== 200) throw new Error(dados.erro ?? `HTTP ${estado}`);
+  desenharElim(dados);
+}
+
+function ligarElim() {
+  $<HTMLInputElement>('[data-elim-provisorio]').addEventListener('change', (e) => {
+    if (regra) regra.provisorio = (e.target as HTMLInputElement).checked;
+  });
+  $('[data-elim-guardar]').addEventListener('click', () => {
+    if (regra && !verificar()) void acao('/api/admin/eliminatorias/guardar', { regra, publicar: false }, 'Rascunho guardado (não está público).');
+  });
+  $('[data-elim-publicar]').addEventListener('click', () => {
+    if (!regra || verificar()) return;
+    $('[data-elim-texto-confirmar]').textContent =
+      `Publicar o quadro (${regra.jogos.length} jogos)? Na fase "Torneio", o público passa a ver os cruzamentos e os horários${
+        regra.provisorio ? ', marcados como provisórios' : ''
+      }.`;
+    $('[data-confirmar-elim]').hidden = false;
+    $<HTMLButtonElement>('[data-sim-elim]').focus();
+  });
+  $('[data-nao-elim]').addEventListener('click', () => {
+    $('[data-confirmar-elim]').hidden = true;
+  });
+  $('[data-sim-elim]').addEventListener('click', () => {
+    if (regra) void acao('/api/admin/eliminatorias/guardar', { regra, publicar: true }, 'Eliminatórias publicadas.');
+  });
 }
 
 async function iniciar() {
@@ -217,6 +455,8 @@ async function iniciar() {
   }
   $$('[data-so-admin]').forEach((s) => (s.hidden = false));
   await atualizar().catch((e) => avisar(`Não foi possível ler o estado: ${(e as Error).message}`));
+  ligarElim();
+  await carregarElim().catch((e) => avisar(`Não foi possível ler as eliminatórias: ${(e as Error).message}`));
 
   $$<HTMLInputElement>('input[name="fase"]').forEach((r) =>
     r.addEventListener('change', () => {
