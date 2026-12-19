@@ -4,6 +4,8 @@
 // rede fica "por enviar" e sai sozinho quando a rede volta. "Desfazer" (10 s) e "Anular" no histórico
 // acrescentam uma anulação (o servidor só aceita acrescentar).
 
+import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
+
 interface Equipa {
   id: number;
   nome: string;
@@ -73,10 +75,11 @@ function avisar(texto: string | null, ok = false) {
 
 async function atualizar() {
   try {
-    const r = await fetch('/api/admin/bar', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') {
+    const r = await pedidoAdmin('/api/admin/bar', { headers: { Accept: 'application/json' } });
+    if (semSessao(r)) {
       sessaoExpirada = true;
-      avisar('A sessão expirou. Recarrega a página e entra outra vez: os registos por enviar ficam guardados neste telemóvel.');
+      avisoSessao(true);
+      desenhar();
       return;
     }
     if (!r.ok) throw new Error(`erro ${r.status}`);
@@ -104,9 +107,8 @@ async function enviarFila() {
       p.ateMs = undefined;
       let r: Response;
       try {
-        r = await fetch('/api/admin/cervejas', {
+        r = await pedidoAdmin('/api/admin/cervejas', {
           method: 'POST',
-          credentials: 'same-origin',
           headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
@@ -119,9 +121,10 @@ async function enviarFila() {
         semRede = true;
         break;
       }
-      if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') {
+      if (semSessao(r)) {
+        // Fica na fila (nada se perde): sai depois do login, sem duplicar.
         sessaoExpirada = true;
-        avisar('A sessão expirou. Recarrega a página e entra outra vez: os registos por enviar ficam guardados neste telemóvel.');
+        avisoSessao(true);
         break;
       }
       if (r.status >= 500 || r.status === 429 || (r.status === 409 && (await r.clone().json().catch(() => ({}))).erro === 'Este pedido ainda está a ser tratado.')) {
@@ -335,11 +338,25 @@ async function manterEcraLigado() {
   }
 }
 
+/** Entrou outra vez (ex.: noutro separador): esconde o aviso e a fila sai. */
+async function voltouSessao() {
+  if (!sessaoExpirada || !(await sessaoValida())) return;
+  sessaoExpirada = false;
+  avisoSessao(false);
+  desenhar();
+  void enviarFila();
+}
+
 async function iniciar() {
   let eu: { email: string; perfil: string };
   try {
-    const r = await fetch('/api/admin/eu', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') throw new Error('a sessão expirou, recarrega a página');
+    const r = await pedidoAdmin('/api/admin/eu', { headers: { Accept: 'application/json' } });
+    if (semSessao(r)) {
+      sessaoExpirada = true;
+      avisoSessao(true);
+      desenhar();
+      return;
+    }
     const d = (await r.json().catch(() => ({}))) as { email: string; perfil: string; erro?: string };
     if (!r.ok) throw new Error(d.erro ?? `erro ${r.status}`);
     eu = d;
@@ -358,6 +375,7 @@ async function iniciar() {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      void voltouSessao();
       void atualizar();
       void manterEcraLigado();
       void enviarFila();

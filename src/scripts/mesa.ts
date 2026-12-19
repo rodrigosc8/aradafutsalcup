@@ -4,6 +4,7 @@
 // - sem rede (ou com o servidor em baixo) ficam "por enviar" e voltam a tentar sozinhas;
 // - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
 // O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
+import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
 
 type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
@@ -137,8 +138,8 @@ function avisar(texto: string | null, ok = false) {
 // ---- Pedidos ----------------------------------------------------------------------------------
 
 async function ler<T>(caminho: string): Promise<{ estado: number; dados: T }> {
-  const r = await fetch(caminho, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-  if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') throw new Error('sessão');
+  const r = await pedidoAdmin(caminho, { headers: { Accept: 'application/json' } });
+  if (semSessao(r)) throw new Error('sessão');
   return { estado: r.status, dados: (await r.json().catch(() => ({}))) as T };
 }
 
@@ -153,9 +154,8 @@ async function enviarFila() {
       const caminho = p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos';
       let r: Response;
       try {
-        r = await fetch(caminho, {
+        r = await pedidoAdmin(caminho, {
           method: 'POST',
-          credentials: 'same-origin',
           headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
@@ -168,9 +168,10 @@ async function enviarFila() {
         semRede = true;
         break;
       }
-      if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') {
+      if (semSessao(r)) {
+        // Fica na fila (nada se perde): sai depois do login, sem duplicar.
         sessaoExpirada = true;
-        avisar('A sessão expirou. Recarrega a página e entra outra vez: os registos por enviar ficam guardados neste telemóvel.');
+        avisoSessao(true);
         break;
       }
       // Servidor em baixo, demasiados pedidos ou pedido igual ainda em curso: tenta outra vez depois.
@@ -619,7 +620,7 @@ async function atualizar() {
   } catch (e) {
     if ((e as Error).message === 'sessão') {
       sessaoExpirada = true;
-      avisar('A sessão expirou. Recarrega a página e entra outra vez.');
+      avisoSessao(true);
     } else semRede = true;
     desenhar();
   }
@@ -713,6 +714,15 @@ async function manterEcraLigado() {
   }
 }
 
+/** Entrou outra vez (ex.: noutro separador): esconde o aviso e a fila sai. */
+async function voltouSessao() {
+  if (!sessaoExpirada || !(await sessaoValida())) return;
+  sessaoExpirada = false;
+  avisoSessao(false);
+  desenhar();
+  void enviarFila();
+}
+
 async function iniciar() {
   try {
     const r = await ler<{ email: string; perfil: string; erro?: string }>('/api/admin/eu');
@@ -720,7 +730,10 @@ async function iniciar() {
     eu = r.dados;
   } catch (e) {
     $('[data-ecra-lista]').hidden = false;
-    avisar(`Não foi possível entrar: ${(e as Error).message === 'sessão' ? 'a sessão expirou, recarrega a página' : (e as Error).message}`);
+    if ((e as Error).message === 'sessão') {
+      sessaoExpirada = true;
+      avisoSessao(true);
+    } else avisar(`Não foi possível entrar: ${(e as Error).message}`);
     return;
   }
   $('[data-quem]').textContent = `${eu.email} · ${eu.perfil === 'admin' ? 'Administrador' : eu.perfil === 'mesa' ? 'Mesa' : eu.perfil}`;
@@ -749,6 +762,7 @@ async function iniciar() {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      void voltouSessao();
       void atualizar();
       void manterEcraLigado();
       void enviarFila();
