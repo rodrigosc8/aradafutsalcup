@@ -9,7 +9,7 @@ const fDiaLongo = new Intl.DateTimeFormat('pt-PT', { timeZone: FUSO, weekday: 'l
 
 /** Jogo com dia mas sem hora ("AAAA-MM-DD"): a hora ainda está por confirmar. */
 export const semHora = (iso: string) => iso.length === 10;
-export const horaLisboa = (iso: string) => (semHora(iso) ? '--:--' : fHora.format(new Date(iso)));
+export const horaLisboa = (iso: string) => (semHora(iso) ? 'a confirmar' : fHora.format(new Date(iso)));
 /** Para ler em voz alta: "às 19:30" ou "hora a confirmar". */
 export const horaFalada = (iso: string) => (semHora(iso) ? 'hora a confirmar' : `às ${horaLisboa(iso)}`);
 /** AAAA-MM-DD em Lisboa. */
@@ -51,7 +51,12 @@ export function substituir(contentor: Element, filhos: Node[]) {
 
 /** Nome de um lado do jogo: a equipa, ou a origem ("1.º Grupo A") enquanto não se sabe. */
 export const nomeLado = (equipas: Map<number, Equipa>, id: number | null, origem: string | null) =>
-  (id !== null ? equipas.get(id)?.nome : undefined) ?? origem ?? 'Por definir';
+  (id !== null ? equipas.get(id)?.nome : undefined) ?? (origem ? colarFim(origem) : 'Por definir');
+/**
+ * Origens ("Vencedor Meia 1", "Vencedor Q1", "1.º Grupo A"): espaço não separável antes da última
+ * palavra curta, para o número (ou a letra) nunca ficar sozinho na linha de baixo.
+ */
+export const colarFim = (t: string) => t.replace(/ (?=\S{1,5}$)/, '\u00a0');
 
 export const etiquetaJogo = (j: Jogo) =>
   j.grupo
@@ -66,7 +71,7 @@ export const aDecorrer = (j: Jogo) => j.estado === 'a-decorrer' || j.estado === 
 export function minutoTexto(j: Jogo): string | null {
   if (!aDecorrer(j)) return null;
   if (j.estado === 'intervalo' || j.relogio?.periodo === 'intervalo') return 'Intervalo';
-  if (j.relogio?.periodo === 'penaltis') return 'Penáltis';
+  if (j.relogio?.periodo === 'penaltis') return j.penaltis ? `Penáltis ${j.penaltis[0]}–${j.penaltis[1]}` : 'Penáltis';
   const m = minutoMostrado(j.relogio, Date.now());
   return m === null ? 'A decorrer' : `${m}'`;
 }
@@ -88,6 +93,8 @@ export function largarMinuto(el: Element) {
   relogios.delete(el);
 }
 export const placar = (j: Jogo) => (j.golos ? `${j.golos[0]}–${j.golos[1]}` : null);
+/** Desempate por penáltis: "(4–3 g.p.)", ou null se não houve. */
+export const penaltisTexto = (j: Jogo) => (j.penaltis ? `(${j.penaltis[0]}–${j.penaltis[1]} g.p.)` : null);
 
 /** Mostra a mensagem de erro de um contentor (data-erro) e tira o esqueleto. */
 export function mostrarErro(contentor: Element | null) {
@@ -145,11 +152,10 @@ export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiq
   const li = clonar<HTMLLIElement>('modelo-jogo');
   li.id = `jogo-${j.id}`;
   const a = li.querySelector<HTMLAnchorElement>('a')!;
-  // Origem ("Vencedor Meia 1"): o número não fica sozinho na linha de baixo.
-  const colar = (t: string) => t.replace(/ (\d+)$/, '\u00a0$1');
-  const casa = colar(nomeLado(equipas, j.casa, j.casaOrigem));
-  const fora = colar(nomeLado(equipas, j.fora, j.foraOrigem));
+  const casa = nomeLado(equipas, j.casa, j.casaOrigem);
+  const fora = nomeLado(equipas, j.fora, j.foraOrigem);
   const p = placar(j);
+  const pen = penaltisTexto(j);
   const estado = j.estado === 'terminado' ? 'terminado' : aDecorrer(j) ? 'a-decorrer' : 'por-jogar';
   a.classList.remove('por-jogar', 'a-decorrer', 'terminado');
   a.classList.add(estado);
@@ -157,15 +163,17 @@ export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiq
   a.setAttribute(
     'aria-label',
     estado === 'terminado' && p
-      ? `${casa} ${p} ${fora}, terminado`
+      ? `${casa} ${p} ${fora}${pen ? ` ${pen}` : ''}, terminado`
       : estado === 'a-decorrer'
-        ? `${casa} contra ${fora}, a decorrer${p ? `, ${p}` : ''}`
+        ? `${casa} contra ${fora}, a decorrer${p ? `, ${p}` : ''}${pen ? `, penáltis ${pen}` : ''}`
         : `${casa} contra ${fora}, ${horaFalada(j.inicio)}`,
   );
   // A decorrer: o minuto no lugar da hora (atualiza sozinho).
   const hora = a.querySelector('.g-hora')!;
   if (estado === 'a-decorrer') marcarMinuto(hora, j);
   else hora.textContent = horaLisboa(j.inicio);
+  // Sem hora: "a confirmar" em letra pequena no lugar da hora.
+  hora.classList.toggle('sem-hora', estado === 'por-jogar' && semHora(j.inicio));
   const [nc, nf] = a.querySelectorAll('.g-nome');
   nc.textContent = casa;
   nf.textContent = fora;
@@ -175,6 +183,15 @@ export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiq
   const x = a.querySelector('.g-x')!;
   x.textContent = p ?? '×';
   x.classList.toggle('placar', !!p);
+  // Penáltis: numa linha pequena por baixo do resultado (a coluna do resultado é estreita).
+  a.querySelector('.g-pen')?.remove();
+  if (pen) {
+    const linhaPen = document.createElement('span');
+    linhaPen.className = 'g-pen';
+    linhaPen.setAttribute('aria-hidden', 'true');
+    linhaPen.textContent = pen;
+    a.append(linhaPen);
+  }
   const et = a.querySelector('.g-etiqueta')!;
   et.textContent = estado === 'a-decorrer' ? (j.estado === 'intervalo' ? 'Intervalo' : 'A decorrer') : etiqueta;
   et.classList.toggle('ao-vivo', estado === 'a-decorrer');

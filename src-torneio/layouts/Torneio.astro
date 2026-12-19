@@ -50,6 +50,35 @@ const { titulo, frase, description, atual, inicio = false } = Astro.props;
 </Base>
 
 <style>
+  /* Linha de jogo (LinhaJogo) na fase torneio. O componente não muda (o site de hoje usa-o):
+     - jogo sem hora: "a confirmar" em letra pequena no lugar da hora;
+     - desempate por penáltis: "(4–3 g.p.)" por baixo do resultado, na mesma coluna. */
+  :global(.grelha .g-hora.sem-hora) {
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 12px;
+    line-height: 1.15;
+    color: var(--texto-2);
+  }
+  /* Telemóvel: a coluna da hora (46px) é estreita para "confirmar"; nessas linhas passa a 60px. */
+  @media (max-width: 1023.98px) {
+    :global(.grelha:has(.g-hora.sem-hora)) {
+      grid-template-columns: 60px minmax(0, 1fr) 32px minmax(0, 1fr) 18px;
+    }
+    :global(.grelha .g-hora.sem-hora) {
+      font-size: 11px;
+    }
+  }
+  :global(.grelha .g-pen) {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: center;
+    margin-top: -6px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--texto-2);
+  }
   .sem-js {
     max-width: calc(var(--max-largo) + 2 * var(--margem-largo));
     margin: 16px auto 0;

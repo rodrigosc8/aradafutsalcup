@@ -69,7 +69,7 @@ import { torneio } from '../../src/data/torneio';
 
 <script>
   import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, largarMinuto, marcarMinuto, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
+  import { aDecorrer, largarMinuto, marcarMinuto, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal, penaltisTexto, semHora } from '../scripts/ui';
 
   const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
   const classificacao = document.querySelector('[data-classificacao]')!;
@@ -119,6 +119,8 @@ import { torneio } from '../../src/data/torneio';
     // Placar: animação curta quando muda no mesmo jogo (sem animação com "reduzir movimento").
     const marcador = destaque.querySelector<HTMLElement>('[data-marcador]')!;
     const texto = placar(j) ?? horaLisboa(j.inicio);
+    // Sem hora: "a confirmar" em letra pequena no lugar do marcador.
+    marcador.classList.toggle('sem-hora', !placar(j) && semHora(j.inicio));
     if (marcador.dataset.jogo === String(j.id) && marcador.textContent !== texto && placar(j)) {
       marcador.classList.remove('mudou');
       void marcador.offsetWidth;
@@ -133,7 +135,8 @@ import { torneio } from '../../src/data/torneio';
     if (aDecorrer(j)) marcarMinuto(quando, j);
     else {
       largarMinuto(quando);
-      quando.textContent = j.estado === 'terminado' ? 'Terminado' : dia.charAt(0).toUpperCase() + dia.slice(1);
+      const pen = penaltisTexto(j);
+      quando.textContent = j.estado === 'terminado' ? `Terminado${pen ? `\n${pen}` : ''}` : dia.charAt(0).toUpperCase() + dia.slice(1);
     }
     vivo = aDecorrer(j);
     rotuloAtual = rotulo;
@@ -299,6 +302,17 @@ import { torneio } from '../../src/data/torneio';
     line-height: 1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* Jogo sem hora: "a confirmar" pequeno, na mesma altura do marcador (o cartão não salta). */
+  .marcador:global(.sem-hora) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: clamp(36px, 12vw, 48px);
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--texto-2);
   }
   .marcador:global(.mudou) {
     animation: mudou 600ms ease-out;

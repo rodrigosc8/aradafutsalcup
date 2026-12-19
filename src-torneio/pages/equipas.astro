@@ -89,6 +89,10 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
             if (j.golos) {
               const [m, s] = j.casa === e.id ? j.golos : [j.golos[1], j.golos[0]];
               resultado = `${m}–${s}`;
+              if (j.penaltis) {
+                const [pm, ps] = j.casa === e.id ? j.penaltis : [j.penaltis[1], j.penaltis[0]];
+                resultado += ` (${pm}–${ps} g.p.)`;
+              }
             }
             a.append(
               elemento('span', 'quando', quando),
