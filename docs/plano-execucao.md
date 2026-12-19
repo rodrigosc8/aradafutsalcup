@@ -2,6 +2,150 @@
 
 Dec 15, 2026 · @maior · revisto a 19 de dezembro (sorteio feito sem público; 13 equipas em 3 grupos)
 
+## Estado em 19/12, 16h
+
+Esta secção serve para uma sessão nova continuar sem perder nada. O resto do documento é o plano original (algumas partes foram ultrapassadas pelo que está aqui). Por o repositório ser público, aqui não há nomes de jogadores nem dados pessoais: esses ficam em `privado/`.
+
+### Em produção
+
+- **Site público:** fase **"Antes do sorteio"** (pre-sorteio). O público vê a página única de sempre, igual byte a byte. A fase "torneio" está pronta em pré-visualização; o Rodrigo troca a fase no admin quando quiser.
+- **Último commit de código em produção:** `ffdb52b` (build com typecheck e testes).
+- **D1 "torneio":** 13 equipas, 22 jogos da fase de grupos, 150 jogadores reais; 0 acontecimentos, 0 cervejas, 0 dados de teste.
+
+| Migração | O quê | Bookmark guardado antes de aplicar |
+| --- | --- | --- |
+| 0001_inicial, 0002_anulacao_unica | Esquema base e anulação única | — (base de dados vazia) |
+| 0003_tres_grupos, 0004_equipas_e_calendario | 3 grupos; 13 equipas e os 22 jogos | `00000006-00000000-00005146-9a892bf6888b50cf2ee9d67aa7ddd97f` (antes); `00000007-00000000-00005146-340f995518cb12aee50954817ddf97c2` (depois dos dados) |
+| 0005_mesa | Chave dos acontecimentos e relógio da mesa | `0000002f-00000000-00005146-256b9f17b0f4428e2ed3e353c2e0873d` |
+| 0006_slug, 0007_slugs_equipas | Endereços /equipas/<slug> | `0000003e-00000000-00005146-b5003b081a73318fabf4ba36a5a29cab` |
+| 0008_segundo_amarelo | Marca do 2.º amarelo (expulsão) | `00000041-00000000-00005146-3e3b40b45caae10c85c9f28607bb8571` |
+| 0009_cervejas_chave | Chave das cervejas (bar sem rede) | `00000047-00000000-00005146-bd7aa2255ff2d76ca25553ad9db793fb` |
+| 0010_nome_curto | Nome curto dos jogadores | `00000051-00000000-00005146-4e2de46d7c5e2ef662da19b235f04e3a` |
+| (dados, por script revisto) | Nomes curtos dos 150 (`privado/nomes-curtos.sql`), uma correção como edição do admin (jogador 133) e `autoriza_imagem = 1` nos 150 | `00000052-00000002-00005146-7d74f9d57ef0bfe7ed354af4407d1a21` |
+
+Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a correspondência exata com cada migração não é garantida. Voltar atrás (só com autorização do Rodrigo): `npx wrangler d1 time-travel restore torneio --bookmark=<bookmark>`.
+
+**Funcionalidades em produção** (as públicas só aparecem na fase "torneio" ou na pré-visualização):
+
+- **Worker:** fase na D1; Cloudflare Access em /admin e /api/admin (perfis admin, mesa, bar); pré-visualização por cookie assinado; dados de teste (só em pre-sorteio); registo de alterações; Idempotency-Key em todas as escritas; CSP restrita também no admin.
+- **Admin** (/admin): fase, pré-visualização, dados de teste, eliminatórias (rascunho, publicar, sorteio de empates), nomes dos jogadores (editar o nome curto), registo de alterações.
+- **Mesa** (/admin/mesa):
+  - relógio no servidor, golos, autogolos, golo sem marcador, cartões, penáltis, prolongamento e desfazer;
+  - fila sem rede; com a sessão expirada, aviso com "Iniciar sessão" e a fila sai depois do login, sem duplicar;
+  - expulsões: o expulso sai da escolha e o 2.º amarelo é expulsão; suspensos assinalados.
+- **Bar** (/admin/bar):
+  - um botão por equipa; toques seguidos somam (até 20); Desfazer 10 s e Anular no histórico;
+  - fila sem rede, sessão expirada e Wake Lock; 2 colunas a partir de 600px;
+  - limites: 20 por pedido, 150 por conta em 5 min.
+- **Site do torneio:**
+  - Início (destaque, jogos, classificação, marcadores, top 3 da Taça), Jogos, Grupos (com o quadro quando publicado) e Equipas;
+  - página de cada equipa (/equipas/<slug>) e de cada jogo (/jogos/<ref>: cronologia em direto, partilhar, .ics, mapa);
+  - Taça da Cerveja (/taca-da-cerveja); direto por WebSocket; meta OG por página.
+- **Build e deploy:** `npm run build` = astro build + typecheck do Worker + testes (falha se algum falhar); o hook `.githooks/pre-push` corre o mesmo. Confirmar no painel do Workers Builds que o comando de build é `npm run build`.
+
+### Regras e decisões tomadas
+
+- **Fases:** pre-sorteio → torneio → terminado. Não há fase "sorteio" (o sorteio foi feito sem público).
+- **Grupos:** A (5 equipas, uma folga por jornada), B (4), C (4). Vitória 3, empate 1, derrota 0.
+- **Eliminatórias** (comissão, 20/12): passam 8 (3 do A, 2 do B, 2 do C e o melhor 3.º entre B e C).
+  - **Cruzamentos provisórios** (rascunho no admin, por aprovar):
+    - Q1 1.ºA × melhor 3.º; Q2 1.ºB × 3.ºA; Q3 1.ºC × 2.ºA; Q4 2.ºB × 2.ºC (sábado 26, às 19h, 20h, 21h e 22h);
+    - M1 V.Q1 × V.Q4; M2 V.Q2 × V.Q3; 3.º lugar e final no domingo 27 (horas por confirmar).
+  - Só ficam públicos quando o admin publicar. Os lugares preenchem-se só com jogos terminados.
+- **Desempates:** pontos, confronto direto (mini-liga entre as empatadas), diferença de golos, golos marcados, menos golos sofridos, fair-play e sorteio (escolhido no admin, fica no registo).
+- **Fair-play:** amarelo 1; **dois amarelos no mesmo jogo = 1 + 1 = 2** (decisão da comissão); vermelho direto 3.
+  - O 2.º amarelo é expulsão para tudo o resto: o jogador sai da escolha de golos e penáltis, cumpre suspensão no jogo seguinte e aparece "2.º amarelo · expulsão" na cronologia.
+  - No plantel conta como 2 amarelos e 0 vermelhos.
+- **Desempate por fase:** quartos e meias vão direto a penáltis; final com prolongamento 2×5 min e depois penáltis; 3.º/4.º lugar com penáltis diretos (por confirmar).
+- **Nomes curtos:** no público, na mesa e no bar só o primeiro nome e o último apelido; o nome completo só no admin.
+  - As partículas (da, de, do, das, dos, e) nunca são o apelido; a capitalização é corrigida.
+  - Colisões na mesma equipa: outro apelido e, se preciso, dois.
+  - Guardado em `jogadores.nome_curto`, editável no admin (vazio = calculado).
+- **Autorização de imagem:** confirmada pela organização a 19/12 para os 150 jogadores reais; jogadores novos entram a 0.
+- **Privacidade:**
+  - O repositório é público: nomes dos jogadores, fotos e relatórios ficam em `privado/` (fora do git).
+  - Nunca CC, NIF nem telefone; nunca nomes nem telefones dos responsáveis.
+  - Dados reais só entram por migrações ou scripts revistos pelo Rodrigo.
+- **Textos:** nunca "16 equipas", "4 grupos" nem "192" (os números vêm dos dados); "jogadores"/"atletas"; nunca preços de patrocínio; não mexer em public/regulamento.pdf.
+- **Design:** manter o aprovado; animar só transform/opacity, com "reduzir movimento"; CSP sem 'unsafe-inline'.
+
+### Processo combinado com o Rodrigo
+
+1. **Migrações na D1 de produção e push só com autorização explícita**, pedida de cada vez.
+2. **Bookmark da D1 antes** de cada migração ou escrita de dados (`npx wrangler d1 time-travel info torneio --json`).
+3. **Site público igual byte a byte** enquanto a fase não mudar:
+   - build com o relógio fixo e comparação dos hashes do dist/ (só o `_headers` pode crescer no fim, com o prefixo igual);
+   - cabeçalhos de produção comparados antes e depois.
+4. **Antes do push:** testes, typecheck (Worker e scripts das páginas), ensaio no navegador com capturas a 390 e 1440, sem erros de consola nem de CSP.
+5. **Depois do push:**
+   - build concluída;
+   - produção comparada (só mudam /api/estado e a contagem decrescente);
+   - endereços novos a 404 em pre-sorteio e admin, mesa e bar a 302;
+   - D1 com 0 acontecimentos, 0 cervejas e 0 dados de teste.
+6. **No fim de cada ensaio:** 0 acontecimentos, 0 cervejas e 0 dados de teste.
+7. Commits pequenos e separados. Para cada parte nova: plano curto, capturas e só depois push com aprovação.
+8. Quando o Rodrigo disser que trocou a fase: verificar o público (Início, Jogos, Grupos, Equipas, Regulamento) a 390 e 1440, os cabeçalhos de segurança e que o /api/torneio devolve os dados reais.
+
+### O que falta (por esta ordem)
+
+As partes A, B e C têm de estar em produção antes de segunda, 21, às 19h. A parte A já está.
+
+**B. Ficha de jogo (mesa):** migração 0011, a pedir autorização.
+- **Dados:** tabela da ficha por jogo e equipa (jogadores marcados, número da camisola só para esse jogo — por omissão o do plantel — e suspensos confirmados), com auditoria ao guardar e ao juntar.
+- **API:** `POST /api/admin/ficha` (mesa e admin) para "Guardar ficha" (substitui a da equipa) e "Outro jogador do plantel" (junta à ficha), com a mesma fila sem rede e idempotência.
+- **Comportamento:**
+  - sem ficha, funciona com o plantel inteiro (como hoje);
+  - com ficha, a escolha de golo, autogolo, cartões e penáltis mostra só a ficha, mais "Outro jogador do plantel", e o servidor recusa registos de quem não está na ficha;
+  - suspenso (vermelho direto ou 2.º amarelo no jogo anterior): aparece com "SUSPENSO" e só entra com "Marcar mesmo assim" (fica na auditoria).
+- **Página pública do jogo:** secção "Ficha de jogo" (número e nome curto); sem ficha, o plantel inteiro com a nota "Ficha de jogo ainda por entregar".
+- **Dados de teste:** as fichas de teste apagam-se com os outros dados de teste.
+- **Testes:** ficha vazia = plantel inteiro; ficha definida filtra as escolhas; "Outro jogador" junta à ficha; suspenso exige confirmação; só mesa e admin editam.
+
+**C. Classificação em direto (tipo Flashscore):** sem migração.
+- **Dados:** o /api/torneio passa a ter, por grupo, a classificação definitiva e a provisória com o resultado do momento (jogos a decorrer ou no intervalo), com os mesmos desempates.
+- **No site:**
+  - etiqueta "Em direto" e setas ↑/↓ com os lugares ganhos ou perdidos face à definitiva;
+  - as duas equipas do jogo realçadas com um ponto a pulsar (sem animação com "reduzir movimento");
+  - nota "Classificação provisória, com o resultado em direto".
+- **Onde:** Grupos, Início, página da equipa, mini-tabela da página do jogo e tabela do melhor 3.º. Atualiza pelo direto; quando o jogo termina, fica definitiva e as setas desaparecem.
+- **Eliminatórias:** os lugares continuam a usar só jogos terminados.
+- **Testes:** golo que troca posições; empate em direto; dois jogos do mesmo grupo ao mesmo tempo; desfazer um golo repõe a ordem.
+
+**D. Fotos, logótipos e páginas mais completas:** depois de segunda.
+- **Fotos:**
+  - ficheiros em `privado/fotos/<slug-da-equipa>/<numero>-<primeiro-nome>-<ultimo-apelido>.jpg` (sem número: `<primeiro-nome>-<ultimo-apelido>.jpg`; sem acentos, minúsculas; .jpg/.jpeg/.png/.heic/.webp);
+  - script que associa pelo número e confirma pelo nome, com relatório (associadas, sem correspondência, jogadores sem foto); nada é publicado sem o Rodrigo ver o relatório;
+  - processamento: orientação, corte quadrado (centrado em cima, ajustável por foto), 96/192/384 px em AVIF e WebP, sem metadados (EXIF, GPS);
+  - bucket R2 privado (pedir autorização antes de criar), servido pelo Worker em /media/… com nomes com hash e cache longa, só na fase "torneio" ou na pré-visualização;
+  - folha de prova por equipa; remover uma foto = apagar o ficheiro e correr o script.
+- **Jogador sem foto:** imagem genérica "sem foto" (silhueta simples e neutra, igual para todos, fundo claro discreto), desenhada em SVG; mostrar na folha de prova.
+- **Logótipos:**
+  - ficheiros em `privado/logos/<slug>.(png|svg)`; recorte das margens, quadrado com fundo transparente, 32/64/160 px; podem ir para o git;
+  - folha de prova com os 13 sobre fundo claro e sobre o bordô;
+  - substituem os círculos com sigla em todo o site (listas, tabelas, quadro, destaques, Equipas, Taça, mesa e bar onde couber); a sigla fica como texto alternativo e fallback; equipa sem logótipo fica com o círculo com a sigla.
+- **Imagens:** width/height (sem CLS), loading="lazy" fora do primeiro ecrã, srcset e alt com o nome curto.
+- **Página do jogo:**
+  - antes: contagem decrescente ("Começa daqui a 2 h 15 min"; no dia "Hoje às 19:30"), forma recente, posição e mini-tabela (nas eliminatórias, o percurso), melhores marcadores com foto, ficha/plantéis com foto (no telemóvel, um seletor "Equipa A | Equipa B");
+  - a decorrer: mini-placar fixo ao descer, cronologia com foto, golos e cartões lado a lado, mini-tabela em direto;
+  - terminado: marcadores com foto, classificação atualizada e próximo jogo de cada equipa;
+  - mantém: partilhar, calendário, mapa, anterior/seguinte e cronologia em direto.
+- **Página da equipa:**
+  - topo com logótipo grande, nome, grupo, posição, pontos, forma e números rápidos (golos marcados e sofridos, cartões, lugar na Taça);
+  - próximo jogo com contagem;
+  - plantel em grelha de cartões (foto, número, nome curto, golos, cartões; melhor marcador destacado; por número; 2 colunas no telemóvel, 4–5 no computador);
+  - depois, jogos e tabela do grupo; o índice de Equipas passa a ter logótipos.
+- **Verificações:**
+  - /media só serve ficheiros existentes e na fase certa;
+  - nomes de ficheiro validados; sem metadados (testar com foto com GPS);
+  - imagem "sem foto" quando falta; contagem decrescente na hora de Lisboa;
+  - Lighthouse no telemóvel (desempenho ≥ 95, CLS < 0,05);
+  - capturas a 390 e 1440 do jogo (antes, a decorrer, terminado), da equipa e do índice de Equipas.
+
+**Pormenores**
+- O registo de alterações do admin não tem nome amigável para a ação `jogadores/autoriza-imagem` (falta em `ACOES` de src/scripts/admin.ts; sugestão: "Autorização de imagem confirmada", mostrando a nota).
+- Ainda por decidir pela comissão: cruzamentos e horas de domingo, 3.º/4.º lugar, números das camisolas, confronto direto com 3 ou mais empatadas (hoje: mini-liga).
+- O site público de "Antes do sorteio" ainda diz o que dizia antes (16 equipas / 4 grupos) até à troca de fase.
+
 ## Resumo
 
 O site público continua igual ao de hoje até à troca de fase. Por trás, constrói-se a versão completa e uma área de administração, e a troca passa a ser um botão no admin, sem esperar por um push.
