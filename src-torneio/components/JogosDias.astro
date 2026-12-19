@@ -1,0 +1,178 @@
+---
+// Jogos por dia (fase "torneio"): separadores com os dias do torneio (configuração) e, em cada dia,
+// os jogos que vêm de /api/torneio. Cada jogo é o componente aprovado LinhaJogo (grelha), clonado
+// de um <template>. Dias sem jogos (ex.: eliminatórias ainda por definir): "em breve".
+import CabecalhoSeccao from '../../src/components/CabecalhoSeccao.astro';
+import LinhaJogo from '../../src/components/LinhaJogo.astro';
+import SeparadorDia from '../../src/components/SeparadorDia.astro';
+import EstadoVazio from '../../src/components/EstadoVazio.astro';
+import { torneio } from '../../src/data/torneio';
+
+interface Props {
+  titulo?: string;
+  frase?: string;
+  /** Quantas linhas de esqueleto por dia, antes de chegarem os dados. */
+  esqueleto?: number;
+}
+const { titulo = 'Jogos', frase, esqueleto = 4 } = Astro.props;
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const dias = torneio.dias.map((iso) => ({
+  iso,
+  semana: SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()],
+  numero: Number(iso.slice(8, 10)),
+}));
+---
+
+<section class="jogos-dia" aria-labelledby="titulo-jogos" data-jogos-dia>
+  <CabecalhoSeccao titulo={titulo} frase={frase} id="titulo-jogos">
+    <div slot="acao" class="separadores" role="group" aria-label="Dia">
+      {dias.map((d, i) => <SeparadorDia semana={d.semana} numero={d.numero} iso={d.iso} ativo={i === 0} descricao="de dezembro" />)}
+    </div>
+  </CabecalhoSeccao>
+  {
+    dias.map((d, i) => (
+      <ul class="lista" id={`jogos-${d.iso}`} data-painel={d.iso} hidden={i !== 0} aria-busy="true">
+        {Array.from({ length: esqueleto }, () => (
+          <li class="esqueleto" aria-hidden="true" />
+        ))}
+      </ul>
+    ))
+  }
+  <template id="modelo-jogo"><li><LinhaJogo hora="00:00" casa="—" fora="—" href="/jogos" etiqueta="Grupo X" emblemaCasa={{ sigla: '', cor: 'var(--linha)' }} emblemaFora={{ sigla: '', cor: 'var(--linha)' }} /></li></template>
+  <template id="modelo-dia-vazio"><li class="vazio-dia"><EstadoVazio texto="Jogos deste dia: em breve" detalhe="Eliminatórias: o formato é anunciado pela organização." /></li></template>
+</section>
+
+<script>
+  import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
+  import { aDecorrer, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar } from '../scripts/ui';
+
+  const raiz = document.querySelector<HTMLElement>('[data-jogos-dia]')!;
+  const botoes = [...raiz.querySelectorAll<HTMLButtonElement>('[data-separador]')];
+  const paineis = [...raiz.querySelectorAll<HTMLElement>('[data-painel]')];
+  let escolhido = false;
+  const escolher = (dia: string) => {
+    botoes.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.separador === dia)));
+    paineis.forEach((p) => (p.hidden = p.dataset.painel !== dia));
+  };
+  botoes.forEach((b) =>
+    b.addEventListener('click', () => {
+      escolhido = true;
+      escolher(b.dataset.separador!);
+    }),
+  );
+  // Hoje, se for dia de jogos (mesmo antes de chegarem os dados).
+  const hoje = diaLisboa(new Date());
+  if (botoes.some((b) => b.dataset.separador === hoje)) escolher(hoje);
+
+  function linha(j: Jogo, d: Dados, equipas: ReturnType<typeof porId<Dados['equipas'][number]>>) {
+    const li = clonar<HTMLLIElement>('modelo-jogo');
+    li.id = `jogo-${j.id}`;
+    const a = li.querySelector<HTMLAnchorElement>('a')!;
+    const casa = nomeLado(equipas, j.casa, j.casaOrigem);
+    const fora = nomeLado(equipas, j.fora, j.foraOrigem);
+    const p = placar(j);
+    const estado = j.estado === 'terminado' ? 'terminado' : aDecorrer(j) ? 'a-decorrer' : 'por-jogar';
+    a.classList.remove('por-jogar', 'a-decorrer', 'terminado');
+    a.classList.add(estado);
+    a.href = `/jogos#jogo-${j.id}`;
+    a.setAttribute(
+      'aria-label',
+      estado === 'terminado' && p
+        ? `${casa} ${p} ${fora}, terminado`
+        : estado === 'a-decorrer'
+          ? `${casa} contra ${fora}, a decorrer${p ? `, ${p}` : ''}`
+          : `${casa} contra ${fora}, às ${horaLisboa(j.inicio)}`,
+    );
+    a.querySelector('.g-hora')!.textContent = horaLisboa(j.inicio);
+    const [nc, nf] = a.querySelectorAll('.g-nome');
+    nc.textContent = casa;
+    nf.textContent = fora;
+    const [ec, ef] = a.querySelectorAll('.emblema');
+    emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
+    emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
+    const x = a.querySelector('.g-x')!;
+    x.textContent = p ?? '×';
+    x.classList.toggle('placar', !!p);
+    const et = a.querySelector('.g-etiqueta')!;
+    et.textContent = estado === 'a-decorrer' ? (j.estado === 'intervalo' ? 'Intervalo' : 'A decorrer') : etiquetaJogo(j);
+    et.classList.toggle('ao-vivo', estado === 'a-decorrer');
+    return li;
+  }
+
+  aoReceber(
+    (d) => {
+      const equipas = porId(d.equipas);
+      for (const painel of paineis) {
+        const doDia = d.jogos.filter((j) => diaLisboa(j.inicio) === painel.dataset.painel);
+        painel.replaceChildren(...(doDia.length ? doDia.map((j) => linha(j, d, equipas)) : [clonar('modelo-dia-vazio')]));
+        painel.removeAttribute('aria-busy');
+      }
+      // Sem escolha da pessoa: hoje, ou o próximo dia com jogos por terminar, ou o último dia.
+      if (!escolhido && !botoes.some((b) => b.dataset.separador === hoje)) {
+        const proximo = d.jogos.find((j) => j.estado !== 'terminado');
+        const dia = proximo ? diaLisboa(proximo.inicio) : d.jogos.length ? diaLisboa(d.jogos[d.jogos.length - 1].inicio) : null;
+        if (dia && botoes.some((b) => b.dataset.separador === dia)) escolher(dia);
+      }
+      // Link para um jogo (/jogos#jogo-12): abre o dia desse jogo.
+      const alvo = location.hash ? raiz.querySelector<HTMLElement>(`[id="${CSS.escape(location.hash.slice(1))}"]`) : null;
+      const painel = alvo?.closest<HTMLElement>('[data-painel]');
+      if (alvo && painel && !escolhido) {
+        escolher(painel.dataset.painel!);
+        alvo.scrollIntoView({ block: 'center' });
+      }
+    },
+    () => paineis.forEach((p) => mostrarErro(p)),
+  );
+</script>
+
+<style>
+  .separadores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lista {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lista[hidden] {
+    display: none;
+  }
+  .lista :global(li) {
+    scroll-margin-top: 110px;
+  }
+  .esqueleto {
+    height: 64px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .lista :global(.vazio-dia) {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 1023.98px) {
+    .jogos-dia :global(.acao) {
+      width: 100%;
+    }
+    .separadores {
+      width: 100%;
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+    .separadores :global(.separador) {
+      flex: 1;
+      min-width: 0;
+      padding: 0 4px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .lista {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+  }
+</style>

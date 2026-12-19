@@ -1,0 +1,34 @@
+---
+// Jogos (fase "torneio"): calendário por dia, com resultado, "A decorrer" ou a hora.
+import Torneio from '../layouts/Torneio.astro';
+import JogosDias from '../components/JogosDias.astro';
+import { torneio } from '../../src/data/torneio';
+---
+
+<Torneio titulo="Jogos" frase={`${torneio.diasTexto}, no ${torneio.local}.`} atual="jogos">
+  <div class="bloco" data-local={torneio.local}>
+    <JogosDias titulo="Por dia" frase="Escolhe o dia." />
+  </div>
+</Torneio>
+
+<script>
+  import { aoReceber } from '../scripts/dados';
+  import { diaLisboa } from '../scripts/ui';
+
+  const frase = document.querySelector('[data-frase]');
+  aoReceber(
+    (d) => {
+      if (!frase) return;
+      const dias = new Set(d.jogos.map((j) => diaLisboa(j.inicio))).size;
+      const local = d.jogos.find((j) => j.local)?.local ?? document.querySelector<HTMLElement>('[data-local]')?.dataset.local;
+      frase.textContent = `${d.jogos.length} jogos em ${dias} dias, no ${local}.`;
+    },
+    () => {},
+  );
+</script>
+
+<style>
+  .bloco {
+    margin-top: 32px;
+  }
+</style>

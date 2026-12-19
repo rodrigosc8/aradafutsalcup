@@ -14,7 +14,7 @@ const trocarFonte = () => ({
   name: 'trocar-fonte-torneio',
   enforce: 'pre',
   async resolveId(fonte, importador, opcoes) {
-    if (!/(^|\/)data\/fonte(\.ts)?$/.test(fonte)) return null;
+    if (!/(^|\/)fonte(\.ts)?$/.test(fonte)) return null;
     const r = await this.resolve(fonte, importador, { ...opcoes, skipSelf: true });
     return r && r.id.endsWith('/src/data/fonte.ts') ? fonteTorneio : null;
   },

@@ -309,8 +309,12 @@ describe('Pré-visualização', () => {
     expect(corpo).toContain('Pré-visualização · Torneio');
     expect(corpo).toContain('<link rel="stylesheet" href="/api/previsualizacao.css">');
     expect(comCookie.headers.get('Cache-Control')).toBe('private, no-store');
-    // A CSP continua a do site (o CSS da faixa vem de um ficheiro: 'self').
-    expect(comCookie.headers.get('Content-Security-Policy')).toBe(normal.headers.get('Content-Security-Policy'));
+    // Serve a página da fase "torneio" (/v/torneio/), com a CSP dela (a faixa vem de um ficheiro: 'self').
+    const versao = await env.ASSETS.fetch(new Request('https://aradafutsalcup.pt/v/torneio/'));
+    expect(comCookie.headers.get('Content-Security-Policy')).toBe(versao.headers.get('Content-Security-Policy'));
+    expect(comCookie.headers.get('Content-Security-Policy')).not.toContain('unsafe-inline');
+    expect(corpo).toContain('/api/torneio');
+    expect(corpoNormal).not.toContain('/api/torneio');
 
     const [nome, valor] = cookie.split('=');
     const [dados] = valor.split('.');

@@ -1,0 +1,134 @@
+---
+// Grupos (fase "torneio"): uma tabela por grupo, com o número de grupos e de equipas vindo dos dados.
+// As tabelas são o componente aprovado (TabelaGrupo), clonado de um <template> e preenchido.
+// Quadro das eliminatórias: "em breve" enquanto a comissão não definir o formato.
+import Torneio from '../layouts/Torneio.astro';
+import TabelaGrupo from '../../src/components/TabelaGrupo.astro';
+import EstadoVazio from '../../src/components/EstadoVazio.astro';
+
+const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golosMarcados: 0, golosSofridos: 0, pontos: 0 }];
+---
+
+<Torneio titulo="Grupos" frase="Classificação de cada grupo, atualizada no fim de cada jogo." atual="grupos">
+  <div class="grupos" data-grupos aria-busy="true">
+    <div class="esqueleto"></div>
+    <div class="esqueleto"></div>
+    <div class="esqueleto"></div>
+  </div>
+  <p class="desempate">
+    Vitória: 3 pontos; empate: 1; derrota: 0. Desempate por esta ordem: confronto direto, diferença de golos, golos
+    marcados, golos sofridos, fair-play e sorteio.
+  </p>
+  <section class="bloco" aria-labelledby="titulo-eliminatorias" id="finais">
+    <h2 class="titulo-seccao" id="titulo-eliminatorias">Eliminatórias</h2>
+    <div data-eliminatorias>
+      <EstadoVazio texto="Quadro das eliminatórias: em breve" detalhe="O formato é anunciado pela organização." />
+    </div>
+  </section>
+
+  <template id="modelo-grupo"><TabelaGrupo grupo="X" linhas={modelo} apurados={0} /></template>
+</Torneio>
+
+<script>
+  import { aoReceber, porId } from '../scripts/dados';
+  import { clonar, emblema, mostrarErro, substituir, textoFinal } from '../scripts/ui';
+
+  const contentor = document.querySelector('[data-grupos]')!;
+  const frase = document.querySelector('[data-frase]');
+
+  aoReceber(
+    (d) => {
+      const equipas = porId(d.equipas);
+      const tabelas = d.grupos.map((g) => {
+        const s = clonar<HTMLElement>('modelo-grupo');
+        const id = g.grupo.toLowerCase();
+        s.id = `grupo-${id}`;
+        s.setAttribute('aria-labelledby', `titulo-grupo-${id}`);
+        const h = s.querySelector('h2')!;
+        h.id = `titulo-grupo-${id}`;
+        h.textContent = `Grupo ${g.grupo}`;
+        const caption = s.querySelector('caption');
+        if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
+        const corpo = s.querySelector('tbody')!;
+        const modeloLinha = corpo.querySelector('tr')!;
+        corpo.replaceChildren(
+          ...g.linhas.map((l, i) => {
+            const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+            const e = equipas.get(l.equipa);
+            tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
+            tr.classList.remove('vago');
+            const celulas = tr.querySelectorAll('td');
+            celulas[0].textContent = String(i + 1);
+            const nome = tr.querySelector('.equipa');
+            emblema(nome?.querySelector('.emblema') ?? null, e);
+            textoFinal(nome, `${e?.nome ?? '?'}${l.porSortear ? ' *' : ''}`);
+            const dg = l.golosMarcados - l.golosSofridos;
+            const valores = [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos];
+            valores.forEach((v, k) => {
+              if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
+            });
+            return tr;
+          }),
+        );
+        return s;
+      });
+      substituir(contentor, tabelas);
+      if (frase) {
+        const n = d.equipas.filter((e) => e.grupo).length;
+        const tamanhos = d.grupos.map((g) => `${g.grupo} com ${g.linhas.length}`).join(', ').replace(/, ([^,]*)$/, ' e $1');
+        const algumEmpate = d.grupos.some((g) => g.linhas.some((l) => l.porSortear));
+        frase.textContent =
+          `${n} equipas em ${d.grupos.length} grupos (${tamanhos}). ` +
+          (algumEmpate ? '* Empate total: a ordem é decidida por sorteio.' : 'Classificação atualizada no fim de cada jogo.');
+      }
+    },
+    () => mostrarErro(contentor),
+  );
+</script>
+
+<style>
+  .grupos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 32px;
+  }
+  .esqueleto {
+    height: 296px;
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    background: var(--branco);
+  }
+  .desempate {
+    margin: 16px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+  .bloco {
+    margin-top: 48px;
+  }
+  .titulo-seccao {
+    margin: 0 0 16px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 32px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  :global(.erro-dados) {
+    margin: 0;
+    padding: 18px 20px;
+    border: 1.5px dashed var(--linha);
+    border-radius: var(--raio-linha);
+    color: var(--texto-2);
+  }
+  @media (min-width: 1024px) {
+    .grupos {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .titulo-seccao {
+      font-size: 40px;
+    }
+  }
+</style>

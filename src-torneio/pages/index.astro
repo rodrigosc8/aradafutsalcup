@@ -1,7 +1,364 @@
 ---
-import Pagina from '../../src/layouts/Pagina.astro';
+// Início (fase "torneio"). Responde primeiro a "o que se passa agora?": o jogo a decorrer, ou o
+// próximo, ou o último resultado. Depois: jogos por dia, classificação resumida, melhores
+// marcadores e as secções fixas do site (patrocinadores, 1.ª edição). Dados de /api/torneio.
+import Torneio from '../layouts/Torneio.astro';
+import JogosDias from '../components/JogosDias.astro';
+import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
+import BarraPatrocinadores from '../../src/components/BarraPatrocinadores.astro';
+import CabecalhoSeccao from '../../src/components/CabecalhoSeccao.astro';
+import CartaoGrupo from '../../src/components/CartaoGrupo.astro';
+import CartaoPrimeiraEdicao from '../../src/components/CartaoPrimeiraEdicao.astro';
+import EstadoVazio from '../../src/components/EstadoVazio.astro';
+import PilulaLink from '../../src/components/PilulaLink.astro';
+import SeccaoPatamares from '../../src/components/SeccaoPatamares.astro';
+import { torneio } from '../../src/data/torneio';
 ---
 
-<Pagina titulo="Início (torneio)" atual="inicio">
-  <p>Em construção.</p>
-</Pagina>
+<Torneio inicio>
+  <h1 class="visually-hidden">{torneio.nome}: {torneio.subtitulo}</h1>
+  <section class="faixa-destaque" aria-labelledby="rotulo-destaque">
+    <div class="destaque" data-destaque aria-live="polite">
+      <p class="rotulo" id="rotulo-destaque" data-rotulo>Jogo em destaque</p>
+      <div class="confronto">
+        <div class="lado">
+          <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
+          <p class="nome-equipa" data-casa>&nbsp;</p>
+        </div>
+        <div class="centro">
+          <p class="marcador" data-marcador>&nbsp;</p>
+          <p class="quando" data-quando>&nbsp;</p>
+        </div>
+        <div class="lado">
+          <EmblemaEquipa sigla="" neutro tamanho={72} anel={3} />
+          <p class="nome-equipa" data-fora>&nbsp;</p>
+        </div>
+      </div>
+      <p class="etiqueta" data-etiqueta>&nbsp;</p>
+      <a class="ver" href="/jogos" data-ver>Ver todos os jogos</a>
+    </div>
+  </section>
+  <BarraPatrocinadores />
+  <div class="pc">
+    <div class="contentor bloco">
+      <JogosDias />
+    </div>
+    <section class="contentor bloco" aria-labelledby="titulo-classificacao">
+      <CabecalhoSeccao titulo="Classificação" frase="Pontos de cada equipa nos grupos." id="titulo-classificacao">
+        <PilulaLink slot="acao" href="/grupos">Ver os grupos</PilulaLink>
+      </CabecalhoSeccao>
+      <div class="grupos" data-classificacao aria-busy="true">
+        {Array.from({ length: 3 }, () => <div class="esqueleto-grupo" aria-hidden="true" />)}
+      </div>
+    </section>
+    <div class="contentor bloco duas-colunas">
+      <section class="marcadores" aria-labelledby="titulo-marcadores">
+        <CabecalhoSeccao titulo="Melhores marcadores" frase="Quem mais marcou até agora." id="titulo-marcadores">
+          <PilulaLink slot="acao" href="/equipas">Equipas e plantéis</PilulaLink>
+        </CabecalhoSeccao>
+        <ol class="lista-marcadores" data-marcadores aria-busy="true"></ol>
+      </section>
+      <CartaoPrimeiraEdicao />
+    </div>
+    <SeccaoPatamares />
+  </div>
+
+  <template id="modelo-cartao-grupo"><CartaoGrupo grupo="X" href="/grupos" apurados={0} linhas={[{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, pontos: 0 }]} /></template>
+  <template id="modelo-sem-golos"><li class="sem-golos"><EstadoVazio texto="Ainda sem golos" detalhe="Os golos contam a partir do primeiro jogo." compacto /></li></template>
+</Torneio>
+
+<script>
+  import { aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
+  import { aDecorrer, clonar, diaLisboa, diaLongo, emblema, etiquetaJogo, horaLisboa, mostrarErro, nomeLado, placar, substituir, textoFinal } from '../scripts/ui';
+
+  const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
+  const classificacao = document.querySelector('[data-classificacao]')!;
+  const marcadores = document.querySelector('[data-marcadores]')!;
+
+  /** O jogo a decorrer; senão o próximo por jogar; senão o último terminado. */
+  function escolherDestaque(jogos: Jogo[]): { jogo: Jogo; rotulo: string } | null {
+    const vivo = jogos.find(aDecorrer);
+    if (vivo) return { jogo: vivo, rotulo: vivo.estado === 'intervalo' ? 'Intervalo' : 'A decorrer' };
+    const proximo = jogos.find((j) => j.estado === 'agendado');
+    if (proximo) return { jogo: proximo, rotulo: diaLisboa(proximo.inicio) === diaLisboa(new Date()) ? 'Hoje' : 'Próximo jogo' };
+    const ultimo = [...jogos].reverse().find((j) => j.estado === 'terminado');
+    return ultimo ? { jogo: ultimo, rotulo: 'Último resultado' } : null;
+  }
+
+  function desenharDestaque(d: Dados) {
+    const equipas = porId(d.equipas);
+    const e = escolherDestaque(d.jogos);
+    if (!e) return;
+    const { jogo: j, rotulo } = e;
+    destaque.classList.toggle('vivo', aDecorrer(j));
+    destaque.querySelector('[data-rotulo]')!.textContent = rotulo;
+    const [ec, ef] = destaque.querySelectorAll('.emblema');
+    emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
+    emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
+    destaque.querySelector('[data-casa]')!.textContent = nomeLado(equipas, j.casa, j.casaOrigem);
+    destaque.querySelector('[data-fora]')!.textContent = nomeLado(equipas, j.fora, j.foraOrigem);
+    destaque.querySelector('[data-marcador]')!.textContent = placar(j) ?? horaLisboa(j.inicio);
+    const dia = diaLongo(j.inicio);
+    destaque.querySelector('[data-quando]')!.textContent = placar(j) && j.estado === 'terminado' ? 'Terminado' : placar(j) ? horaLisboa(j.inicio) : dia.charAt(0).toUpperCase() + dia.slice(1);
+    destaque.querySelector('[data-etiqueta]')!.textContent = `${etiquetaJogo(j)} · ${j.local ?? 'Pavilhão de Arada'}`;
+    destaque.querySelector<HTMLAnchorElement>('[data-ver]')!.href = `/jogos#jogo-${j.id}`;
+  }
+
+  function desenharClassificacao(d: Dados) {
+    const equipas = porId(d.equipas);
+    substituir(
+      classificacao,
+      d.grupos.map((g) => {
+        const c = clonar<HTMLElement>('modelo-cartao-grupo');
+        const a = c.querySelector('h3 a')!;
+        a.setAttribute('href', `/grupos#grupo-${g.grupo.toLowerCase()}`);
+        // "Grupo X" é o primeiro texto do link (a seguir vem o texto só para leitores de ecrã).
+        const t = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+        if (t) t.textContent = `Grupo ${g.grupo}`;
+        const caption = c.querySelector('caption');
+        if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
+        const corpo = c.querySelector('tbody')!;
+        const modelo = corpo.querySelector('tr')!;
+        corpo.replaceChildren(
+          ...g.linhas.map((l, i) => {
+            const tr = modelo.cloneNode(true) as HTMLTableRowElement;
+            tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
+            tr.classList.remove('vago');
+            const td = tr.querySelectorAll('td');
+            td[0].textContent = String(i + 1);
+            const nome = tr.querySelector('.equipa');
+            emblema(nome?.querySelector('.emblema') ?? null, equipas.get(l.equipa));
+            textoFinal(nome, equipas.get(l.equipa)?.nome ?? '?');
+            td[2].textContent = String(l.jogos);
+            td[3].textContent = String(l.pontos);
+            return tr;
+          }),
+        );
+        return c;
+      }),
+    );
+  }
+
+  function desenharMarcadores(d: Dados) {
+    const equipas = porId(d.equipas);
+    const top = d.jogadores
+      .filter((j) => j.golos > 0)
+      .sort((a, b) => b.golos - a.golos || a.nome.localeCompare(b.nome, 'pt'))
+      .slice(0, 5);
+    substituir(
+      marcadores,
+      top.length
+        ? top.map((j, i) => {
+            const li = document.createElement('li');
+            const pos = document.createElement('span');
+            pos.className = 'pos';
+            pos.textContent = String(i + 1);
+            const quem = document.createElement('span');
+            quem.className = 'quem';
+            const nome = document.createElement('strong');
+            nome.textContent = j.nome;
+            const equipa = document.createElement('span');
+            equipa.textContent = `${equipas.get(j.equipa)?.nome ?? ''}${j.numero !== null ? ` · n.º ${j.numero}` : ''}`;
+            quem.append(nome, equipa);
+            const golos = document.createElement('span');
+            golos.className = 'golos';
+            golos.textContent = String(j.golos);
+            golos.setAttribute('aria-label', `${j.golos} golo${j.golos > 1 ? 's' : ''}`);
+            li.append(pos, quem, golos);
+            return li;
+          })
+        : [clonar('modelo-sem-golos')],
+    );
+  }
+
+  aoReceber(
+    (d) => {
+      desenharDestaque(d);
+      desenharClassificacao(d);
+      desenharMarcadores(d);
+    },
+    () => {
+      mostrarErro(classificacao);
+      mostrarErro(marcadores);
+    },
+  );
+</script>
+
+<style>
+  .faixa-destaque {
+    margin-top: calc(-1 * var(--nav-altura));
+    padding: calc(var(--nav-altura) + 64px) 20px 32px;
+    background: var(--bordo);
+    color: var(--branco);
+  }
+  .destaque {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 760px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .rotulo {
+    margin: 0;
+    padding: 4px 12px;
+    border-radius: var(--raio-capsula);
+    background: rgb(255 255 255 / 0.12);
+    color: var(--dourado-claro);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .destaque.vivo .rotulo {
+    background: var(--branco);
+    color: var(--destaque);
+  }
+  .confronto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    width: 100%;
+    margin-top: 20px;
+  }
+  .lado {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .nome-equipa {
+    min-height: 2.3em;
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.15;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .centro {
+    padding-top: 6px;
+  }
+  .marcador {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 48px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .quando {
+    min-height: 1.4em;
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--bordo-claro);
+  }
+  .etiqueta {
+    min-height: 1.4em;
+    margin: 14px 0 0;
+    font-size: 14px;
+    color: var(--bordo-claro);
+  }
+  .ver {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--toque);
+    margin-top: 6px;
+    color: var(--branco);
+    font-weight: 600;
+  }
+  .contentor {
+    max-width: calc(var(--max-largo) + 2 * var(--margem-largo));
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+  .bloco {
+    margin-top: 48px;
+  }
+  .grupos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 22px;
+  }
+  .esqueleto-grupo {
+    height: 232px;
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    background: var(--branco);
+  }
+  .duas-colunas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .lista-marcadores {
+    min-height: 120px;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lista-marcadores :global(li:not(.sem-golos)) {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .lista-marcadores :global(li + li) {
+    margin-top: 8px;
+  }
+  .lista-marcadores :global(.pos) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--texto-2);
+  }
+  .lista-marcadores :global(.quem) {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .lista-marcadores :global(.quem strong) {
+    font-size: 15px;
+    color: var(--texto);
+  }
+  .lista-marcadores :global(.golos) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    color: var(--bordo);
+  }
+  @media (min-width: 1024px) {
+    .faixa-destaque {
+      padding: calc(var(--nav-altura) + 56px) var(--margem-largo) 48px;
+    }
+    .nome-equipa {
+      font-size: 30px;
+    }
+    .marcador {
+      font-size: 72px;
+    }
+    .contentor {
+      padding: 0 var(--margem-largo);
+    }
+    .bloco {
+      margin-top: 72px;
+    }
+    .grupos {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .duas-colunas {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+</style>

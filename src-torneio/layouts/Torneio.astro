@@ -1,0 +1,95 @@
+---
+// Layout das páginas da fase "torneio". Os dados chegam por /api/torneio depois de a página abrir:
+// - o pedido é pré-carregado no <head> (rel=preload as=fetch) e repetido logo no início do script;
+// - a cor de cada equipa vem de /api/cores.css (classes .eq-<id>), sem atributos style;
+// - sem JavaScript, uma nota pede para o ativar e aponta para o regulamento.
+import Base from '../../src/layouts/Base.astro';
+import NavFlutuante, { type ItemNav } from '../../src/components/NavFlutuante.astro';
+import Rodape from '../../src/components/Rodape.astro';
+import { torneio } from '../../src/data/torneio';
+
+interface Props {
+  /** Título da página (sem o nome do torneio). Sem título: o Início. */
+  titulo?: string;
+  frase?: string;
+  description?: string;
+  atual?: ItemNav;
+  /** Início: a navegação fica sobre a faixa bordô e o rodapé colado. */
+  inicio?: boolean;
+}
+const { titulo, frase, description, atual, inicio = false } = Astro.props;
+---
+
+<Base title={titulo ? `${titulo} · ${torneio.nome}` : undefined} description={description ?? frase}>
+  <Fragment slot="head">
+    <link rel="preload" href="/api/torneio" as="fetch" crossorigin />
+    <link rel="stylesheet" href="/api/cores.css" />
+  </Fragment>
+  <NavFlutuante atual={atual} sobreDestaque={inicio} />
+  <noscript>
+    <p class="sem-js">
+      Ativa o JavaScript para ver os resultados. <a href={torneio.links.regulamento}>Ver o regulamento</a>
+    </p>
+  </noscript>
+  {
+    inicio ? (
+      <main>
+        <slot />
+      </main>
+    ) : (
+      <main class="pagina">
+        <header class="cabeca">
+          <h1>{titulo}</h1>
+          <p class="frase" data-frase>{frase}</p>
+        </header>
+        <slot />
+      </main>
+    )
+  }
+  <Rodape colado={inicio} />
+</Base>
+
+<style>
+  .sem-js {
+    max-width: calc(var(--max-largo) + 2 * var(--margem-largo));
+    margin: 16px auto 0;
+    padding: 14px 20px;
+    border: 1.5px dashed var(--linha);
+    border-radius: var(--raio-linha);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .sem-js a {
+    color: var(--bordo);
+    font-weight: 600;
+  }
+  .pagina {
+    max-width: calc(var(--max-largo) + 2 * var(--margem-largo));
+    margin: 0 auto;
+    padding: 24px 20px 0;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 40px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .frase {
+    max-width: 60ch;
+    min-height: 1.5em;
+    margin: 8px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+  @media (min-width: 1024px) {
+    .pagina {
+      padding: 56px var(--margem-largo) 0;
+    }
+    h1 {
+      font-size: 56px;
+    }
+  }
+</style>

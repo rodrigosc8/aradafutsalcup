@@ -1,0 +1,252 @@
+---
+// Equipas (fase "torneio"): um cartão por equipa, com o grupo, o plantel (número e nome; golos e
+// cartões quando os houver) e os jogos da equipa. Tudo vem de /api/torneio.
+import Torneio from '../layouts/Torneio.astro';
+import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
+---
+
+<Torneio titulo="Equipas" frase="As equipas, os plantéis e os jogos de cada uma." atual="cromos">
+  <nav class="atalhos" aria-label="Equipas" data-atalhos></nav>
+  <div class="equipas" data-equipas aria-busy="true">
+    {Array.from({ length: 6 }, () => <div class="esqueleto" aria-hidden="true" />)}
+  </div>
+
+  <template id="modelo-atalho"><a class="atalho" href="#"><EmblemaEquipa sigla="" neutro tamanho={30} anel={0} /><span class="visually-hidden"></span></a></template>
+  <template id="modelo-equipa">
+    <article class="equipa">
+      <header class="cabeca-equipa">
+        <EmblemaEquipa sigla="" neutro tamanho={56} anel={0} />
+        <div>
+          <h2 class="nome"></h2>
+          <p class="grupo"></p>
+        </div>
+      </header>
+      <h3 class="sub">Plantel</h3>
+      <ol class="plantel"></ol>
+      <h3 class="sub">Jogos</h3>
+      <ul class="jogos"></ul>
+    </article>
+  </template>
+</Torneio>
+
+<script>
+  import { aoReceber, porId } from '../scripts/dados';
+  import { aDecorrer, clonar, diaLisboa, emblema, horaLisboa, mostrarErro, nomeLado, substituir } from '../scripts/ui';
+
+  const contentor = document.querySelector('[data-equipas]')!;
+  const atalhos = document.querySelector('[data-atalhos]')!;
+  const frase = document.querySelector('[data-frase]');
+  const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const elemento = (tag: string, classe: string, texto: string) => {
+    const el = document.createElement(tag);
+    el.className = classe;
+    el.textContent = texto;
+    return el;
+  };
+
+  aoReceber(
+    (d) => {
+      const equipas = porId(d.equipas);
+      const ordenadas = [...d.equipas].sort((a, b) => (a.grupo ?? '').localeCompare(b.grupo ?? '') || (a.posicao ?? 0) - (b.posicao ?? 0));
+      const cartoes = ordenadas.map((e) => {
+        const c = clonar<HTMLElement>('modelo-equipa');
+        c.id = `equipa-${e.sigla.toLowerCase()}`;
+        emblema(c.querySelector('.emblema'), e);
+        c.querySelector('.nome')!.textContent = e.nome;
+        c.querySelector('.grupo')!.textContent = e.grupo ? `Grupo ${e.grupo}` : '';
+        const plantel = d.jogadores.filter((j) => j.equipa === e.id);
+        const ol = c.querySelector('.plantel')!;
+        ol.replaceChildren(
+          ...(plantel.length
+            ? plantel.map((j) => {
+                const li = document.createElement('li');
+                li.append(elemento('span', 'numero', j.numero === null ? '–' : String(j.numero)), elemento('span', 'jogador', j.nome));
+                const extra = [j.golos ? `${j.golos} golo${j.golos > 1 ? 's' : ''}` : '', j.amarelos ? `${j.amarelos} amarelo${j.amarelos > 1 ? 's' : ''}` : '', j.vermelhos ? `${j.vermelhos} vermelho${j.vermelhos > 1 ? 's' : ''}` : '']
+                  .filter(Boolean)
+                  .join(' · ');
+                if (extra) li.append(elemento('span', 'extra', extra));
+                return li;
+              })
+            : [elemento('li', 'vazio', 'Plantel por publicar.')]),
+        );
+        const jogos = d.jogos.filter((j) => j.casa === e.id || j.fora === e.id);
+        c.querySelector('.jogos')!.replaceChildren(
+          ...jogos.map((j) => {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = `/jogos#jogo-${j.id}`;
+            const adv = j.casa === e.id ? nomeLado(equipas, j.fora, j.foraOrigem) : nomeLado(equipas, j.casa, j.casaOrigem);
+            const dia = new Date(`${diaLisboa(j.inicio)}T12:00:00Z`);
+            const quando = `${DIAS[dia.getUTCDay()]} ${dia.getUTCDate()}, ${horaLisboa(j.inicio)}`;
+            let resultado = '';
+            if (j.golos) {
+              const [m, s] = j.casa === e.id ? j.golos : [j.golos[1], j.golos[0]];
+              resultado = `${m}–${s}`;
+            }
+            a.append(
+              elemento('span', 'quando', quando),
+              elemento('span', 'adversario', `${j.casa === e.id ? '' : '@ '}${adv}`),
+              elemento('span', `resultado${aDecorrer(j) ? ' ao-vivo' : ''}`, aDecorrer(j) ? `${resultado} · a decorrer` : resultado),
+            );
+            li.append(a);
+            return li;
+          }),
+        );
+        return c;
+      });
+      substituir(contentor, cartoes);
+      atalhos.replaceChildren(
+        ...ordenadas.map((e) => {
+          const a = clonar<HTMLAnchorElement>('modelo-atalho');
+          a.href = `#equipa-${e.sigla.toLowerCase()}`;
+          a.title = e.nome;
+          emblema(a.querySelector('.emblema'), e);
+          a.querySelector('.visually-hidden')!.textContent = e.nome;
+          return a;
+        }),
+      );
+      if (frase) frase.textContent = `${d.equipas.length} equipas e ${d.jogadores.length} jogadores. Toca numa equipa para ir ao plantel.`;
+      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    },
+    () => mostrarErro(contentor),
+  );
+</script>
+
+<style>
+  .atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 44px;
+    margin-top: 20px;
+  }
+  .atalhos :global(.atalho) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--toque);
+    height: var(--toque);
+    border-radius: 50%;
+  }
+  .atalhos :global(.atalho:focus-visible) {
+    outline: 2px solid var(--bordo);
+    outline-offset: 2px;
+  }
+  .equipas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 24px;
+  }
+  .esqueleto {
+    height: 520px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .equipas :global(.equipa) {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+    scroll-margin-top: 110px;
+  }
+  .equipas :global(.cabeca-equipa) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .equipas :global(.nome) {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+  .equipas :global(.grupo) {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .equipas :global(.sub) {
+    margin: 18px 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--texto-2);
+  }
+  .equipas :global(.plantel),
+  .equipas :global(.jogos) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .equipas :global(.plantel li) {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 0;
+    border-top: 1px solid var(--linha);
+    font-size: 15px;
+  }
+  .equipas :global(.numero) {
+    flex: none;
+    width: 2ch;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 17px;
+    text-align: right;
+    color: var(--bordo);
+  }
+  .equipas :global(.jogador) {
+    flex: 1;
+    min-width: 0;
+  }
+  .equipas :global(.extra) {
+    flex: none;
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .equipas :global(.vazio) {
+    color: var(--texto-2);
+  }
+  .equipas :global(.jogos a) {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: var(--toque);
+    border-top: 1px solid var(--linha);
+    color: inherit;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .equipas :global(.jogos a:hover .adversario) {
+    text-decoration: underline;
+  }
+  .equipas :global(.quando) {
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .equipas :global(.resultado) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+  }
+  .equipas :global(.ao-vivo) {
+    color: var(--destaque);
+  }
+  @media (min-width: 768px) {
+    .equipas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1200px) {
+    .equipas {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>
