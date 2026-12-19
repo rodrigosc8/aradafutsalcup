@@ -11,6 +11,7 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
   frase="Cada cerveja comprada no bar conta 1 ponto para a equipa que o cliente apoia."
   description="Classificação da Taça da Cerveja da Abílio Pinto Futsal Cup: 1 cerveja = 1 ponto para a equipa que apoias."
 >
+  <div class="grelha">
   <section class="taca" aria-labelledby="t-classificacao">
     <h2 id="t-classificacao" class="visually-hidden">Classificação</h2>
     <p class="atualizado" data-atualizado aria-live="polite"></p>
@@ -28,6 +29,7 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
     </ul>
     <a class="ligacao" href="/regulamento#taca-da-cerveja">Ver no regulamento</a>
   </section>
+  </div>
 
   <template id="modelo-linha-taca">
     <li>
@@ -160,10 +162,18 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
     color: var(--bordo);
     font-weight: 700;
   }
+  /* Computador: as regras numa coluna à direita da tabela (ficam à vista ao descer). */
   @media (min-width: 1024px) {
-    .taca,
+    .grelha {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 32px;
+      align-items: start;
+    }
     .regras {
-      max-width: 760px;
+      position: sticky;
+      top: 120px;
+      margin-top: 52px;
     }
     .tabela :global(li:not(.esqueleto)) {
       padding: 10px 20px;
