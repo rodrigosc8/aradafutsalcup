@@ -99,6 +99,8 @@ async function enviarFila() {
   let fim: FimEnvio;
   try {
     fim = await enviarPedidos(fila, {
+      pedir: pedidoAdmin,
+      semSessao,
       caminho: () => '/api/admin/cervejas',
       saiu: () => {
         semRede = false;

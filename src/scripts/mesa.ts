@@ -152,6 +152,8 @@ async function enviarFila() {
   let fim: FimEnvio;
   try {
     fim = await enviarPedidos(fila, {
+      pedir: pedidoAdmin,
+      semSessao,
       caminho: (p) => (p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos'),
       saiu: () => {
         semRede = false;

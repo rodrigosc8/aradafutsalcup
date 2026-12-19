@@ -5,7 +5,8 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enviarPedidos, type ItemFila } from '../src/scripts/fila';
+import { enviarPedidos, semSessao, type ItemFila } from '../src/scripts/fila';
+
 import { ORIGEM, darPerfil, jwt, pedir, simularAccess } from './ajuda';
 import { MIGRACOES_DE_DADOS } from './preparar';
 
@@ -82,7 +83,7 @@ const ECRAS: Ecra[] = [
 
 describe.each(ECRAS)('Sessão expirada: $nome', (ecra) => {
   const enviar = (fila: ItemFila[], fazer: (c: string, i: RequestInit) => Promise<Response>, recusados: string[] = []) =>
-    enviarPedidos(fila, { caminho: () => ecra.caminho, saiu: () => {}, recusado: (e) => recusados.push(e), pedir: fazer });
+    enviarPedidos(fila, { caminho: () => ecra.caminho, saiu: () => {}, recusado: (e) => recusados.push(e), pedir: fazer, semSessao });
 
   it.each(['401', '403', 'redirecionamento'] as const)('%s: os registos ficam na fila e saem uma só vez depois do login', async (perdida) => {
     const nav = navegador(ecra.email);
@@ -126,7 +127,7 @@ describe('Fila do bar', () => {
     const k = chave();
     let t = 1_000;
     const fila: ItemFila[] = [{ id: k, corpo: { chave: k, equipa_id: jogo.casa, quantidade: 2 }, ateMs: 2_000 }];
-    const opcoes = { caminho: () => '/api/admin/cervejas', saiu: () => {}, recusado: () => {}, pedir: nav.fazer, agora: () => t };
+    const opcoes = { caminho: () => '/api/admin/cervejas', saiu: () => {}, recusado: () => {}, pedir: nav.fazer, semSessao, agora: () => t };
     expect(await enviarPedidos(fila, opcoes)).toEqual({ motivo: 'esperar', esperarMs: 1_050 });
     expect(nav.estado.pedidos).toBe(0);
     t = 2_500;

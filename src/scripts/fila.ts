@@ -5,7 +5,10 @@
 // - 'sessao': sessão do Access expirada (redirecionamento, 401 ou 403): fica na fila até ao login;
 // - 'esperar': servidor ocupado (429, pedido igual ainda em curso) ou registo ainda a juntar toques.
 // Um registo recusado (ex.: jogo terminado) sai da fila e o ecrã mostra o erro.
-import { pedidoAdmin, semSessao } from './sessao';
+
+/** A resposta diz que a sessão do Access acabou (redirecionamento para o login, 401 ou 403)? */
+export const semSessao = (r: Response) =>
+  r.type === ('opaqueredirect' as Response['type']) || r.redirected || r.status === 0 || r.status === 401 || r.status === 403;
 
 export interface ItemFila {
   id: string;
@@ -19,14 +22,15 @@ export interface OpcoesEnvio<P extends ItemFila> {
   saiu: () => void;
   /** Registo recusado pelo servidor (sai da fila). */
   recusado: (erro: string) => void;
-  /** Só para os testes (por omissão, o fetch do admin sem seguir redirecionamentos). */
-  pedir?: (caminho: string, init: RequestInit) => Promise<Response>;
+  /** O pedido (nos ecrãs: pedidoAdmin, sem seguir redirecionamentos; nos testes: o Worker). */
+  pedir: (caminho: string, init: RequestInit) => Promise<Response>;
+  /** A resposta diz que a sessão do Access acabou (semSessao). */
+  semSessao: (r: Response) => boolean;
   agora?: () => number;
 }
 export type FimEnvio = { motivo: 'vazia' | 'sem-rede' | 'sessao' | 'esperar'; esperarMs?: number };
 
 export async function enviarPedidos<P extends ItemFila>(fila: P[], o: OpcoesEnvio<P>): Promise<FimEnvio> {
-  const pedir = o.pedir ?? pedidoAdmin;
   const agora = o.agora ?? Date.now;
   while (fila.length) {
     const p = fila[0];
@@ -34,7 +38,7 @@ export async function enviarPedidos<P extends ItemFila>(fila: P[], o: OpcoesEnvi
     p.ateMs = undefined;
     let r: Response;
     try {
-      r = await pedir(o.caminho(p), {
+      r = await o.pedir(o.caminho(p), {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -48,9 +52,9 @@ export async function enviarPedidos<P extends ItemFila>(fila: P[], o: OpcoesEnvi
       return { motivo: 'sem-rede' };
     }
     // Sessão expirada: fica na fila (nada se perde); sai depois do login, sem duplicar.
-    if (semSessao(r)) return { motivo: 'sessao' };
+    if (o.semSessao(r)) return { motivo: 'sessao' };
     if (r.status >= 500) return { motivo: 'sem-rede' };
-    if (r.status === 429 || (r.status === 409 && (await r.clone().json().catch(() => ({}))).erro === 'Este pedido ainda está a ser tratado.')) {
+    if (r.status === 429 || (r.status === 409 && ((await r.clone().json().catch(() => ({}))) as { erro?: string }).erro === 'Este pedido ainda está a ser tratado.')) {
       return { motivo: 'esperar' };
     }
     if (r.status >= 400) {
