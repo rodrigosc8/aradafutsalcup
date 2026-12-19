@@ -14,10 +14,10 @@ INSERT INTO equipas (ref, nome, sigla, cor, grupo, posicao_grupo) VALUES
   ('B1', 'Desportivo Ressaca', 'DRS', '#F4F4F4', 'B', 1),
   ('B2', 'Nagana FC', 'NAG', '#2F80ED', 'B', 2),
   ('B3', 'Campo Grande FC', 'CGF', '#0D2F6E', 'B', 3),
-  ('B4', 'G.D.C.Guilhovai', 'GDC', '#2B2B2B', 'B', 4),
+  ('B4', 'G.D.C. Guilhovai', 'GDC', '#2B2B2B', 'B', 4),
   ('C1', 'Legacy FC', 'LEG', '#111111', 'C', 1),
-  ('C2', 'D Henrique', 'DHE', '#FFFFFF', 'C', 2),
-  ('C3', 'CansadosFC', 'CAN', '#2E8B57', 'C', 3),
+  ('C2', 'D. Henrique', 'DHE', '#FFFFFF', 'C', 2),
+  ('C3', 'Cansados FC', 'CAN', '#2E8B57', 'C', 3),
   ('C4', 'Squadra Tuga by Just Club', 'SQT', '#C8102E', 'C', 4);
 
 INSERT INTO jogos (ref, fase, grupo, jornada, inicio, casa_id, fora_id) VALUES

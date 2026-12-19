@@ -21,6 +21,8 @@ EQUIPAS = {
     'Arada Atlético Clube': 'A1', 'SoccerBock': 'A2', 'Peixaria Cardoso': 'A3', 'FC Ortiz Haircuts': 'A4',
     'Últimos do Bar': 'A5', 'Desportivo Ressaca': 'B1', 'Nagana FC': 'B2', 'Campo Grande FC': 'B3',
     'G.D.C.Guilhovai': 'B4', 'Legacy FC': 'C1', 'D Henrique': 'C2', 'CansadosFC': 'C3',
+    # Nomes oficiais (corrigidos a 19/12), também aceites na coluna da equipa.
+    'G.D.C. Guilhovai': 'B4', 'D. Henrique': 'C2', 'Cansados FC': 'C3',
     'Squadra Tuga by Just Club': 'C4',
 }
 MAX_POR_EQUIPA = 12  # regulamento
