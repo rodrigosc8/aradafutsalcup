@@ -29,6 +29,8 @@ interface Evento {
   minuto: number | null;
   anulado: boolean;
   porEnviar?: boolean;
+  /** Vermelho por 2.º amarelo (o servidor converte o 2.º amarelo do mesmo jogador). */
+  segundoAmarelo?: boolean;
 }
 interface DadosJogo {
   agora: number;
@@ -258,6 +260,30 @@ function penaltis(v: Vista): [number, number] | null {
 
 const equipaPorId = (id: number | null) => servidor?.equipas.find((e) => e.id === id);
 const jogadorPorId = (id: number | null) => servidor?.jogadores.find((j) => j.id === id);
+/**
+ * Cartões deste jogo (sem os anulados; com os que ainda estão por enviar): quem já tem amarelo, quem
+ * foi expulso (vermelho ou 2.º amarelo) e quais os amarelos por enviar que são o 2.º (o servidor
+ * regista-os como expulsão). Um vermelho anulado deixa de contar: o jogador volta à escolha.
+ */
+function cartoes(v: Vista | null) {
+  const comAmarelo = new Set<number>();
+  const expulsos = new Set<number>();
+  const segundos = new Set<Evento>();
+  for (const e of v?.eventos ?? []) {
+    if (e.anulado || e.jogador === null) continue;
+    if (e.tipo === 'vermelho') expulsos.add(e.jogador);
+    else if (e.tipo === 'amarelo') {
+      if (comAmarelo.has(e.jogador)) {
+        segundos.add(e);
+        expulsos.add(e.jogador);
+      } else comAmarelo.add(e.jogador);
+    }
+  }
+  return { comAmarelo, expulsos, segundos };
+}
+const SEGUNDO_AMARELO = '2.º amarelo · expulsão';
+const nomeEvento = (e: Evento, segundos: Set<Evento>) => (e.segundoAmarelo || segundos.has(e) ? SEGUNDO_AMARELO : NOMES_TIPO[e.tipo]);
+
 const nomeJogador = (j: Jogador | undefined) => (j ? `${j.numero !== null ? `n.º ${j.numero} ` : ''}${j.nome}` : '');
 
 /** Cor de texto (branco ou escuro) com mais contraste sobre a cor da equipa. */
@@ -383,6 +409,7 @@ function desenhar() {
 
   // Cronologia (mais recente primeiro).
   const lista = [...v.eventos].reverse();
+  const { segundos } = cartoes(v);
   $('[data-sem-eventos]').hidden = lista.length > 0;
   $('[data-cronologia]').replaceChildren(
     ...lista.map((e) => {
@@ -395,7 +422,7 @@ function desenhar() {
       oque.className = 'o-que';
       const eq = equipaPorId(e.equipa);
       const favor = e.tipo === 'autogolo' ? equipaPorId(e.equipa === j.casa ? j.fora : j.casa) : undefined;
-      oque.textContent = `${NOMES_TIPO[e.tipo]} · ${favor ? `a favor de ${favor.sigla}` : eq?.sigla ?? ''}`;
+      oque.textContent = `${nomeEvento(e, segundos)} · ${favor ? `a favor de ${favor.sigla}` : eq?.sigla ?? ''}`;
       const det = document.createElement('small');
       det.textContent = [nomeJogador(jogadorPorId(e.jogador)), e.anulado ? 'anulado' : ''].filter(Boolean).join(' · ');
       if (e.porEnviar) {
@@ -458,7 +485,10 @@ function registar(tipo: Tipo, equipa: Equipa, jogador: Jogador | null, aFavor?: 
     corpo: { chave, jogo_id: servidor.jogo.id, tipo, equipa_id: equipa.id, jogador_id: jogador?.id ?? null, minuto },
   });
   const quem = jogador ? ` · ${nomeJogador(jogador)}` : '';
-  mostrarToast(`${NOMES_TIPO[tipo]} ${aFavor ? `a favor de ${aFavor.sigla}` : equipa.sigla}${minuto !== null ? ` · ${minuto}'` : ''}${quem}`, () =>
+  // 2.º amarelo do mesmo jogador: a mesa avisa (o servidor regista a expulsão).
+  const segundo = tipo === 'amarelo' && jogador !== null && cartoes(v).comAmarelo.has(jogador.id);
+  if (segundo) avisar(`2.º amarelo: expulsão · ${nomeJogador(jogador)}`);
+  mostrarToast(`${segundo ? '2.º amarelo: expulsão ·' : NOMES_TIPO[tipo]} ${aFavor ? `a favor de ${aFavor.sigla}` : equipa.sigla}${minuto !== null ? ` · ${minuto}'` : ''}${quem}`, () =>
     anular({ chave, tipo, equipa: equipa.id, jogador: jogador?.id ?? null, minuto, anulado: false }),
   );
 }
@@ -486,9 +516,12 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   $('[data-folha-titulo]').textContent = aFavor ? `Autogolo a favor de ${aFavor.sigla}` : `${NOMES_TIPO[tipo]} · ${equipa.sigla}`;
   $('[data-folha-nota]').textContent = aFavor ? `Quem marcou na própria baliza (${equipa.nome})?` : `Toca no jogador do ${equipa.nome}.`;
   const suspensos = new Set(servidor.suspensos);
+  const { comAmarelo, expulsos } = cartoes(vista());
+  // Expulsos neste jogo: não marcam nem batem penáltis (não aparecem); nos cartões, aparecem desativados.
+  const cartao = tipo === 'amarelo' || tipo === 'vermelho';
   $('[data-folha-jogadores]').replaceChildren(
     ...servidor.jogadores
-      .filter((j) => j.equipa === equipa.id)
+      .filter((j) => j.equipa === equipa.id && (cartao || !expulsos.has(j.id)))
       .map((j) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -500,11 +533,16 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
         nome.className = 'nome-j';
         nome.textContent = j.nome;
         b.append(n, nome);
-        if (suspensos.has(j.id)) {
+        const marca = expulsos.has(j.id) ? 'EXPULSO' : suspensos.has(j.id) ? 'SUSPENSO' : tipo === 'amarelo' && comAmarelo.has(j.id) ? '2.º AMARELO' : null;
+        if (marca) {
           const s = document.createElement('span');
           s.className = 'susp';
-          s.textContent = 'SUSPENSO';
+          s.textContent = marca;
           b.append(s);
+        }
+        if (expulsos.has(j.id)) {
+          b.disabled = true;
+          b.classList.add('suspenso');
         }
         b.addEventListener('click', () => {
           folha.close();
@@ -539,12 +577,13 @@ function abrirFim() {
   const casa = equipaPorId(j.casa);
   const fora = equipaPorId(j.fora);
   $('[data-fim-resultado]').textContent = `${casa?.sigla} ${gc}–${gf} ${fora?.sigla}`;
+  const { segundos } = cartoes(v);
   const linhas = v.eventos
     .filter((e) => !e.anulado && e.tipo !== 'penalti-falhado')
     .map((e) => {
       const p = document.createElement('p');
       const favor = e.tipo === 'autogolo' ? equipaPorId(e.equipa === j.casa ? j.fora : j.casa) : undefined;
-      p.textContent = `${e.minuto !== null ? `${e.minuto}' ` : ''}${NOMES_TIPO[e.tipo]} · ${favor ? `a favor de ${favor.sigla}` : equipaPorId(e.equipa)?.sigla ?? ''}${e.jogador ? ` · ${nomeJogador(jogadorPorId(e.jogador))}` : ''}`;
+      p.textContent = `${e.minuto !== null ? `${e.minuto}' ` : ''}${nomeEvento(e, segundos)} · ${favor ? `a favor de ${favor.sigla}` : equipaPorId(e.equipa)?.sigla ?? ''}${e.jogador ? ` · ${nomeJogador(jogadorPorId(e.jogador))}` : ''}`;
       return p;
     });
   if (pen) {
