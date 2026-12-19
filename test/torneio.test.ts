@@ -156,6 +156,23 @@ describe('Classificação: desempates', () => {
     expect(sorteado.map((x) => x.equipa).slice(0, 2)).toEqual([2, 1]);
     expect(sorteado[0].porSortear).toBeUndefined();
   });
+
+  it('fair-play: dois amarelos no mesmo jogo contam 1 + 1 (não como vermelho); vermelho direto conta 3', () => {
+    const jogos = [j(1, 1, 2, [1, 1]), j(2, 3, 4, [0, 0])];
+    const g = () => jogos.map((x) => ({ ...x, golos: [...x.golos] as [number, number] }));
+    const ev = (jogo: number, tipo: string, equipa: number, segundo = 0) => ({ jogo_id: jogo, tipo, equipa_id: equipa, jogador_id: 10 * equipa, segundo_amarelo: segundo });
+    // 1: amarelo + 2.º amarelo (expulsão) = 2; 2: vermelho direto = 3. Tudo o resto igual: 1 passa à frente.
+    const cartoes = new Map([
+      [1, [ev(1, 'amarelo', 1), ev(1, 'vermelho', 1, 1), ev(1, 'vermelho', 2)]],
+      // 3: três amarelos (3) contra 4: dois amarelos com expulsão (2): 4 passa à frente de 3.
+      [2, [ev(2, 'amarelo', 3), ev(2, 'amarelo', 3), ev(2, 'amarelo', 3), ev(2, 'amarelo', 4), ev(2, 'vermelho', 4, 1)]],
+    ]);
+    const l = classificar(eq, g(), cartoes, null);
+    const fp = new Map(l.map((x) => [x.equipa, x.fairPlay]));
+    expect([fp.get(1), fp.get(2), fp.get(3), fp.get(4)]).toEqual([2, 3, 3, 2]);
+    // 1–1 (mais golos marcados) à frente de 0–0; dentro de cada par, decide o fair-play.
+    expect(l.map((x) => x.equipa)).toEqual([1, 2, 4, 3]);
+  });
 });
 
 describe('GET /api/cores.css', () => {

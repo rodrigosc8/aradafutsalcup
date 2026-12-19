@@ -7,8 +7,8 @@
 // - penalti-marcado / penalti-falhado são do desempate por penáltis (eliminatórias): não são golos.
 // Classificação: só os jogos terminados. Vitória 3, empate 1, derrota 0. Desempate, pela ordem do
 // regulamento: pontos, confronto direto (mini-liga entre as equipas empatadas em pontos),
-// diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho 3;
-// menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
+// diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho direto 3;
+// o 2.º amarelo no mesmo jogo é expulsão mas conta como amarelo: 1 + 1; menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
 // linha fica marcada como empate por decidir).
 import * as v from 'valibot';
 import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
@@ -96,7 +96,12 @@ interface Evento {
   tipo: string;
   equipa_id: number | null;
   jogador_id: number | null;
+  /** 1 num vermelho por 2.º amarelo: expulsão, mas conta como amarelo (fair-play e estatísticas). */
+  segundo_amarelo?: number;
 }
+/** Cartão para as contas: o 2.º amarelo (guardado como vermelho, por ser expulsão) conta como amarelo. */
+const cartao = (e: Pick<Evento, 'tipo' | 'segundo_amarelo'>) =>
+  e.tipo === 'amarelo' || (e.tipo === 'vermelho' && e.segundo_amarelo) ? 'amarelo' : e.tipo === 'vermelho' ? 'vermelho' : null;
 
 /** Filtro das linhas de teste: o público só vê dados reais; a pré-visualização vê também os de teste. */
 const filtro = (comTeste: boolean) => (comTeste ? '' : ' AND teste = 0');
@@ -127,7 +132,7 @@ export async function lerTorneioCompleto(
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
-      `SELECT e.jogo_id, e.tipo, e.equipa_id, e.jogador_id FROM eventos e
+      `SELECT e.jogo_id, e.tipo, e.equipa_id, e.jogador_id, e.segundo_amarelo FROM eventos e
        WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
     ),
@@ -171,8 +176,8 @@ export async function lerTorneioCompleto(
     if (e.jogador_id === null) continue;
     const s = estat.get(e.jogador_id) ?? { golos: 0, amarelos: 0, vermelhos: 0 };
     if (e.tipo === 'golo') s.golos++;
-    else if (e.tipo === 'amarelo') s.amarelos++;
-    else if (e.tipo === 'vermelho') s.vermelhos++;
+    else if (cartao(e) === 'amarelo') s.amarelos++;
+    else if (cartao(e) === 'vermelho') s.vermelhos++;
     estat.set(e.jogador_id, s);
   }
   const jogadores = (jg.results as unknown as Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'>[]).map((p) => ({
@@ -294,8 +299,9 @@ export function classificar(
     for (const e of porJogo.get(j.id) ?? []) {
       const l = e.equipa_id === null ? undefined : linha.get(e.equipa_id);
       if (!l) continue;
-      if (e.tipo === 'amarelo') l.fairPlay += 1;
-      else if (e.tipo === 'vermelho') l.fairPlay += 3;
+      // Fair-play (decisão da comissão): amarelo 1; dois amarelos no mesmo jogo 1 + 1; vermelho direto 3.
+      if (cartao(e) === 'amarelo') l.fairPlay += 1;
+      else if (cartao(e) === 'vermelho') l.fairPlay += 3;
     }
   }
 

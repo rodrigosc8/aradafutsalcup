@@ -105,7 +105,8 @@ export async function registarEvento(
           : 'Esse jogador foi expulso neste jogo (cartão vermelho): não pode marcar nem bater penáltis.',
       );
     }
-    // 2.º amarelo no mesmo jogo: expulsão (fica como vermelho, marcado como 2.º amarelo).
+    // 2.º amarelo no mesmo jogo: expulsão (fica como vermelho, marcado como 2.º amarelo, para a escolha
+    // e a suspensão); no fair-play e no plantel conta como amarelo (decisão da comissão).
     if (d.tipo === 'amarelo' && (c?.amarelos ?? 0) >= 1) {
       tipo = 'vermelho';
       segundoAmarelo = 1;

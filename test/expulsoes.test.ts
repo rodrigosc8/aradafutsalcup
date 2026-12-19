@@ -1,6 +1,7 @@
 // Expulsões na mesa: um jogador com vermelho (não anulado) no jogo não marca nem bate penáltis; o
 // 2.º amarelo do mesmo jogador no mesmo jogo fica registado como expulsão (vermelho, "2.º amarelo")
-// e conta como vermelho no fair-play; se o vermelho for anulado, o jogador volta.
+// — expulsão e suspensão, mas no fair-play e no plantel conta como amarelo (1 + 1); se o vermelho for
+// anulado, o jogador volta.
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,7 +75,7 @@ describe('Expulsões', () => {
     expect((await evento('penalti-marcado', c.outro, { jogo: elim })).status).toBe(201);
   });
 
-  it('2.º amarelo no mesmo jogo: expulsão registada como vermelho (2.º amarelo), fair-play como vermelho', async () => {
+  it('2.º amarelo no mesmo jogo: expulsão (fora da escolha, suspensão), mas conta 1 + 1 no fair-play e no plantel', async () => {
     expect((await evento('amarelo', c.jogador)).status).toBe(201);
     const r = await evento('amarelo', c.jogador);
     expect(r.status).toBe(201);
@@ -111,8 +112,20 @@ describe('Expulsões', () => {
       jogadores: { id: number; amarelos: number; vermelhos: number }[];
     };
     const linha = t.grupos.flatMap((g) => g.linhas).find((l) => l.equipa === c.casa)!;
-    expect(linha.fairPlay).toBe(4);
-    expect(t.jogadores.find((j) => j.id === c.jogador)).toMatchObject({ amarelos: 1, vermelhos: 1 });
+    // Decisão da comissão: dois amarelos no mesmo jogo contam 1 + 1 (não como vermelho).
+    expect(linha.fairPlay).toBe(2);
+    expect(t.jogadores.find((j) => j.id === c.jogador)).toMatchObject({ amarelos: 2, vermelhos: 0 });
+
+    // Expulsão para tudo o resto: suspenso no jogo seguinte da equipa.
+    const seguinte = (await env.DB.prepare(
+      'SELECT id FROM jogos WHERE (casa_id = ?1 OR fora_id = ?1) AND inicio > (SELECT inicio FROM jogos WHERE id = ?2) AND teste = 0 ORDER BY inicio LIMIT 1',
+    )
+      .bind(c.casa, c.jogo)
+      .first<{ id: number }>())!.id;
+    const mesaSeguinte = (await (
+      await pedir(`/api/admin/mesa?jogo=${seguinte}`, { headers: { 'Cf-Access-Jwt-Assertion': await jwt(MESA) } })
+    ).json()) as { suspensos: number[] };
+    expect(mesaSeguinte.suspensos).toContain(c.jogador);
   });
 
   it('vermelho anulado: o jogador volta (marca e pode levar cartões)', async () => {
