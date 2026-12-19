@@ -37,7 +37,8 @@ export function desenharCartao(raiz: HTMLElement, j: Jogo, equipas: Map<number, 
   else {
     largarMinuto(quando);
     const pen = penaltisTexto(j);
-    quando.textContent = j.estado === 'terminado' ? `Terminado${pen ? `\n${pen}` : ''}` : dia.charAt(0).toUpperCase() + dia.slice(1);
+    // Terminado: o estado já está na etiqueta de cima; por baixo, só os penáltis (se houve).
+    quando.textContent = j.estado === 'terminado' ? (pen ?? '') : dia.charAt(0).toUpperCase() + dia.slice(1);
   }
   raiz.querySelector('[data-etiqueta]')!.textContent = `${etiqueta} · ${j.local ?? 'Pavilhão de Arada'}`;
   // No fim: a largura das colunas dos nomes depende do que ficou no centro.

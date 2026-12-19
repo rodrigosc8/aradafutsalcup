@@ -84,6 +84,22 @@ const { titulo, frase, description, atual, inicio = false, faixa = false } = Ast
     font-weight: 600;
     color: var(--texto-2);
   }
+  /* Cartões (cronologia do jogo e plantel da equipa): os mesmos quadradinhos em todo o site. */
+  :global(:root) {
+    --cartao-amarelo: #f2c12e;
+    --cartao-vermelho: #d9363e;
+  }
+  :global(.quadrado-cartao) {
+    display: inline-block;
+    width: 10px;
+    height: 14px;
+    border-radius: 2px;
+    background: var(--cartao-amarelo);
+    vertical-align: middle;
+  }
+  :global(.quadrado-cartao.vermelho) {
+    background: var(--cartao-vermelho);
+  }
   /* Nome de equipa com link para a página dela: o mesmo aspeto do texto, sublinhado ao passar. */
   :global(.ligacao-equipa) {
     color: inherit;

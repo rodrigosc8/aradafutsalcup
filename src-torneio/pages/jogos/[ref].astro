@@ -86,6 +86,7 @@ export function getStaticPaths() {
     equipa: number | null;
     jogador: number | null;
     minuto: number | null;
+    segundoAmarelo?: true;
   }
 
   const caminho = location.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
@@ -213,8 +214,8 @@ export function getStaticPaths() {
             emb.classList.remove('neutro');
             emb.classList.add(`eq-${e.id}`);
           }
-          li.querySelector('.marca')!.className = `marca ${MARCA[a.tipo]}`;
-          li.querySelector('.tipo')!.textContent = TIPOS[a.tipo];
+          li.querySelector('.marca')!.className = `marca ${a.segundoAmarelo ? 'segundo-amarelo' : MARCA[a.tipo]}`;
+          li.querySelector('.tipo')!.textContent = a.segundoAmarelo ? '2.º amarelo · expulsão' : TIPOS[a.tipo];
           li.querySelector('.quem')!.textContent = quem(a, d, equipas);
           return [...separador, li];
         })
@@ -248,7 +249,7 @@ export function getStaticPaths() {
         for (const a of golos) {
           const paraEsta = a.tipo === 'autogolo' ? a.equipa !== id : a.equipa === id;
           if (!paraEsta) continue;
-          const nome = a.tipo === 'golo-sem-marcador' ? 'Sem marcador registado' : `${quem(a, d, equipas)}${a.tipo === 'autogolo' ? ' (autogolo)' : ''}`;
+          const nome = a.tipo === 'golo-sem-marcador' ? 'Sem marcador registado' : a.tipo === 'autogolo' ? `${quem({ ...a, tipo: 'golo' }, d, equipas)}, autogolo` : quem(a, d, equipas);
           contagem.set(nome, (contagem.get(nome) ?? 0) + 1);
         }
         ul.replaceChildren(
@@ -471,14 +472,19 @@ export function getStaticPaths() {
     background: var(--texto);
   }
   .cronologia :global(.marca.amarelo),
-  .cronologia :global(.marca.vermelho) {
+  .cronologia :global(.marca.vermelho),
+  .cronologia :global(.marca.segundo-amarelo) {
     width: 10px;
     height: 14px;
     border-radius: 2px;
-    background: #f2c12e;
+    background: var(--cartao-amarelo);
   }
   .cronologia :global(.marca.vermelho) {
-    background: #d9363e;
+    background: var(--cartao-vermelho);
+  }
+  /* 2.º amarelo: metade amarela, metade vermelha. */
+  .cronologia :global(.marca.segundo-amarelo) {
+    background: linear-gradient(135deg, var(--cartao-amarelo) 50%, var(--cartao-vermelho) 50%);
   }
   .cronologia :global(.marca.penalti) {
     background: var(--bordo);
