@@ -7,7 +7,11 @@ const fHora = new Intl.DateTimeFormat('pt-PT', { timeZone: FUSO, hour: '2-digit'
 const fDia = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit' });
 const fDiaLongo = new Intl.DateTimeFormat('pt-PT', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' });
 
-export const horaLisboa = (iso: string) => fHora.format(new Date(iso));
+/** Jogo com dia mas sem hora ("AAAA-MM-DD"): a hora ainda está por confirmar. */
+export const semHora = (iso: string) => iso.length === 10;
+export const horaLisboa = (iso: string) => (semHora(iso) ? '--:--' : fHora.format(new Date(iso)));
+/** Para ler em voz alta: "às 19:30" ou "hora a confirmar". */
+export const horaFalada = (iso: string) => (semHora(iso) ? 'hora a confirmar' : `às ${horaLisboa(iso)}`);
 /** AAAA-MM-DD em Lisboa. */
 export const diaLisboa = (iso: string | Date) => fDia.format(typeof iso === 'string' ? new Date(iso) : iso);
 export const diaLongo = (iso: string) => fDiaLongo.format(new Date(iso));
@@ -131,4 +135,48 @@ export function caberNomesAoRedimensionar(seletor: string, linhas = 2, minimo = 
     cancelAnimationFrame(pendente);
     pendente = requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(seletor).forEach((el) => caberNome(el, linhas, minimo)));
   });
+}
+
+/**
+ * Uma linha de jogo (componente LinhaJogo, do <template id="modelo-jogo"> da página): equipas ou
+ * origem ("1.º Grupo A"), hora ou minuto a contar, placar e etiqueta (por omissão, o grupo ou a fase).
+ */
+export function linhaJogo(j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiquetaJogo(j)): HTMLLIElement {
+  const li = clonar<HTMLLIElement>('modelo-jogo');
+  li.id = `jogo-${j.id}`;
+  const a = li.querySelector<HTMLAnchorElement>('a')!;
+  // Origem ("Vencedor Meia 1"): o número não fica sozinho na linha de baixo.
+  const colar = (t: string) => t.replace(/ (\d+)$/, '\u00a0$1');
+  const casa = colar(nomeLado(equipas, j.casa, j.casaOrigem));
+  const fora = colar(nomeLado(equipas, j.fora, j.foraOrigem));
+  const p = placar(j);
+  const estado = j.estado === 'terminado' ? 'terminado' : aDecorrer(j) ? 'a-decorrer' : 'por-jogar';
+  a.classList.remove('por-jogar', 'a-decorrer', 'terminado');
+  a.classList.add(estado);
+  a.href = `/jogos#jogo-${j.id}`;
+  a.setAttribute(
+    'aria-label',
+    estado === 'terminado' && p
+      ? `${casa} ${p} ${fora}, terminado`
+      : estado === 'a-decorrer'
+        ? `${casa} contra ${fora}, a decorrer${p ? `, ${p}` : ''}`
+        : `${casa} contra ${fora}, ${horaFalada(j.inicio)}`,
+  );
+  // A decorrer: o minuto no lugar da hora (atualiza sozinho).
+  const hora = a.querySelector('.g-hora')!;
+  if (estado === 'a-decorrer') marcarMinuto(hora, j);
+  else hora.textContent = horaLisboa(j.inicio);
+  const [nc, nf] = a.querySelectorAll('.g-nome');
+  nc.textContent = casa;
+  nf.textContent = fora;
+  const [ec, ef] = a.querySelectorAll('.emblema');
+  emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
+  emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
+  const x = a.querySelector('.g-x')!;
+  x.textContent = p ?? '×';
+  x.classList.toggle('placar', !!p);
+  const et = a.querySelector('.g-etiqueta')!;
+  et.textContent = estado === 'a-decorrer' ? (j.estado === 'intervalo' ? 'Intervalo' : 'A decorrer') : etiqueta;
+  et.classList.toggle('ao-vivo', estado === 'a-decorrer');
+  return li;
 }

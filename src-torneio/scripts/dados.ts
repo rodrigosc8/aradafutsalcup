@@ -47,7 +47,16 @@ export interface Linha {
 export interface Grupo {
   grupo: string;
   apurados: number | null;
+  /** Posição que ainda pode passar como "melhor N.º" entre grupos (null se não há). */
+  repescagem: number | null;
   linhas: Linha[];
+}
+/** Eliminatórias publicadas no admin (null: "em breve"). Os jogos estão em Dados.jogos (pela ref). */
+export interface Eliminatorias {
+  provisorio: boolean;
+  apurados: Record<string, number>;
+  repescagem: { grupos: string[]; posicao: number; quantos: number; decidida: boolean; linhas: (Linha & { grupo: string })[] } | null;
+  jogos: { ref: string; nome: string; fase: string }[];
 }
 export interface Jogador {
   id: number;
@@ -66,7 +75,7 @@ export interface Dados {
   jogos: Jogo[];
   grupos: Grupo[];
   jogadores: Jogador[];
-  eliminatorias: unknown;
+  eliminatorias: Eliminatorias | null;
 }
 
 import type { Relogio } from '../../worker/relogio-base';

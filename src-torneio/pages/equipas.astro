@@ -31,7 +31,7 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
 
 <script>
   import { aoReceber, porId } from '../scripts/dados';
-  import { aDecorrer, clonar, diaLisboa, emblema, horaLisboa, mostrarErro, nomeLado, substituir } from '../scripts/ui';
+  import { aDecorrer, clonar, diaLisboa, emblema, horaLisboa, mostrarErro, nomeLado, semHora, substituir } from '../scripts/ui';
 
   const contentor = document.querySelector('[data-equipas]')!;
   const atalhos = document.querySelector('[data-atalhos]')!;
@@ -84,7 +84,7 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
             a.href = `/jogos#jogo-${j.id}`;
             const adv = j.casa === e.id ? nomeLado(equipas, j.fora, j.foraOrigem) : nomeLado(equipas, j.casa, j.casaOrigem);
             const dia = new Date(`${diaLisboa(j.inicio)}T12:00:00Z`);
-            const quando = `${DIAS[dia.getUTCDay()]} ${dia.getUTCDate()}, ${horaLisboa(j.inicio)}`;
+            const quando = `${DIAS[dia.getUTCDay()]} ${dia.getUTCDate()}, ${semHora(j.inicio) ? 'hora a confirmar' : horaLisboa(j.inicio)}`;
             let resultado = '';
             if (j.golos) {
               const [m, s] = j.casa === e.id ? j.golos : [j.golos[1], j.golos[0]];
