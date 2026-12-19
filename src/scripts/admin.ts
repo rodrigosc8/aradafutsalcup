@@ -42,6 +42,7 @@ const ACOES: Record<string, string> = {
   'eliminatorias/rascunho': 'Guardou o rascunho das eliminatórias',
   'eliminatorias/publicar': 'Publicou as eliminatórias',
   'eliminatorias/preencher': 'Lugares das eliminatórias preenchidos',
+  'jogador/nome-curto': 'Mudou o nome curto de um jogador',
 };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -458,6 +459,76 @@ function ligarElim() {
   });
 }
 
+// ---- Nomes curtos dos jogadores ------------------------------------------------------------------
+
+interface JogadorAdmin {
+  id: number;
+  equipa: number;
+  equipaNome: string;
+  sigla: string;
+  nome: string;
+  nomeCurto: string | null;
+  calculado: string;
+  colisao: string;
+  numero: number | null;
+}
+let jogadoresAdmin: JogadorAdmin[] = [];
+
+function desenharNomes() {
+  const sel = $<HTMLSelectElement>('[data-nomes-equipa]');
+  const equipa = Number(sel.value);
+  $('[data-nomes]').replaceChildren(
+    ...jogadoresAdmin
+      .filter((j) => j.equipa === equipa)
+      .map((j) => {
+        const li = document.createElement('li');
+        const completo = document.createElement('span');
+        completo.className = 'completo';
+        completo.textContent = `${j.numero !== null ? `${j.numero} · ` : ''}${j.nome}`;
+        const nota = document.createElement('small');
+        nota.textContent = j.colisao !== 'nenhuma' ? `Calculado: ${j.calculado} (nome repetido na equipa)` : `Calculado: ${j.calculado}`;
+        completo.append(nota);
+        const input = document.createElement('input');
+        input.maxLength = 40;
+        input.value = j.nomeCurto ?? '';
+        input.placeholder = j.calculado;
+        input.setAttribute('aria-label', `Nome curto de ${j.nome}`);
+        const rotulo = campo('Nome curto', input);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'botao secundario';
+        b.textContent = 'Guardar';
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            const { estado, dados } = await pedir<{ erro?: string }>('/api/admin/jogadores/nome-curto', { id: j.id, nome_curto: input.value.trim() || null }, novaChave());
+            if (estado >= 400) avisar(dados.erro ?? `Não foi possível (HTTP ${estado}).`);
+            else {
+              j.nomeCurto = input.value.trim() || null;
+              avisar(`Nome curto guardado: ${j.nomeCurto ?? j.calculado}`, true);
+            }
+          } catch {
+            if (aviso.hidden) avisar('Sem ligação ao servidor. Tenta outra vez.');
+          }
+          b.disabled = false;
+        });
+        li.append(completo, rotulo, b);
+        return li;
+      }),
+  );
+}
+
+async function carregarNomes() {
+  const { estado, dados } = await pedir<{ jogadores: JogadorAdmin[]; erro?: string }>('/api/admin/jogadores');
+  if (estado !== 200) throw new Error(dados.erro ?? `HTTP ${estado}`);
+  jogadoresAdmin = dados.jogadores;
+  const sel = $<HTMLSelectElement>('[data-nomes-equipa]');
+  const equipas = [...new Map(jogadoresAdmin.map((j) => [j.equipa, j.equipaNome])).entries()];
+  sel.replaceChildren(...equipas.map(([id, nome]) => new Option(nome, String(id))));
+  sel.onchange = desenharNomes;
+  desenharNomes();
+}
+
 async function iniciar() {
   let eu: Painel['eu'];
   try {
@@ -484,6 +555,7 @@ async function iniciar() {
   await atualizar().catch((e) => avisar(`Não foi possível ler o estado: ${(e as Error).message}`));
   ligarElim();
   await carregarElim().catch((e) => avisar(`Não foi possível ler as eliminatórias: ${(e as Error).message}`));
+  await carregarNomes().catch((e) => avisar(`Não foi possível ler os jogadores: ${(e as Error).message}`));
 
   $$<HTMLInputElement>('input[name="fase"]').forEach((r) =>
     r.addEventListener('change', () => {

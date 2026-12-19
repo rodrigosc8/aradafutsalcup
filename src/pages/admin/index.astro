@@ -160,6 +160,16 @@ const fases = [
       </div>
     </section>
 
+    <section class="cartao" data-so-admin hidden aria-labelledby="t-nomes">
+      <h2 id="t-nomes">Nomes dos jogadores</h2>
+      <p class="nota">
+        No site, na mesa e no bar aparece só o nome curto (primeiro nome e último apelido). O nome completo só aparece aqui.
+        Deixa o campo vazio para usar o nome calculado.
+      </p>
+      <label class="campo">Equipa <select data-nomes-equipa></select></label>
+      <ol class="nomes" data-nomes></ol>
+    </section>
+
     <section class="cartao" data-so-admin hidden aria-labelledby="t-registo">
       <h2 id="t-registo">Registo de alterações</h2>
       <ol class="registo" data-registo></ol>
@@ -511,6 +521,38 @@ const fases = [
     }
     .botoes {
       grid-template-columns: 1fr 1fr;
+    }
+  }
+  .nomes {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nomes li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: end;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .nomes .completo {
+    align-self: center;
+    font-size: 0.95rem;
+  }
+  .nomes .completo small {
+    display: block;
+    color: #5c4a4e;
+  }
+  .nomes .botao {
+    min-height: 44px;
+  }
+  @media (max-width: 640px) {
+    .nomes li {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .nomes .completo {
+      grid-column: 1 / -1;
     }
   }
 </style>
