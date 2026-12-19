@@ -478,10 +478,8 @@ async function iniciar() {
   quem.replaceChildren('Entraste como ', email, perfil);
 
   $('[data-mesa]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'mesa';
-  if (eu.perfil !== 'admin') {
-    $('[data-perfil-bar]').hidden = eu.perfil !== 'bar';
-    return;
-  }
+  $('[data-bar]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'bar';
+  if (eu.perfil !== 'admin') return;
   $$('[data-so-admin]').forEach((s) => (s.hidden = false));
   await atualizar().catch((e) => avisar(`Não foi possível ler o estado: ${(e as Error).message}`));
   ligarElim();

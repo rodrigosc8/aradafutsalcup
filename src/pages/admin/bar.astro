@@ -1,0 +1,334 @@
+---
+// Ecrã do bar (Taça da Cerveja): um botão por equipa, um toque = +1 cerveja.
+// Servido pelo Worker só com JWT válido do Access (a API só aceita os perfis bar e admin).
+// Página própria (sem o layout nem o CSS do site), com a mesma CSP restrita (regra /admin/* do _headers).
+// As escritas passam por uma fila guardada no telemóvel: sem rede, ficam "por enviar" e saem depois.
+import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url';
+---
+
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="preload" href={fonteTitulo} as="font" type="font/woff2" crossorigin />
+    <title>Bar · Taça da Cerveja · Abílio Pinto Futsal Cup</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#16090b" />
+  </head>
+  <body>
+    <noscript><p class="aviso">Ativa o JavaScript para usar o ecrã do bar.</p></noscript>
+    <main class="bar">
+      <header class="cabeca">
+        <div>
+          <p class="marca">Bar</p>
+          <h1>Taça da Cerveja</h1>
+          <p class="quem" data-quem></p>
+        </div>
+        <p class="rede" data-rede>…</p>
+      </header>
+      <p class="instrucao">Um toque = +1 cerveja para a equipa que o cliente apoia.</p>
+      <p class="aviso" data-aviso role="alert" hidden></p>
+      <div data-equipas></div>
+
+      <section class="historico" aria-labelledby="t-historico">
+        <h2 id="t-historico">Últimos registos</h2>
+        <ol data-historico></ol>
+        <p class="vazio" data-sem-historico>Ainda não há registos.</p>
+      </section>
+    </main>
+
+    <!-- Confirmação curta com Desfazer (10 s) -->
+    <div class="toast" data-toast hidden aria-live="polite">
+      <p data-toast-texto></p>
+      <button type="button" class="botao desfazer" data-toast-desfazer>Desfazer</button>
+    </div>
+  </body>
+</html>
+
+<script src="../../scripts/bar.ts"></script>
+
+<style is:global>
+  @font-face {
+    font-family: 'Barlow Condensed';
+    font-weight: 800;
+    font-display: swap;
+    src: url('../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2') format('woff2');
+  }
+  @font-face {
+    font-family: 'Inter Variable';
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  }
+  :root {
+    /* Alto contraste para luz forte: fundo escuro, texto branco, botões grandes. */
+    --fundo: #16090b;
+    --painel: #2a1418;
+    --linha: #4a2a30;
+    --texto: #ffffff;
+    --texto-2: #e7c9ce;
+    --bordo: #7a1e2c;
+    --dourado: #f3c25c;
+    --verde: #2fb36b;
+    --amarelo: #ffd23f;
+    --vermelho: #ff4d4d;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --font-body: 'Inter Variable', system-ui, sans-serif;
+    --toque: 56px;
+    color-scheme: dark;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--texto);
+    background: var(--fundo);
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 3px solid var(--dourado);
+    outline-offset: 2px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .aviso {
+    margin: 12px 16px;
+    padding: 12px 14px;
+    border: 2px solid var(--vermelho);
+    border-radius: 12px;
+    background: #3a0d12;
+    font-weight: 600;
+  }
+  .aviso.ok {
+    border-color: var(--verde);
+    background: #0d2a1a;
+  }
+  .botao {
+    min-height: var(--toque);
+    padding: 0 18px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+  .botao.primario {
+    background: var(--dourado);
+    color: #16090b;
+  }
+  .botao.secundario {
+    background: transparent;
+    border-color: var(--texto-2);
+  }
+  .botao.perigo {
+    background: var(--vermelho);
+    color: #16090b;
+  }
+  .botao:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .bar {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 12px 120px;
+  }
+  .cabeca {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 14px 4px 10px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    background: var(--fundo);
+    border-bottom: 1px solid var(--linha);
+  }
+  .marca {
+    margin: 0;
+    color: var(--dourado);
+    font: 800 1rem/1 var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 4px 0;
+    font: 800 2rem/1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .quem {
+    margin: 0;
+    color: var(--texto-2);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .rede {
+    flex: none;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #0d2a1a;
+    color: var(--verde);
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+  .rede.pendente {
+    background: #3a2a0a;
+    color: var(--dourado);
+  }
+  .rede.sem-rede {
+    background: #3a0d12;
+    color: var(--vermelho);
+  }
+  .instrucao {
+    margin: 12px 4px 0;
+    color: var(--texto-2);
+    font-size: 0.9rem;
+  }
+  .grupo h2,
+  .historico h2 {
+    margin: 22px 4px 8px;
+    color: var(--texto-2);
+    font: 800 1.1rem/1 var(--font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .botoes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 10px;
+  }
+  /* Botão grande na cor da equipa: emblema, nome e total. */
+  .equipa {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 84px;
+    padding: 10px 16px 10px 12px;
+    border: 2px solid rgb(255 255 255 / 0.18);
+    border-radius: 18px;
+    background: var(--cor, var(--painel));
+    color: var(--cor-texto, var(--texto));
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.08s ease-out;
+  }
+  .equipa:active {
+    transform: scale(0.97);
+  }
+  .emblema {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 3px solid currentColor;
+    border-radius: 50%;
+    font: 800 1.05rem/1 var(--font-display);
+  }
+  .equipa .nome {
+    font-weight: 800;
+    font-size: 1.1rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .equipa .total {
+    min-width: 2ch;
+    font: 800 2.4rem/1 var(--font-display);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .historico ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .historico li {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--linha);
+  }
+  .historico .hora {
+    color: var(--texto-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .historico .oque {
+    font-weight: 700;
+  }
+  .historico .estado {
+    color: var(--texto-2);
+    font-size: 0.85rem;
+  }
+  .historico li.pendente .estado {
+    color: var(--dourado);
+    font-weight: 700;
+  }
+  .historico li.anulado .oque {
+    color: var(--texto-2);
+    text-decoration: line-through;
+  }
+  .botao.anular {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 0.95rem;
+  }
+  .vazio {
+    margin: 8px 4px;
+    color: var(--texto-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .equipa {
+      transition: none;
+    }
+    .equipa:active {
+      transform: none;
+    }
+  }
+  .toast {
+    position: fixed;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 10;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 10px 10px 10px 16px;
+    border: 2px solid var(--verde);
+    border-radius: 16px;
+    background: #0d2a1a;
+  }
+  .toast p {
+    flex: 1;
+    margin: 0;
+    font-weight: 700;
+  }
+  .botao.desfazer {
+    background: var(--texto);
+    color: #16090b;
+  }
+</style>

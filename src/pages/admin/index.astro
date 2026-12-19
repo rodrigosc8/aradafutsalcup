@@ -37,9 +37,11 @@ const fases = [
     <noscript><p class="aviso">Ativa o JavaScript para usar o admin.</p></noscript>
     <p class="aviso" data-aviso role="alert" hidden></p>
 
-    <p class="cartao" data-perfil-bar hidden>
-      O ecrã do bar (Taça da Cerveja) chega na próxima fase. Por agora não há nada a fazer aqui.
-    </p>
+    <section class="cartao" data-bar hidden aria-labelledby="t-bar">
+      <h2 id="t-bar">Bar · Taça da Cerveja</h2>
+      <p class="nota">Um toque por cerveja, no botão da equipa que o cliente apoia.</p>
+      <a class="botao primario" href="/admin/bar">Abrir o ecrã do bar</a>
+    </section>
 
     <section class="cartao" data-mesa hidden aria-labelledby="t-mesa">
       <h2 id="t-mesa">Mesa do jogo</h2>
