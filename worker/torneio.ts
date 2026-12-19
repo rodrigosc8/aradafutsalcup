@@ -10,6 +10,8 @@
 // diferença de golos, golos marcados, menos golos sofridos, fair-play (amarelo 1, vermelho 3;
 // menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
 // linha fica marcada como empate por decidir).
+import * as v from 'valibot';
+import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
 import { lerRelogio, type Relogio } from './relogio';
 import type { Env } from './tipos';
 
@@ -56,9 +58,18 @@ export interface LinhaClassificacao {
 }
 export interface GrupoPublico {
   grupo: string;
-  /** Quantas equipas passam (da configuração das eliminatórias); null enquanto não houver regra. */
+  /** Quantas equipas passam diretamente (regra publicada das eliminatórias); null enquanto não houver. */
   apurados: number | null;
+  /** Posição que ainda pode passar na repescagem (ex.: 3 = o melhor 3.º entre grupos); null se não há. */
+  repescagem: number | null;
   linhas: LinhaClassificacao[];
+}
+/** Resumo público da regra publicada (null = "em breve"). Os jogos são linhas de "jogos". */
+export interface EliminatoriasPublicas {
+  provisorio: boolean;
+  apurados: Record<string, number>;
+  repescagem: { grupos: string[]; posicao: number; quantos: number; decidida: boolean; linhas: LinhaRepescagem[] } | null;
+  jogos: { ref: string; nome: string; fase: string }[];
 }
 export interface JogadorPublico {
   id: number;
@@ -74,8 +85,8 @@ export interface DadosTorneio {
   jogos: JogoPublico[];
   grupos: GrupoPublico[];
   jogadores: JogadorPublico[];
-  /** Regra das eliminatórias (configuração "eliminatorias"); null = "em breve". */
-  eliminatorias: unknown;
+  /** Eliminatórias publicadas no admin (configuração "eliminatorias"); null = "em breve". */
+  eliminatorias: EliminatoriasPublicas | null;
 }
 
 interface Evento {
@@ -89,6 +100,20 @@ interface Evento {
 const filtro = (comTeste: boolean) => (comTeste ? '' : ' AND teste = 0');
 
 export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorneio> {
+  return (await lerTorneioCompleto(env, comTeste)).dados;
+}
+
+/** Regra publicada, se for válida (uma regra estragada não pode deitar abaixo o site: fica "em breve"). */
+export function lerRegra(valor: string | undefined | null): Regra | null {
+  const r = v.safeParse(esquemaRegra, lerJson(valor ?? undefined));
+  return r.success ? r.output : null;
+}
+
+/** Os dados públicos e, para o admin e o preenchimento das eliminatórias, a regra e a resolução. */
+export async function lerTorneioCompleto(
+  env: Env,
+  comTeste: boolean,
+): Promise<{ dados: DadosTorneio; regra: Regra | null; resolucao: Resolucao | null; sorteio: Record<string, number[]> | null; jogosReais: JogoPublico[] }> {
   const f = filtro(comTeste);
   const [eq, jo, ev, jg, cfg] = await env.DB.batch([
     env.DB.prepare(
@@ -96,7 +121,7 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
-              fora_origem AS foraOrigem, estado, local, relogio FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
+              fora_origem AS foraOrigem, estado, local, relogio, teste FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
@@ -110,13 +135,15 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
   const equipas = eq.results as unknown as EquipaPublica[];
   const eventos = ev.results as unknown as Evento[];
   const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
-  const eliminatorias = lerJson(config.get('eliminatorias'));
+  const regra = lerRegra(config.get('eliminatorias'));
   const sorteio = lerJson(config.get('sorteio-desempate')) as Record<string, number[]> | null;
 
   const porJogo = new Map<number, Evento[]>();
   for (const e of eventos) porJogo.set(e.jogo_id, [...(porJogo.get(e.jogo_id) ?? []), e]);
 
-  const jogos = (jo.results as unknown as (Omit<JogoPublico, 'golos' | 'penaltis' | 'relogio'> & { relogio: string | null })[]).map((j) => {
+  const reais = new Set<number>();
+  const jogos = (jo.results as unknown as (Omit<JogoPublico, 'golos' | 'penaltis' | 'relogio'> & { relogio: string | null; teste: number })[]).map(({ teste, ...j }) => {
+    if (!teste) reais.add(j.id);
     const evs = porJogo.get(j.id) ?? [];
     const comecou = j.estado !== 'agendado' || evs.length > 0;
     const r = lerRelogio(j.relogio);
@@ -125,10 +152,10 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
     return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs) };
   });
 
-  const apurados = numeroApurados(eliminatorias);
   const grupos = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => ({
     grupo: g,
-    apurados,
+    apurados: regra?.apurados[g] ?? null,
+    repescagem: regra?.repescagem?.grupos.includes(g) ? regra.repescagem.posicao : null,
     linhas: classificar(
       equipas.filter((e) => e.grupo === g),
       jogos.filter((j) => j.fase === 'grupos' && j.grupo === g),
@@ -151,7 +178,19 @@ export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorn
     ...(estat.get(p.id) ?? { golos: 0, amarelos: 0, vermelhos: 0 }),
   }));
 
-  return { equipas, jogos, grupos, jogadores, eliminatorias };
+  // As eliminatórias só usam jogos reais (os dados de teste podem ter as mesmas referências).
+  const jogosReais = jogos.filter((j) => reais.has(j.id));
+  const resolucao = regra ? resolver(regra, grupos, jogosReais, sorteio) : null;
+  const eliminatorias: EliminatoriasPublicas | null =
+    regra && resolucao
+      ? {
+          provisorio: regra.provisorio,
+          apurados: regra.apurados,
+          repescagem: resolucao.repescagem,
+          jogos: regra.jogos.map((j) => ({ ref: j.ref, nome: nomeJogo(regra, j.ref), fase: j.fase })),
+        }
+      : null;
+  return { dados: { equipas, jogos, grupos, jogadores, eliminatorias }, regra, resolucao, sorteio, jogosReais };
 }
 
 function lerJson(v: string | undefined): unknown {
@@ -163,12 +202,8 @@ function lerJson(v: string | undefined): unknown {
   }
 }
 
-function numeroApurados(regra: unknown): number | null {
-  const n = (regra as { apuradosPorGrupo?: unknown } | null)?.apuradosPorGrupo;
-  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null;
-}
 
-export function contarGolos(j: { casa: number | null; fora: number | null }, evs: Evento[]): [number, number] {
+export function contarGolos(j: { casa: number | null; fora: number | null }, evs: Pick<Evento, 'tipo' | 'equipa_id'>[]): [number, number] {
   let c = 0;
   let f = 0;
   for (const e of evs) {
@@ -182,7 +217,7 @@ export function contarGolos(j: { casa: number | null; fora: number | null }, evs
   return [c, f];
 }
 
-function contarPenaltis(j: { casa: number | null }, evs: Evento[]): [number, number] | null {
+export function contarPenaltis(j: { casa: number | null }, evs: Pick<Evento, 'tipo' | 'equipa_id'>[]): [number, number] | null {
   const p = evs.filter((e) => e.tipo === 'penalti-marcado' || e.tipo === 'penalti-falhado');
   if (!p.length) return null;
   const marcados = p.filter((e) => e.tipo === 'penalti-marcado');

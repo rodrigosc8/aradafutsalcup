@@ -16,6 +16,9 @@
 //   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
+//   GET  /api/admin/eliminatorias         admin: rascunho, regra publicada, como ficam os lugares e empates por sortear
+//   POST /api/admin/eliminatorias/guardar admin: guarda o rascunho; com publicar, cria/atualiza os jogos
+//   POST /api/admin/sorteio               admin: ordem escolhida para um empate que só se resolve por sorteio
 import * as v from 'valibot';
 import { autenticar } from './acesso';
 import { escrever } from './escrita';
@@ -34,6 +37,7 @@ import { esquemaCerveja, esquemaEvento, registarCerveja, registarEvento } from '
 import { lerTorneio } from './torneio';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
+import { escolherSorteio, esquemaGuardarRegra, esquemaSorteio, guardarRegra, painelEliminatorias, preencherEliminatorias } from './eliminatorias-admin';
 import { esquemaRelogio, mudarRelogio } from './relogio';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
@@ -224,6 +228,9 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/relogio': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
+  '/api/admin/eliminatorias': { metodo: 'GET', perfis: ['admin'] },
+  '/api/admin/eliminatorias/guardar': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/sorteio': { metodo: 'POST', perfis: ['admin'] },
 };
 
 async function auditoria(env: Env, antes: number | null, limite = 30) {
@@ -381,12 +388,31 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 
     case '/api/admin/cervejas':
       return escrever(env, pedido, u, { esquema: esquemaCerveja, executar: (d) => registarCerveja(env, u, d) });
+
+    case '/api/admin/eliminatorias':
+      return json(200, await painelEliminatorias(env), { 'Cache-Control': 'private, no-store' });
+
+    case '/api/admin/eliminatorias/guardar':
+      return escrever(env, pedido, u, { esquema: esquemaGuardarRegra, executar: (d) => guardarRegra(env, u, d) });
+
+    case '/api/admin/sorteio':
+      return escrever(env, pedido, u, { esquema: esquemaSorteio, executar: (d) => escolherSorteio(env, u, d) });
   }
   return erro(404, 'Não existe.');
 }
 
 /** Escritas que mudam o que o público vê: depois de gravadas, o direto avisa as páginas abertas. */
-const MUDAM_O_SITE = new Set(['/api/admin/eventos', '/api/admin/relogio', '/api/admin/fase', '/api/admin/teste/carregar', '/api/admin/teste/apagar']);
+const MUDAM_O_SITE = new Set([
+  '/api/admin/eventos',
+  '/api/admin/relogio',
+  '/api/admin/fase',
+  '/api/admin/teste/carregar',
+  '/api/admin/teste/apagar',
+  '/api/admin/eliminatorias/guardar',
+  '/api/admin/sorteio',
+]);
+/** Escritas que podem mudar classificações ou resultados: a seguir, preenchem-se os lugares das eliminatórias. */
+const MUDAM_LUGARES = new Set(['/api/admin/eventos', '/api/admin/relogio', '/api/admin/eliminatorias/guardar', '/api/admin/sorteio']);
 
 /** Avisa as páginas ligadas ao direto: voltam a pedir /api/torneio?v=<versão> (passa a cache de 5 s). */
 export async function avisarDireto(env: Env, versao = Date.now()): Promise<void> {
@@ -401,6 +427,14 @@ export async function avisarDireto(env: Env, versao = Date.now()): Promise<void>
 async function admin(pedido: Request, env: Env, caminho: string, ctx: ExecutionContext): Promise<Response> {
   const r = await adminRota(pedido, env, caminho);
   if (pedido.method === 'POST' && MUDAM_O_SITE.has(caminho) && r.status >= 200 && r.status < 300 && !r.headers.has('Idempotent-Replayed')) {
+    if (MUDAM_LUGARES.has(caminho)) {
+      // Antes de responder: quem lê a seguir (a mesa, o admin) já vê os lugares preenchidos.
+      try {
+        await preencherEliminatorias(env, 'automático');
+      } catch (e) {
+        console.error('eliminatórias: preenchimento falhou (volta a tentar na escrita seguinte)', e);
+      }
+    }
     ctx.waitUntil(avisarDireto(env));
   }
   return r;

@@ -15,6 +15,8 @@ import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
 import type { Env, Utilizador } from './tipos';
 import { ACOES_RELOGIO, lerRelogio, transicao } from './relogio-base';
+import { contarGolos, contarPenaltis } from './torneio';
+import { vencedorDe } from './eliminatorias';
 
 export * from './relogio-base';
 
@@ -41,6 +43,21 @@ export async function mudarRelogio(env: Env, u: Utilizador, d: v.InferOutput<typ
   if (r?.desde != null && agora < r.desde) agora = r.desde;
   const t = transicao(r, d.acao, agora, jogo.fase !== 'grupos', u.perfil === 'admin');
   if ('erro' in t) return recusa(409, t.erro);
+  // Eliminatórias: não termina empatado (o quadro ficava parado sem vencedor).
+  if (d.acao === 'terminar' && jogo.fase !== 'grupos') {
+    const ev = await env.DB.prepare(
+      `SELECT e.tipo, e.equipa_id FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'
+         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
+    )
+      .bind(jogo.id)
+      .all<{ tipo: string; equipa_id: number | null }>();
+    const lados = { casa: jogo.casa_id, fora: jogo.fora_id };
+    const golos = contarGolos(lados, ev.results);
+    const penaltis = contarPenaltis(lados, ev.results);
+    if (!vencedorDe({ estado: 'terminado', ...lados, golos, penaltis })) {
+      return recusa(409, 'Empate: nas eliminatórias o jogo só termina com um vencedor (prolongamento ou penáltis).');
+    }
+  }
   const novo = JSON.stringify(t.relogio);
   return {
     estado: 200,
