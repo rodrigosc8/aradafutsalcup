@@ -4,6 +4,7 @@
 // Desfazer acrescenta uma anulação; cada registo só se anula uma vez (índice único, migração 0002).
 import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
+import { foraDaFicha } from './fichas';
 import { agoraIso } from './respostas';
 import type { Env, Utilizador } from './tipos';
 
@@ -96,6 +97,9 @@ export async function registarEvento(
       .bind(d.jogador_id, d.equipa_id)
       .first();
     if (!j) return recusa(400, 'Esse jogador não é desta equipa.');
+    // Com ficha de jogo da equipa: só quem está nela (sem ficha, o plantel inteiro).
+    const fora = await foraDaFicha(env, jogo.id, d.equipa_id, d.jogador_id);
+    if (fora) return recusa(409, fora);
   }
   // Expulsões: cartões do jogador neste jogo (não anulados).
   let tipo: string = d.tipo;

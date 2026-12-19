@@ -5,7 +5,7 @@
 //   GET  /api/torneio                     público, só leitura, cache de 5 s: equipas, jogos,
 //                                         classificações e plantéis (vazio em 'pre-sorteio')
 //   GET  /api/cores.css                   público, cache de 5 s: cor de cada equipa (classes .eq-<id>)
-//   GET  /api/jogo/<ref>                  público, cache de 5 s: cronologia do jogo (sem anulações)
+//   GET  /api/jogo/<ref>                  público, cache de 5 s: cronologia do jogo (sem anulações) e fichas de jogo
 //   GET  /api/calendario/<ref>.ics        público, cache de 5 s: o jogo para o calendário (hora de Lisboa)
 //   GET  /api/admin/painel                admin: quem sou, fase, pré-visualização, dados de teste, registo
 //   GET  /api/admin/eu                    qualquer perfil: email e perfil
@@ -17,6 +17,7 @@
 //   GET  /api/admin/mesa[?jogo=ID]        mesa e admin: lista de jogos, ou o jogo com plantéis e acontecimentos
 //   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
+//   POST /api/admin/ficha                 mesa e admin: ficha de jogo (guardar, juntar outro jogador, apagar)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
 //   GET  /api/admin/bar                   bar e admin: equipas, totais e últimos 20 registos
 //   GET  /api/admin/jogadores             admin: nomes completos e curtos dos jogadores
@@ -44,6 +45,7 @@ import { calendarioJogo, encontrarJogo } from './paginas';
 import { RE_JOGO } from './enderecos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
+import { esquemaFicha, lerFichas, mudarFicha } from './fichas';
 import { escolherSorteio, esquemaGuardarRegra, esquemaSorteio, guardarRegra, painelEliminatorias, preencherEliminatorias } from './eliminatorias-admin';
 import { esquemaRelogio, mudarRelogio } from './relogio';
 import { esquemaNomeCurto, mudarNomeCurto, painelJogadores } from './jogadores-admin';
@@ -161,7 +163,11 @@ async function porJogo(pedido: Request, env: Env, ctx: ExecutionContext, tipo: '
     const lidos = await lerTorneioCompleto(env, c.previsualizacao);
     const j = encontrarJogo(lidos, caminho);
     if (!j?.ref) return erro(404, 'Esse jogo não existe.');
-    if (tipo === 'cronologia') return json(200, { jogo: j.id, cronologia: await lerCronologia(env, j.id, c.previsualizacao) });
+    if (tipo === 'cronologia') {
+      // Ficha de jogo: só o id do jogador e o número desse jogo (o nome curto vem do /api/torneio).
+      const fichas = (await lerFichas(env, j.id)).map(({ equipa, jogador, numero }) => ({ equipa, jogador, numero }));
+      return json(200, { jogo: j.id, cronologia: await lerCronologia(env, j.id, c.previsualizacao), fichas });
+    }
     return texto(200, calendarioJogo(lidos, j), 'text/calendar; charset=utf-8', {
       'Content-Disposition': `attachment; filename="jogo-${caminho}.ics"`,
     });
@@ -256,6 +262,7 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/mesa': { metodo: 'GET', perfis: ['admin', 'mesa'] },
   '/api/admin/relogio': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
+  '/api/admin/ficha': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
   '/api/admin/bar': { metodo: 'GET', perfis: ['admin', 'bar'] },
   '/api/admin/jogadores': { metodo: 'GET', perfis: ['admin'] },
@@ -418,6 +425,9 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
     case '/api/admin/eventos':
       return escrever(env, pedido, u, { esquema: esquemaEvento, executar: (d) => registarEvento(env, u, d) });
 
+    case '/api/admin/ficha':
+      return escrever(env, pedido, u, { esquema: esquemaFicha, executar: (d) => mudarFicha(env, u, d) });
+
     case '/api/admin/cervejas':
       return escrever(env, pedido, u, { esquema: esquemaCerveja, executar: (d) => registarCerveja(env, u, d) });
 
@@ -445,6 +455,7 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 /** Escritas que mudam o que o público vê: depois de gravadas, o direto avisa as páginas abertas. */
 const MUDAM_O_SITE = new Set([
   '/api/admin/eventos',
+  '/api/admin/ficha',
   '/api/admin/jogadores/nome-curto',
   '/api/admin/cervejas',
   '/api/admin/relogio',
