@@ -27,8 +27,16 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
           <p class="quem" data-quem></p>
         </div>
         <p class="rede" data-rede>…</p>
+        <!-- Confirmação curta com Desfazer (10 s): dentro do cabeçalho fixo, nunca tapa um botão. -->
+        <!-- Lugar sempre reservado (a mesma altura com ou sem aviso): os botões nunca mudam de sítio. -->
+        <div class="lugar-toast">
+          <div class="toast" data-toast hidden aria-live="polite">
+            <p data-toast-texto></p>
+            <button type="button" class="botao desfazer" data-toast-desfazer>Desfazer</button>
+          </div>
+          <p class="instrucao">Um toque = +1 cerveja para a equipa que o cliente apoia.</p>
+        </div>
       </header>
-      <p class="instrucao">Um toque = +1 cerveja para a equipa que o cliente apoia.</p>
       <p class="aviso" data-aviso role="alert" hidden></p>
       <div data-equipas></div>
 
@@ -39,11 +47,12 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
       </section>
     </main>
 
-    <!-- Confirmação curta com Desfazer (10 s) -->
-    <div class="toast" data-toast hidden aria-live="polite">
-      <p data-toast-texto></p>
-      <button type="button" class="botao desfazer" data-toast-desfazer>Desfazer</button>
+    <!-- Sessão do Access expirada: os registos ficam na fila; depois do login, saem sozinhos. -->
+    <div class="sessao" data-sessao role="alert" hidden>
+      <p><strong>Sessão expirada: entra outra vez.</strong> Os registos por enviar ficam guardados neste telemóvel e saem sozinhos depois de entrares.</p>
+      <a class="botao primario" href="/admin/" data-sessao-entrar>Iniciar sessão</a>
     </div>
+
   </body>
 </html>
 
@@ -146,11 +155,16 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     margin: 0 auto;
     padding: 0 12px 120px;
   }
+  .cabeca > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
   .cabeca {
     position: sticky;
     top: 0;
     z-index: 5;
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     align-items: flex-start;
     justify-content: space-between;
@@ -195,8 +209,17 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     background: #3a0d12;
     color: var(--vermelho);
   }
+  .lugar-toast {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    min-height: 76px;
+  }
+  .toast:not([hidden]) + .instrucao {
+    display: none;
+  }
   .instrucao {
-    margin: 12px 4px 0;
+    margin: 0 4px;
     color: var(--texto-2);
     font-size: 0.9rem;
   }
@@ -210,8 +233,13 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   }
   .botoes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+  @media (min-width: 600px) {
+    .botoes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   /* Botão grande na cor da equipa: emblema, nome e total. */
   .equipa {
@@ -307,17 +335,11 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     }
   }
   .toast {
-    position: fixed;
-    right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom));
-    left: 12px;
-    z-index: 10;
     display: flex;
+    flex: 1;
     gap: 10px;
     align-items: center;
-    max-width: 640px;
-    margin: 0 auto;
-    padding: 10px 10px 10px 16px;
+    padding: 8px 8px 8px 16px;
     border: 2px solid var(--verde);
     border-radius: 16px;
     background: #0d2a1a;
@@ -330,5 +352,34 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   .botao.desfazer {
     background: var(--texto);
     color: #16090b;
+  }
+  /* Aviso fixo de sessão expirada (no fundo, por cima de tudo; reserva espaço para não tapar nada). */
+  .sessao {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 3px solid var(--vermelho);
+    background: #3a0d12;
+  }
+  .sessao p {
+    flex: 1 1 260px;
+    max-width: 560px;
+    margin: 0;
+  }
+  .sessao .botao {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  body:has(.sessao:not([hidden])) {
+    padding-bottom: 180px;
   }
 </style>
