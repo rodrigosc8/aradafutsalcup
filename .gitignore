@@ -17,3 +17,6 @@ Thumbs.db
 
 # Tipos do runtime gerados pelo wrangler (npm run verificar-tipos)
 worker/worker-configuration.d.ts
+
+# Dados pessoais locais (jogadores): nunca entram no git
+privado/
