@@ -4,6 +4,7 @@
 // - sem rede (ou com o servidor em baixo) ficam "por enviar" e voltam a tentar sozinhas;
 // - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
 // O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
+import { enviarPedidos, type FimEnvio } from './fila';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
 
@@ -148,49 +149,25 @@ async function enviarFila() {
   if (aEnviar || sessaoExpirada) return;
   aEnviar = true;
   clearTimeout(repetirEm);
+  let fim: FimEnvio;
   try {
-    while (fila.length) {
-      const p = fila[0];
-      const caminho = p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos';
-      let r: Response;
-      try {
-        r = await pedidoAdmin(caminho, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'aradafutsalcup-admin',
-            'Idempotency-Key': p.id,
-          },
-          body: JSON.stringify(p.corpo),
-        });
-      } catch {
-        semRede = true;
-        break;
-      }
-      if (semSessao(r)) {
-        // Fica na fila (nada se perde): sai depois do login, sem duplicar.
-        sessaoExpirada = true;
-        avisoSessao(true);
-        break;
-      }
-      // Servidor em baixo, demasiados pedidos ou pedido igual ainda em curso: tenta outra vez depois.
-      if (r.status >= 500 || r.status === 429 || r.status === 409 && (await r.clone().json().catch(() => ({}))).erro === 'Este pedido ainda está a ser tratado.') {
-        semRede = r.status >= 500;
-        break;
-      }
-      semRede = false;
-      if (r.status >= 400) {
-        // Recusado (ex.: jogo já terminado): sai da fila e a mesa vê porquê.
-        const { erro } = (await r.json().catch(() => ({}))) as { erro?: string };
-        avisar(`Não foi registado: ${erro ?? `erro ${r.status}`}`);
-      }
-      fila.shift();
-      gravarFila();
-      desenhar();
-    }
+    fim = await enviarPedidos(fila, {
+      caminho: (p) => (p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos'),
+      saiu: () => {
+        semRede = false;
+        gravarFila();
+        desenhar();
+      },
+      // Recusado (ex.: jogo já terminado): sai da fila e a mesa vê porquê.
+      recusado: (erro) => avisar(`Não foi registado: ${erro}`),
+    });
   } finally {
     aEnviar = false;
+  }
+  semRede = fim.motivo === 'sem-rede';
+  if (fim.motivo === 'sessao') {
+    sessaoExpirada = true;
+    avisoSessao(true);
   }
   desenhar();
   if (fila.length && !sessaoExpirada) repetirEm = setTimeout(enviarFila, semRede ? 4000 : 1500);

@@ -4,6 +4,7 @@
 // rede fica "por enviar" e sai sozinho quando a rede volta. "Desfazer" (10 s) e "Anular" no histórico
 // acrescentam uma anulação (o servidor só aceita acrescentar).
 
+import { enviarPedidos, type FimEnvio } from './fila';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 
 interface Equipa {
@@ -95,58 +96,29 @@ async function enviarFila() {
   if (aEnviar || sessaoExpirada) return;
   aEnviar = true;
   clearTimeout(repetirEm);
-  let esperar = 0;
+  let fim: FimEnvio;
   try {
-    while (fila.length) {
-      const p = fila[0];
-      // Ainda a somar toques: sai quando fechar.
-      if (p.ateMs && p.ateMs > Date.now()) {
-        esperar = p.ateMs - Date.now() + 50;
-        break;
-      }
-      p.ateMs = undefined;
-      let r: Response;
-      try {
-        r = await pedidoAdmin('/api/admin/cervejas', {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'aradafutsalcup-admin',
-            'Idempotency-Key': p.id,
-          },
-          body: JSON.stringify(p.corpo),
-        });
-      } catch {
-        semRede = true;
-        break;
-      }
-      if (semSessao(r)) {
-        // Fica na fila (nada se perde): sai depois do login, sem duplicar.
-        sessaoExpirada = true;
-        avisoSessao(true);
-        break;
-      }
-      if (r.status >= 500 || r.status === 429 || (r.status === 409 && (await r.clone().json().catch(() => ({}))).erro === 'Este pedido ainda está a ser tratado.')) {
-        semRede = r.status >= 500;
-        break;
-      }
-      semRede = false;
-      if (r.status >= 400) {
-        // Recusado (ex.: limite de segurança): sai da fila e o bar vê porquê.
-        const { erro } = (await r.json().catch(() => ({}))) as { erro?: string };
-        avisar(`Não foi registado: ${erro ?? `erro ${r.status}`}`);
-      }
-      fila.shift();
-      gravarFila();
-      desenhar();
-    }
+    fim = await enviarPedidos(fila, {
+      caminho: () => '/api/admin/cervejas',
+      saiu: () => {
+        semRede = false;
+        gravarFila();
+        desenhar();
+      },
+      // Recusado (ex.: limite de segurança): sai da fila e o bar vê porquê.
+      recusado: (erro) => avisar(`Não foi registado: ${erro}`),
+    });
   } finally {
     aEnviar = false;
   }
+  semRede = fim.motivo === 'sem-rede';
+  if (fim.motivo === 'sessao') {
+    sessaoExpirada = true;
+    avisoSessao(true);
+  }
   desenhar();
-  if (fila.length && !sessaoExpirada) repetirEm = setTimeout(enviarFila, esperar || (semRede ? 4000 : 1500));
-  else void atualizar();
+  if (fila.length && !sessaoExpirada) repetirEm = setTimeout(enviarFila, fim.esperarMs ?? (semRede ? 4000 : 1500));
+  else if (!fila.length) void atualizar();
 }
 
 // ---- Registar, desfazer, anular ----------------------------------------------------------------
