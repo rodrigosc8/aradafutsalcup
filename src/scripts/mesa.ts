@@ -1,0 +1,706 @@
+// Mesa do jogo. Sem dependências de outros scripts do site (só as regras puras do relógio, as mesmas
+// do servidor). Todas as escritas entram numa fila guardada no telemóvel (localStorage):
+// - saem pela ordem, uma de cada vez, com Idempotency-Key fixo (repetir não duplica);
+// - sem rede (ou com o servidor em baixo) ficam "por enviar" e voltam a tentar sozinhas;
+// - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
+// O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
+import { minutoMostrado, transicao, type AcaoRelogio, type Relogio } from '../../worker/relogio-base';
+
+type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
+type Estado = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
+interface Equipa {
+  id: number;
+  nome: string;
+  sigla: string;
+  cor: string;
+}
+interface Jogador {
+  id: number;
+  equipa: number;
+  nome: string;
+  numero: number | null;
+}
+interface Evento {
+  id?: number;
+  chave: string | null;
+  tipo: Tipo;
+  equipa: number;
+  jogador: number | null;
+  minuto: number | null;
+  anulado: boolean;
+  porEnviar?: boolean;
+}
+interface DadosJogo {
+  agora: number;
+  jogo: {
+    id: number;
+    ref: string | null;
+    fase: string;
+    grupo: string | null;
+    inicio: string;
+    estado: Estado;
+    relogio: Relogio | null;
+    teste: number;
+    casa: number | null;
+    fora: number | null;
+    casaOrigem: string | null;
+    foraOrigem: string | null;
+  };
+  equipas: Equipa[];
+  jogadores: Jogador[];
+  eventos: Evento[];
+  suspensos: number[];
+}
+interface JogoLista {
+  id: number;
+  ref: string | null;
+  fase: string;
+  grupo: string | null;
+  inicio: string;
+  estado: Estado;
+  teste: number;
+  casaNome: string | null;
+  casaSigla: string | null;
+  foraNome: string | null;
+  foraSigla: string | null;
+  casaOrigem: string | null;
+  foraOrigem: string | null;
+}
+type Pedido =
+  | { id: string; jogo: number; tipo: 'evento'; corpo: { chave: string; jogo_id: number; tipo: Tipo; equipa_id: number; jogador_id: number | null; minuto: number | null } }
+  | { id: string; jogo: number; tipo: 'anular'; corpo: { anula_chave: string } | { anula: number } }
+  | { id: string; jogo: number; tipo: 'relogio'; corpo: { jogo_id: number; acao: AcaoRelogio; quando: number } };
+
+const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const novaChave = () => crypto.randomUUID().replaceAll('-', '');
+const CHAVE_FILA = 'mesa-fila-v1';
+const CHAVE_JOGO = 'mesa-jogo';
+const CONSULTA_MS = 5000;
+const DESFAZER_MS = 10000;
+
+const NOMES_TIPO: Record<Tipo, string> = {
+  golo: 'Golo',
+  autogolo: 'Autogolo',
+  'golo-sem-marcador': 'Golo (sem marcador)',
+  amarelo: 'Amarelo',
+  vermelho: 'Vermelho',
+  'penalti-marcado': 'Penálti marcado',
+  'penalti-falhado': 'Penálti falhado',
+};
+const PERIODOS: Record<string, string> = {
+  primeira: '1.ª parte',
+  intervalo: 'Intervalo',
+  segunda: '2.ª parte',
+  prolongamento: 'Prolongamento',
+  penaltis: 'Penáltis',
+  fim: 'Terminado',
+};
+
+// ---- Estado -----------------------------------------------------------------------------------
+
+let servidor: DadosJogo | null = null;
+/** Diferença entre o relógio do servidor e o do telemóvel (ms). */
+let desvio = 0;
+let fila: Pedido[] = lerFila();
+let aEnviar = false;
+let semRede = false;
+let sessaoExpirada = false;
+let repetirEm: ReturnType<typeof setTimeout> | undefined;
+let jogoAberto: number | null = null;
+
+function lerFila(): Pedido[] {
+  try {
+    const f = JSON.parse(localStorage.getItem(CHAVE_FILA) ?? '[]');
+    return Array.isArray(f) ? f : [];
+  } catch {
+    return [];
+  }
+}
+function gravarFila() {
+  localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
+}
+const agoraServidor = () => Date.now() + desvio;
+
+// ---- Avisos -----------------------------------------------------------------------------------
+
+function avisar(texto: string | null, ok = false) {
+  const a = jogoAberto !== null ? $('[data-aviso]') : $('[data-aviso-lista]');
+  a.hidden = !texto;
+  a.textContent = texto ?? '';
+  a.classList.toggle('ok', ok);
+}
+
+// ---- Pedidos ----------------------------------------------------------------------------------
+
+async function ler<T>(caminho: string): Promise<{ estado: number; dados: T }> {
+  const r = await fetch(caminho, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') throw new Error('sessão');
+  return { estado: r.status, dados: (await r.json().catch(() => ({}))) as T };
+}
+
+/** Envia a fila, pela ordem. Pára no primeiro que falhar por rede (e volta a tentar mais tarde). */
+async function enviarFila() {
+  if (aEnviar || sessaoExpirada) return;
+  aEnviar = true;
+  clearTimeout(repetirEm);
+  try {
+    while (fila.length) {
+      const p = fila[0];
+      const caminho = p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos';
+      let r: Response;
+      try {
+        r = await fetch(caminho, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'aradafutsalcup-admin',
+            'Idempotency-Key': p.id,
+          },
+          body: JSON.stringify(p.corpo),
+        });
+      } catch {
+        semRede = true;
+        break;
+      }
+      if (r.status === 401 || r.redirected || r.type === 'opaqueredirect') {
+        sessaoExpirada = true;
+        avisar('A sessão expirou. Recarrega a página e entra outra vez: os registos por enviar ficam guardados neste telemóvel.');
+        break;
+      }
+      // Servidor em baixo, demasiados pedidos ou pedido igual ainda em curso: tenta outra vez depois.
+      if (r.status >= 500 || r.status === 429 || r.status === 409 && (await r.clone().json().catch(() => ({}))).erro === 'Este pedido ainda está a ser tratado.') {
+        semRede = r.status >= 500;
+        break;
+      }
+      semRede = false;
+      if (r.status >= 400) {
+        // Recusado (ex.: jogo já terminado): sai da fila e a mesa vê porquê.
+        const { erro } = (await r.json().catch(() => ({}))) as { erro?: string };
+        avisar(`Não foi registado: ${erro ?? `erro ${r.status}`}`);
+      }
+      fila.shift();
+      gravarFila();
+      desenhar();
+    }
+  } finally {
+    aEnviar = false;
+  }
+  desenhar();
+  if (fila.length && !sessaoExpirada) repetirEm = setTimeout(enviarFila, semRede ? 4000 : 1500);
+  else if (jogoAberto !== null) void atualizar();
+}
+
+function juntar(p: Pedido) {
+  fila.push(p);
+  gravarFila();
+  desenhar();
+  void enviarFila();
+}
+
+// ---- Vista (servidor + fila) ------------------------------------------------------------------
+
+interface Vista {
+  estado: Estado;
+  relogio: Relogio | null;
+  eventos: Evento[];
+}
+
+function vista(): Vista | null {
+  if (!servidor) return null;
+  let relogio = servidor.jogo.relogio;
+  let estado = servidor.jogo.estado;
+  const eventos = servidor.eventos.map((e) => ({ ...e }));
+  const eliminatoria = servidor.jogo.fase !== 'grupos';
+  for (const p of fila) {
+    if (p.jogo !== servidor.jogo.id) continue;
+    if (p.tipo === 'relogio') {
+      const t = transicao(relogio, p.corpo.acao, p.corpo.quando, eliminatoria, true);
+      if (!('erro' in t)) ({ relogio, estado } = t);
+    } else if (p.tipo === 'evento') {
+      if (!eventos.some((e) => e.chave === p.corpo.chave)) {
+        const c = p.corpo;
+        eventos.push({ chave: c.chave, tipo: c.tipo, equipa: c.equipa_id, jogador: c.jogador_id, minuto: c.minuto, anulado: false, porEnviar: true });
+      }
+    } else {
+      const alvo = eventos.find((e) => ('anula_chave' in p.corpo ? e.chave === p.corpo.anula_chave : e.id === p.corpo.anula));
+      if (alvo) {
+        alvo.anulado = true;
+        alvo.porEnviar = true;
+      }
+    }
+  }
+  return { estado, relogio, eventos };
+}
+
+function golos(v: Vista): [number, number] {
+  const j = servidor!.jogo;
+  let c = 0;
+  let f = 0;
+  for (const e of v.eventos) {
+    if (e.anulado) continue;
+    const paraCasa =
+      e.tipo === 'golo' || e.tipo === 'golo-sem-marcador' ? e.equipa === j.casa : e.tipo === 'autogolo' ? e.equipa === j.fora : null;
+    if (paraCasa === true) c++;
+    else if (paraCasa === false) f++;
+  }
+  return [c, f];
+}
+function penaltis(v: Vista): [number, number] | null {
+  const marcados = v.eventos.filter((e) => !e.anulado && e.tipo === 'penalti-marcado');
+  if (!v.eventos.some((e) => !e.anulado && e.tipo.startsWith('penalti-'))) return null;
+  const j = servidor!.jogo;
+  return [marcados.filter((e) => e.equipa === j.casa).length, marcados.filter((e) => e.equipa === j.fora).length];
+}
+
+const equipaPorId = (id: number | null) => servidor?.equipas.find((e) => e.id === id);
+const jogadorPorId = (id: number | null) => servidor?.jogadores.find((j) => j.id === id);
+const nomeJogador = (j: Jogador | undefined) => (j ? `${j.numero !== null ? `n.º ${j.numero} ` : ''}${j.nome}` : '');
+
+/** Cor de texto (branco ou escuro) com mais contraste sobre a cor da equipa. */
+function corTexto(cor: string) {
+  const m = /^#([0-9a-f]{6})$/i.exec(cor);
+  if (!m) return '#ffffff';
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1].slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Contraste com o branco (luminância 1) e com o escuro #16090b (luminância ≈ 0,004).
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.054 ? '#ffffff' : '#16090b';
+}
+function pintar(el: HTMLElement, e: Equipa | undefined) {
+  if (!e || !/^#[0-9a-f]{6}$/i.test(e.cor)) return;
+  // CSSOM (permitido pela CSP; não são atributos style no HTML).
+  el.style.setProperty('--cor', e.cor);
+  el.style.setProperty('--cor-texto', corTexto(e.cor));
+}
+
+function botao(texto: string, classe: string, acao: () => void, desativado = false) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = classe;
+  b.textContent = texto;
+  b.disabled = desativado;
+  b.addEventListener('click', acao);
+  return b;
+}
+
+function desenhar() {
+  const rede = $('[data-rede]');
+  const pendentes = fila.length;
+  rede.classList.toggle('pendente', pendentes > 0 && !semRede);
+  rede.classList.toggle('sem-rede', semRede || sessaoExpirada);
+  rede.textContent = sessaoExpirada
+    ? 'Sessão expirou'
+    : semRede
+      ? `Sem rede · ${pendentes} por enviar`
+      : pendentes
+        ? `A enviar ${pendentes}…`
+        : 'Tudo enviado ✓';
+
+  const v = vista();
+  if (!v || !servidor) return;
+  const j = servidor.jogo;
+  const casa = equipaPorId(j.casa);
+  const fora = equipaPorId(j.fora);
+  const [gc, gf] = golos(v);
+  $('[data-sigla-casa]').textContent = casa?.sigla ?? '?';
+  $('[data-sigla-fora]').textContent = fora?.sigla ?? '?';
+  pintar($('[data-sigla-casa]'), casa);
+  pintar($('[data-sigla-fora]'), fora);
+  $('[data-nome-casa]').textContent = casa?.nome ?? j.casaOrigem ?? '';
+  $('[data-nome-fora]').textContent = fora?.nome ?? j.foraOrigem ?? '';
+  $('[data-golos-casa]').textContent = String(gc);
+  $('[data-golos-fora]').textContent = String(gf);
+  const pen = penaltis(v);
+  $('[data-penaltis]').hidden = !pen;
+  if (pen) $('[data-penaltis]').textContent = `Penáltis: ${pen[0]}–${pen[1]}`;
+  $('[data-teste]').hidden = !j.teste;
+  desenharTempo(v);
+
+  // Relógio: só os botões que fazem sentido agora.
+  const r = v.relogio;
+  const corre = r?.desde != null;
+  const elim = j.fase !== 'grupos';
+  const b: HTMLButtonElement[] = [];
+  const rel = (acao: AcaoRelogio, texto: string, classe = 'botao secundario') => b.push(botao(texto, classe, () => relogio(acao)));
+  if (!r) rel('comecar', 'Começar o jogo', 'botao primario');
+  else if (r.periodo === 'intervalo') rel('segunda', 'Começar a 2.ª parte', 'botao primario');
+  else if (r.periodo === 'fim') {
+    if (eu?.perfil === 'admin') rel('reabrir', 'Reabrir o jogo (administrador)');
+  } else {
+    if (r.periodo !== 'penaltis') rel(corre ? 'pausar' : 'retomar', corre ? 'Pausar' : 'Retomar', corre ? 'botao secundario' : 'botao primario');
+    if (r.periodo === 'primeira') rel('intervalo', 'Intervalo');
+    if (elim && r.periodo === 'segunda') rel('prolongamento', 'Prolongamento');
+    if (elim && (r.periodo === 'segunda' || r.periodo === 'prolongamento')) rel('penaltis', 'Penáltis');
+    if (r.periodo !== 'primeira') b.push(botao('Terminar o jogo', 'botao perigo', abrirFim));
+  }
+  $('[data-botoes-relogio]').replaceChildren(...b);
+
+  // Botões por equipa.
+  const terminado = v.estado === 'terminado';
+  const emPenaltis = r?.periodo === 'penaltis';
+  for (const [lado, eq, adv] of [
+    ['casa', casa, fora],
+    ['fora', fora, casa],
+  ] as const) {
+    const el = $(`[data-lado="${lado}"]`);
+    if (!eq || !adv) {
+      el.replaceChildren();
+      continue;
+    }
+    const titulo = document.createElement('p');
+    titulo.className = 'lado-titulo';
+    titulo.textContent = eq.sigla;
+    titulo.title = eq.nome;
+    pintar(titulo, eq);
+    const filhos: HTMLElement[] = [titulo];
+    if (emPenaltis) {
+      filhos.push(
+        botao('Penálti marcado', 'acao golo', () => escolher('penalti-marcado', eq), terminado),
+        botao('Penálti falhado', 'acao', () => escolher('penalti-falhado', eq), terminado),
+      );
+    } else {
+      filhos.push(
+        botao('Golo', 'acao golo', () => escolher('golo', eq), terminado),
+        botao('Amarelo', 'acao amarelo', () => escolher('amarelo', eq), terminado),
+        botao('Vermelho', 'acao vermelho', () => escolher('vermelho', eq), terminado),
+        // Autogolo a favor desta equipa: marcado por um jogador do adversário.
+        botao(`Autogolo do ${adv.sigla}`, 'acao pequena', () => escolher('autogolo', adv, eq), terminado),
+      );
+    }
+    el.replaceChildren(...filhos);
+  }
+
+  // Cronologia (mais recente primeiro).
+  const lista = [...v.eventos].reverse();
+  $('[data-sem-eventos]').hidden = lista.length > 0;
+  $('[data-cronologia]').replaceChildren(
+    ...lista.map((e) => {
+      const li = document.createElement('li');
+      li.className = `registo${e.anulado ? ' anulado' : ''}`;
+      const min = document.createElement('span');
+      min.className = 'min';
+      min.textContent = e.minuto !== null ? `${e.minuto}'` : '–';
+      const oque = document.createElement('span');
+      oque.className = 'o-que';
+      const eq = equipaPorId(e.equipa);
+      const favor = e.tipo === 'autogolo' ? equipaPorId(e.equipa === j.casa ? j.fora : j.casa) : undefined;
+      oque.textContent = `${NOMES_TIPO[e.tipo]} · ${favor ? `a favor de ${favor.sigla}` : eq?.sigla ?? ''}`;
+      const det = document.createElement('small');
+      det.textContent = [nomeJogador(jogadorPorId(e.jogador)), e.anulado ? 'anulado' : ''].filter(Boolean).join(' · ');
+      if (e.porEnviar) {
+        const s = document.createElement('span');
+        s.className = 'pendente';
+        s.textContent = ' · por enviar';
+        det.append(s);
+      }
+      oque.append(det);
+      li.append(min, oque);
+      if (!e.anulado && !terminado) li.append(botao('Anular', 'anular', () => anular(e)));
+      else li.append(document.createElement('span'));
+      return li;
+    }),
+  );
+}
+
+function desenharTempo(v = vista()) {
+  if (!v) return;
+  const r = v.relogio;
+  const m = minutoMostrado(r, agoraServidor());
+  $('[data-minuto]').textContent = r && r.periodo !== 'fim' && r.periodo !== 'intervalo' && r.periodo !== 'penaltis' && m !== null ? `${m}'` : '';
+  $('[data-periodo]').textContent = r ? `${PERIODOS[r.periodo]}${r.desde === null && ['primeira', 'segunda', 'prolongamento'].includes(r.periodo) ? ' · parado' : ''}` : 'Por começar';
+  $('.tempo').classList.toggle('a-contar', r?.desde != null);
+}
+
+// ---- Ações ------------------------------------------------------------------------------------
+
+function relogio(acao: AcaoRelogio) {
+  if (!servidor) return;
+  avisar(null);
+  juntar({ id: novaChave(), jogo: servidor.jogo.id, tipo: 'relogio', corpo: { jogo_id: servidor.jogo.id, acao, quando: agoraServidor() } });
+}
+
+let toastAte: ReturnType<typeof setTimeout> | undefined;
+function mostrarToast(texto: string, desfazer: () => void) {
+  const t = $('[data-toast]');
+  $('[data-toast-texto]').textContent = texto;
+  t.hidden = false;
+  const b = $<HTMLButtonElement>('[data-toast-desfazer]');
+  const novo = b.cloneNode(true) as HTMLButtonElement;
+  b.replaceWith(novo);
+  novo.addEventListener('click', () => {
+    desfazer();
+    t.hidden = true;
+  });
+  clearTimeout(toastAte);
+  toastAte = setTimeout(() => (t.hidden = true), DESFAZER_MS);
+}
+
+function registar(tipo: Tipo, equipa: Equipa, jogador: Jogador | null, aFavor?: Equipa) {
+  if (!servidor) return;
+  const v = vista();
+  const chave = novaChave();
+  const minuto = v?.relogio && v.relogio.periodo !== 'penaltis' ? minutoMostrado(v.relogio, agoraServidor()) : null;
+  juntar({
+    id: chave,
+    jogo: servidor.jogo.id,
+    tipo: 'evento',
+    corpo: { chave, jogo_id: servidor.jogo.id, tipo, equipa_id: equipa.id, jogador_id: jogador?.id ?? null, minuto },
+  });
+  const quem = jogador ? ` · ${nomeJogador(jogador)}` : '';
+  mostrarToast(`${NOMES_TIPO[tipo]} ${aFavor ? `a favor de ${aFavor.sigla}` : equipa.sigla}${minuto !== null ? ` · ${minuto}'` : ''}${quem}`, () =>
+    anular({ chave, tipo, equipa: equipa.id, jogador: jogador?.id ?? null, minuto, anulado: false }),
+  );
+}
+
+function anular(e: Evento) {
+  if (!servidor) return;
+  // Ainda não saiu (sem rede): tira-se da fila e pronto.
+  const i = fila.findIndex((p) => p.tipo === 'evento' && p.corpo.chave === e.chave);
+  if (i >= 0 && !(i === 0 && aEnviar)) {
+    fila.splice(i, 1);
+    gravarFila();
+    desenhar();
+    return;
+  }
+  const corpo = e.chave ? { anula_chave: e.chave } : { anula: e.id! };
+  juntar({ id: novaChave(), jogo: servidor.jogo.id, tipo: 'anular', corpo });
+}
+
+// Folha "escolher o jogador"
+let escolha: { tipo: Tipo; equipa: Equipa; aFavor?: Equipa } | null = null;
+function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
+  if (!servidor) return;
+  escolha = { tipo, equipa, aFavor };
+  const folha = $<HTMLDialogElement>('[data-folha]');
+  $('[data-folha-titulo]').textContent = aFavor ? `Autogolo a favor de ${aFavor.sigla}` : `${NOMES_TIPO[tipo]} · ${equipa.sigla}`;
+  $('[data-folha-nota]').textContent = aFavor ? `Quem marcou na própria baliza (${equipa.nome})?` : `Toca no jogador do ${equipa.nome}.`;
+  const suspensos = new Set(servidor.suspensos);
+  $('[data-folha-jogadores]').replaceChildren(
+    ...servidor.jogadores
+      .filter((j) => j.equipa === equipa.id)
+      .map((j) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `jogador${suspensos.has(j.id) ? ' suspenso' : ''}`;
+        const n = document.createElement('span');
+        n.className = 'n';
+        n.textContent = j.numero !== null ? String(j.numero) : j.nome.split(' ')[0];
+        const nome = document.createElement('span');
+        nome.className = 'nome-j';
+        nome.textContent = j.nome;
+        b.append(n, nome);
+        if (suspensos.has(j.id)) {
+          const s = document.createElement('span');
+          s.className = 'susp';
+          s.textContent = 'SUSPENSO';
+          b.append(s);
+        }
+        b.addEventListener('click', () => {
+          folha.close();
+          registar(tipo, equipa, j, aFavor);
+        });
+        return b;
+      }),
+  );
+  const sem = $<HTMLButtonElement>('[data-folha-sem]');
+  // Golo sem marcador (não se sabe quem marcou) e penálti sem jogador.
+  sem.hidden = !(tipo === 'golo' || tipo.startsWith('penalti-'));
+  sem.textContent = tipo === 'golo' ? 'Golo sem marcador' : 'Sem jogador';
+  folha.showModal();
+}
+
+function abrirFim() {
+  const v = vista();
+  if (!v || !servidor) return;
+  const j = servidor.jogo;
+  const [gc, gf] = golos(v);
+  const casa = equipaPorId(j.casa);
+  const fora = equipaPorId(j.fora);
+  $('[data-fim-resultado]').textContent = `${casa?.sigla} ${gc}–${gf} ${fora?.sigla}`;
+  const linhas = v.eventos
+    .filter((e) => !e.anulado && e.tipo !== 'penalti-falhado')
+    .map((e) => {
+      const p = document.createElement('p');
+      const favor = e.tipo === 'autogolo' ? equipaPorId(e.equipa === j.casa ? j.fora : j.casa) : undefined;
+      p.textContent = `${e.minuto !== null ? `${e.minuto}' ` : ''}${NOMES_TIPO[e.tipo]} · ${favor ? `a favor de ${favor.sigla}` : equipaPorId(e.equipa)?.sigla ?? ''}${e.jogador ? ` · ${nomeJogador(jogadorPorId(e.jogador))}` : ''}`;
+      return p;
+    });
+  const pen = penaltis(v);
+  if (pen) {
+    const p = document.createElement('p');
+    p.textContent = `Penáltis: ${pen[0]}–${pen[1]}`;
+    linhas.push(p);
+  }
+  if (!linhas.length) {
+    const p = document.createElement('p');
+    p.textContent = 'Sem golos nem cartões.';
+    linhas.push(p);
+  }
+  $('[data-fim-resumo]').replaceChildren(...linhas);
+  $<HTMLDialogElement>('[data-fim]').showModal();
+}
+
+// ---- Leitura e ecrãs --------------------------------------------------------------------------
+
+let eu: { email: string; perfil: string } | null = null;
+
+async function atualizar() {
+  if (jogoAberto === null || document.visibilityState !== 'visible') return;
+  try {
+    const { estado, dados } = await ler<DadosJogo & { erro?: string }>(`/api/admin/mesa?jogo=${jogoAberto}`);
+    if (estado !== 200) {
+      avisar(dados.erro ?? `Não foi possível ler o jogo (erro ${estado}).`);
+      return;
+    }
+    desvio = dados.agora - Date.now();
+    servidor = dados;
+    if (!fila.length) semRede = false;
+    desenhar();
+  } catch (e) {
+    if ((e as Error).message === 'sessão') {
+      sessaoExpirada = true;
+      avisar('A sessão expirou. Recarrega a página e entra outra vez.');
+    } else semRede = true;
+    desenhar();
+  }
+}
+
+async function abrirJogo(id: number) {
+  jogoAberto = id;
+  servidor = null;
+  localStorage.setItem(CHAVE_JOGO, String(id));
+  $('[data-ecra-lista]').hidden = true;
+  $('[data-ecra-jogo]').hidden = false;
+  avisar(null);
+  await atualizar();
+  void manterEcraLigado();
+  void enviarFila();
+}
+
+const DIA = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', weekday: 'long', day: 'numeric', month: 'long' });
+const HORA = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
+
+async function mostrarLista() {
+  jogoAberto = null;
+  localStorage.removeItem(CHAVE_JOGO);
+  $('[data-ecra-jogo]').hidden = true;
+  $('[data-ecra-lista]').hidden = false;
+  const { estado, dados } = await ler<{ jogos: JogoLista[]; erro?: string }>('/api/admin/mesa');
+  if (estado !== 200) {
+    avisar(dados.erro ?? `Não foi possível ler os jogos (erro ${estado}).`);
+    return;
+  }
+  const filhos: HTMLElement[] = [];
+  let diaAntes = '';
+  for (const j of dados.jogos) {
+    const dia = j.teste ? 'Jogos a fingir (teste)' : DIA.format(new Date(j.inicio));
+    if (dia !== diaAntes) {
+      const h = document.createElement('h2');
+      h.className = 'dia-jogos';
+      h.textContent = dia;
+      filhos.push(h);
+      diaAntes = dia;
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'jogo-lista';
+    const hora = document.createElement('span');
+    hora.className = 'hora';
+    hora.textContent = HORA.format(new Date(j.inicio));
+    const quem = document.createElement('span');
+    quem.textContent = `${j.casaSigla ?? j.casaOrigem ?? '?'} × ${j.foraSigla ?? j.foraOrigem ?? '?'}`;
+    if (j.teste) {
+      const t = document.createElement('span');
+      t.className = 'etiqueta-teste';
+      t.textContent = 'TESTE';
+      quem.append(t);
+    }
+    const det = document.createElement('small');
+    det.className = 'estado';
+    det.textContent = ` ${j.grupo ? `Grupo ${j.grupo}` : j.fase}`;
+    quem.append(document.createElement('br'), det);
+    const est = document.createElement('span');
+    est.className = `estado${j.estado === 'a-decorrer' || j.estado === 'intervalo' ? ' vivo' : ''}`;
+    est.textContent = { agendado: 'Por jogar', 'a-decorrer': 'A decorrer', intervalo: 'Intervalo', terminado: 'Terminado' }[j.estado];
+    b.append(hora, quem, est);
+    b.addEventListener('click', () => void abrirJogo(j.id));
+    filhos.push(b);
+  }
+  if (!filhos.length) {
+    const p = document.createElement('p');
+    p.className = 'vazio';
+    p.textContent = 'Não há jogos.';
+    filhos.push(p);
+  }
+  $('[data-jogos]').replaceChildren(...filhos);
+}
+
+// Ecrã sempre ligado durante o jogo (se o navegador deixar).
+let bloqueio: { release(): Promise<void> } | null = null;
+async function manterEcraLigado() {
+  try {
+    const wl = (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    if (wl && jogoAberto !== null && !bloqueio) {
+      bloqueio = await wl.request('screen');
+      (bloqueio as unknown as EventTarget).addEventListener?.('release', () => (bloqueio = null));
+    }
+  } catch {
+    // sem permissão (ex.: bateria fraca): continua sem
+  }
+}
+
+async function iniciar() {
+  try {
+    const r = await ler<{ email: string; perfil: string; erro?: string }>('/api/admin/eu');
+    if (r.estado !== 200) throw new Error(r.dados.erro ?? `erro ${r.estado}`);
+    eu = r.dados;
+  } catch (e) {
+    $('[data-ecra-lista]').hidden = false;
+    avisar(`Não foi possível entrar: ${(e as Error).message === 'sessão' ? 'a sessão expirou, recarrega a página' : (e as Error).message}`);
+    return;
+  }
+  $('[data-quem]').textContent = `${eu.email} · ${eu.perfil === 'admin' ? 'Administrador' : eu.perfil === 'mesa' ? 'Mesa' : eu.perfil}`;
+  if (eu.perfil !== 'mesa' && eu.perfil !== 'admin') {
+    $('[data-ecra-lista]').hidden = false;
+    avisar('O teu perfil não usa a mesa do jogo.');
+    return;
+  }
+
+  $('[data-trocar]').addEventListener('click', () => void mostrarLista());
+  $('[data-folha-cancelar]').addEventListener('click', () => $<HTMLDialogElement>('[data-folha]').close());
+  $('[data-folha-sem]').addEventListener('click', () => {
+    $<HTMLDialogElement>('[data-folha]').close();
+    if (!escolha) return;
+    registar(escolha.tipo === 'golo' ? 'golo-sem-marcador' : escolha.tipo, escolha.equipa, null);
+  });
+  $('[data-fim-nao]').addEventListener('click', () => $<HTMLDialogElement>('[data-fim]').close());
+  $('[data-fim-sim]').addEventListener('click', () => {
+    $<HTMLDialogElement>('[data-fim]').close();
+    relogio('terminar');
+  });
+
+  window.addEventListener('online', () => {
+    semRede = false;
+    void enviarFila();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      void atualizar();
+      void manterEcraLigado();
+      void enviarFila();
+    }
+  });
+  setInterval(() => void atualizar(), CONSULTA_MS);
+  setInterval(() => desenharTempo(), 1000);
+
+  const guardado = Number(localStorage.getItem(CHAVE_JOGO));
+  if (guardado > 0) await abrirJogo(guardado);
+  else await mostrarLista();
+  void enviarFila();
+}
+
+void iniciar();

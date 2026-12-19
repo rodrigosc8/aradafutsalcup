@@ -30,6 +30,12 @@ const ACOES: Record<string, string> = {
   fase: 'Mudou a fase',
   previsualizacao: 'Pré-visualização',
   'teste/carregar': 'Carregou os dados de teste',
+  'teste/carregar/exemplo': 'Carregou os dados de teste (exemplo completo)',
+  'teste/carregar/jogo': 'Carregou o jogo a fingir',
+  evento: 'Registou um acontecimento',
+  'evento/anular': 'Anulou um acontecimento',
+  cerveja: 'Registou cervejas',
+  'cerveja/anular': 'Anulou cervejas',
   'teste/apagar': 'Apagou os dados de teste',
 };
 
@@ -98,6 +104,13 @@ function descrever(l: LinhaRegisto): string {
   if (l.acao === 'previsualizacao') {
     return depois?.fase ? `${ACOES.previsualizacao}: ver como ${NOMES[String(depois.fase)]}` : 'Parou a pré-visualização';
   }
+  if (l.acao.startsWith('relogio/')) {
+    const RELOGIO: Record<string, string> = {
+      comecar: 'começou', pausar: 'pausou', retomar: 'retomou', intervalo: 'intervalo', segunda: '2.ª parte',
+      prolongamento: 'prolongamento', penaltis: 'penáltis', terminar: 'terminou', reabrir: 'reabriu',
+    };
+    return `Relógio do jogo ${String(antes?.jogo_id ?? '?')}: ${RELOGIO[l.acao.slice(8)] ?? l.acao.slice(8)}`;
+  }
   return ACOES[l.acao] ?? l.acao;
 }
 
@@ -149,6 +162,7 @@ function mostrar(p: Painel) {
     : 'Não há dados de teste carregados.';
   const podeTeste = p.fase === 'pre-sorteio';
   $<HTMLButtonElement>('[data-teste-carregar]').disabled = !podeTeste || comTeste;
+  $<HTMLButtonElement>('[data-teste-jogo]').disabled = !podeTeste || comTeste;
   $<HTMLButtonElement>('[data-teste-apagar]').disabled = !podeTeste || !comTeste;
   mostrarRegisto(p.auditoria, false);
 }
@@ -196,8 +210,9 @@ async function iniciar() {
   perfil.textContent = PERFIS[eu.perfil] ?? eu.perfil;
   quem.replaceChildren('Entraste como ', email, perfil);
 
+  $('[data-mesa]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'mesa';
   if (eu.perfil !== 'admin') {
-    $('[data-outro-perfil]').hidden = false;
+    $('[data-perfil-bar]').hidden = eu.perfil !== 'bar';
     return;
   }
   $$('[data-so-admin]').forEach((s) => (s.hidden = false));
@@ -241,7 +256,10 @@ async function iniciar() {
   );
 
   $('[data-teste-carregar]').addEventListener('click', () =>
-    acao('/api/admin/teste/carregar', {}, 'Dados de teste carregados.'),
+    acao('/api/admin/teste/carregar', { conjunto: 'exemplo' }, 'Dados de teste carregados.'),
+  );
+  $('[data-teste-jogo]').addEventListener('click', () =>
+    acao('/api/admin/teste/carregar', { conjunto: 'jogo' }, 'Jogo a fingir carregado. Abre a mesa do jogo e a pré-visualização "Torneio".'),
   );
   $('[data-teste-apagar]').addEventListener('click', () => {
     $('[data-confirmar-apagar]').hidden = false;

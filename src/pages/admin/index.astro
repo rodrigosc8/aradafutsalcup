@@ -37,9 +37,15 @@ const fases = [
     <noscript><p class="aviso">Ativa o JavaScript para usar o admin.</p></noscript>
     <p class="aviso" data-aviso role="alert" hidden></p>
 
-    <p class="cartao" data-outro-perfil hidden>
-      Os ecrãs do teu perfil (mesa do jogo e bar) chegam na próxima fase. Por agora não há nada a fazer aqui.
+    <p class="cartao" data-perfil-bar hidden>
+      O ecrã do bar (Taça da Cerveja) chega na próxima fase. Por agora não há nada a fazer aqui.
     </p>
+
+    <section class="cartao" data-mesa hidden aria-labelledby="t-mesa">
+      <h2 id="t-mesa">Mesa do jogo</h2>
+      <p class="nota">Relógio, golos, cartões e penáltis de cada jogo, a partir do telemóvel.</p>
+      <a class="botao primario" href="/admin/mesa">Abrir a mesa do jogo</a>
+    </section>
 
     <section class="cartao" data-so-admin hidden aria-labelledby="t-fase">
       <h2 id="t-fase">Fase do site</h2>
@@ -91,11 +97,15 @@ const fases = [
       <h2 id="t-teste">Dados de teste</h2>
       <p class="nota">
         Equipas, jogadores e jogos inventados, para rever o site em pré-visualização. Só funcionam em "Antes do
-        sorteio" e ficam marcados como teste.
+        sorteio" e ficam marcados como teste. O jogo a fingir (2 equipas, 1 jogo daqui a 5 minutos) serve para
+        experimentar a mesa do jogo.
       </p>
       <p class="agora" data-teste-contagem>…</p>
       <div class="botoes">
-        <button type="button" class="botao secundario" data-teste-carregar>Carregar dados de teste</button>
+        <button type="button" class="botao secundario" data-teste-jogo>Carregar o jogo a fingir</button>
+        <button type="button" class="botao secundario" data-teste-carregar>Carregar o exemplo completo</button>
+      </div>
+      <div class="botoes">
         <button type="button" class="botao secundario" data-teste-apagar>Apagar dados de teste</button>
       </div>
       <div class="confirmar" data-confirmar-apagar hidden>

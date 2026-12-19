@@ -1,0 +1,623 @@
+---
+// Mesa do jogo: um ecrã por jogo, para usar com uma mão na mesa do pavilhão.
+// Servida pelo Worker só com JWT válido do Access e perfil mesa ou admin (a API recusa os outros).
+// Página própria (sem o layout nem o CSS do site), com a mesma CSP restrita (regra /admin/* do _headers).
+// Tudo vem de /api/admin/mesa; as escritas passam por uma fila guardada no telemóvel (sem rede, ficam
+// "por enviar" e saem quando a rede voltar, sem duplicar).
+import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url';
+---
+
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="preload" href={fonteTitulo} as="font" type="font/woff2" crossorigin />
+    <title>Mesa do jogo · Abílio Pinto Futsal Cup</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#16090b" />
+  </head>
+  <body>
+    <noscript><p class="aviso">Ativa o JavaScript para usar a mesa do jogo.</p></noscript>
+
+    <!-- Escolher o jogo -->
+    <main class="lista-jogos" data-ecra-lista hidden>
+      <header class="cabeca-lista">
+        <p class="marca">Mesa do jogo</p>
+        <h1>Escolhe o jogo</h1>
+        <p class="quem" data-quem></p>
+      </header>
+      <p class="aviso" data-aviso-lista role="alert" hidden></p>
+      <div data-jogos></div>
+    </main>
+
+    <!-- O jogo -->
+    <main class="mesa" data-ecra-jogo hidden>
+      <header class="placar" aria-live="polite">
+        <button type="button" class="trocar" data-trocar aria-label="Trocar de jogo">‹ Jogos</button>
+        <p class="rede" data-rede>…</p>
+        <div class="equipa-placar casa">
+          <span class="sigla" data-sigla-casa></span>
+          <span class="nome-placar" data-nome-casa></span>
+        </div>
+        <p class="resultado"><span data-golos-casa>0</span><span class="traco">–</span><span data-golos-fora>0</span></p>
+        <div class="equipa-placar fora">
+          <span class="sigla" data-sigla-fora></span>
+          <span class="nome-placar" data-nome-fora></span>
+        </div>
+        <p class="tempo"><strong data-minuto>–</strong> <span data-periodo>Por começar</span></p>
+        <p class="penaltis-placar" data-penaltis hidden></p>
+        <p class="marca-teste" data-teste hidden>Jogo a fingir (teste)</p>
+      </header>
+
+      <p class="aviso" data-aviso role="alert" hidden></p>
+
+      <section class="relogio" aria-label="Relógio">
+        <div class="botoes-relogio" data-botoes-relogio></div>
+      </section>
+
+      <section class="lados" aria-label="Registar">
+        <div class="lado" data-lado="casa"></div>
+        <div class="lado" data-lado="fora"></div>
+      </section>
+
+      <section class="cronologia" aria-labelledby="t-cronologia">
+        <h2 id="t-cronologia">Cronologia</h2>
+        <ol data-cronologia></ol>
+        <p class="vazio" data-sem-eventos>Ainda não há registos.</p>
+      </section>
+    </main>
+
+    <!-- Escolher o jogador -->
+    <dialog class="folha" data-folha aria-labelledby="t-folha">
+      <h2 id="t-folha" data-folha-titulo></h2>
+      <p class="folha-nota" data-folha-nota></p>
+      <div class="jogadores" data-folha-jogadores></div>
+      <div class="folha-botoes">
+        <button type="button" class="botao secundario" data-folha-sem hidden>Sem marcador</button>
+        <button type="button" class="botao secundario" data-folha-cancelar>Cancelar</button>
+      </div>
+    </dialog>
+
+    <!-- Terminar: resumo para confirmar -->
+    <dialog class="folha" data-fim aria-labelledby="t-fim">
+      <h2 id="t-fim">Terminar o jogo?</h2>
+      <p class="fim-resultado" data-fim-resultado></p>
+      <div class="fim-resumo" data-fim-resumo></div>
+      <p class="folha-nota">Depois de terminar, a classificação é atualizada e só o administrador corrige.</p>
+      <div class="folha-botoes">
+        <button type="button" class="botao perigo" data-fim-sim>Sim, terminar</button>
+        <button type="button" class="botao secundario" data-fim-nao>Voltar ao jogo</button>
+      </div>
+    </dialog>
+
+    <!-- Confirmação curta com Desfazer (10 s) -->
+    <div class="toast" data-toast hidden>
+      <p data-toast-texto></p>
+      <button type="button" class="botao desfazer" data-toast-desfazer>Desfazer</button>
+    </div>
+  </body>
+</html>
+
+<script src="../../scripts/mesa.ts"></script>
+
+<style is:global>
+  @font-face {
+    font-family: 'Barlow Condensed';
+    font-weight: 800;
+    font-display: swap;
+    src: url('../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2') format('woff2');
+  }
+  @font-face {
+    font-family: 'Inter Variable';
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  }
+  :root {
+    /* Alto contraste para luz forte: fundo escuro, texto branco, botões grandes. */
+    --fundo: #16090b;
+    --painel: #2a1418;
+    --linha: #4a2a30;
+    --texto: #ffffff;
+    --texto-2: #e7c9ce;
+    --bordo: #7a1e2c;
+    --dourado: #f3c25c;
+    --verde: #2fb36b;
+    --amarelo: #ffd23f;
+    --vermelho: #ff4d4d;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --font-body: 'Inter Variable', system-ui, sans-serif;
+    --toque: 56px;
+    color-scheme: dark;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--texto);
+    background: var(--fundo);
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 3px solid var(--dourado);
+    outline-offset: 2px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .aviso {
+    margin: 12px 16px;
+    padding: 12px 14px;
+    border: 2px solid var(--vermelho);
+    border-radius: 12px;
+    background: #3a0d12;
+    font-weight: 600;
+  }
+  .aviso.ok {
+    border-color: var(--verde);
+    background: #0d2a1a;
+  }
+  .botao {
+    min-height: var(--toque);
+    padding: 0 18px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+  .botao.primario {
+    background: var(--dourado);
+    color: #16090b;
+  }
+  .botao.secundario {
+    background: transparent;
+    border-color: var(--texto-2);
+  }
+  .botao.perigo {
+    background: var(--vermelho);
+    color: #16090b;
+  }
+  .botao:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Lista de jogos */
+  .lista-jogos {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 0 16px 40px;
+  }
+  .cabeca-lista {
+    padding: 24px 0 12px;
+  }
+  .marca {
+    margin: 0;
+    color: var(--dourado);
+    font: 800 1rem/1 var(--font-display);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .lista-jogos h1 {
+    margin: 6px 0;
+    font: 800 2.4rem/1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .quem {
+    margin: 0;
+    color: var(--texto-2);
+    font-size: 0.9rem;
+  }
+  .dia-jogos {
+    margin: 22px 0 8px;
+    color: var(--texto-2);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .jogo-lista {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 64px;
+    margin: 0 0 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--linha);
+    border-radius: 14px;
+    background: var(--painel);
+    text-align: left;
+    cursor: pointer;
+  }
+  .jogo-lista .hora {
+    font: 800 1.3rem/1 var(--font-display);
+  }
+  .jogo-lista .estado {
+    color: var(--texto-2);
+    font-size: 0.8rem;
+  }
+  .jogo-lista .estado.vivo {
+    color: var(--verde);
+    font-weight: 700;
+  }
+  .etiqueta-teste {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--dourado);
+    color: #16090b;
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+
+  /* Placar (sempre visível no topo) */
+  .mesa {
+    max-width: 760px;
+    margin: 0 auto;
+    padding-bottom: 120px;
+  }
+  .placar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      'trocar trocar rede'
+      'casa resultado fora'
+      'tempo tempo tempo'
+      'pen pen pen'
+      'teste teste teste';
+    align-items: center;
+    gap: 2px 8px;
+    padding: 8px 12px 10px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    background: var(--fundo);
+    border-bottom: 1px solid var(--linha);
+  }
+  .trocar {
+    grid-area: trocar;
+    justify-self: start;
+    min-height: 44px;
+    padding: 0 10px 0 0;
+    border: 0;
+    background: none;
+    color: var(--texto-2);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .rede {
+    grid-area: rede;
+    justify-self: end;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #0d2a1a;
+    color: var(--verde);
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+  .rede.pendente {
+    background: #3a2a0a;
+    color: var(--dourado);
+  }
+  .rede.sem-rede {
+    background: #3a0d12;
+    color: var(--vermelho);
+  }
+  .equipa-placar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    text-align: center;
+  }
+  .casa {
+    grid-area: casa;
+  }
+  .fora {
+    grid-area: fora;
+  }
+  .sigla {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: var(--cor, var(--linha));
+    color: var(--cor-texto, #fff);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+    font: 800 1.4rem/1 var(--font-display);
+  }
+  .nome-placar {
+    max-width: 100%;
+    margin-top: 4px;
+    color: var(--texto-2);
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+  .resultado {
+    grid-area: resultado;
+    margin: 0;
+    font: 800 3.4rem/1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .traco {
+    margin: 0 6px;
+    color: var(--texto-2);
+  }
+  .tempo {
+    grid-area: tempo;
+    margin: 4px 0 0;
+    text-align: center;
+    color: var(--texto-2);
+    font-weight: 600;
+  }
+  .tempo strong {
+    color: var(--texto);
+    font: 800 1.8rem/1 var(--font-display);
+  }
+  .tempo.a-contar strong {
+    color: var(--verde);
+  }
+  .penaltis-placar {
+    grid-area: pen;
+    margin: 0;
+    text-align: center;
+    color: var(--dourado);
+    font-weight: 700;
+  }
+  .marca-teste {
+    grid-area: teste;
+    margin: 4px 0 0;
+    text-align: center;
+    color: #16090b;
+    background: var(--dourado);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  /* Relógio */
+  .relogio {
+    padding: 12px 12px 0;
+  }
+  .botoes-relogio {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .botoes-relogio .botao {
+    flex: 1 1 140px;
+  }
+
+  /* Botões por equipa */
+  .lados {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 12px;
+  }
+  .lado {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .lado-titulo {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--cor, var(--linha));
+    color: var(--cor-texto, #fff);
+    text-align: center;
+    font: 800 1.2rem/1.1 var(--font-display);
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+  }
+  .acao {
+    min-height: var(--toque);
+    border: 2px solid var(--linha);
+    border-radius: 14px;
+    background: var(--painel);
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .acao.golo {
+    min-height: 88px;
+    border-color: var(--verde);
+    font: 800 1.9rem/1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .acao.amarelo {
+    border-color: var(--amarelo);
+  }
+  .acao.vermelho {
+    border-color: var(--vermelho);
+  }
+  .acao.pequena {
+    min-height: 48px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--texto-2);
+  }
+  .acao:disabled {
+    opacity: 0.4;
+  }
+
+  /* Cronologia */
+  .cronologia {
+    padding: 8px 12px;
+  }
+  .cronologia h2 {
+    margin: 8px 0;
+    font: 800 1.4rem/1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .cronologia ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .registo {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 0;
+    border-top: 1px solid var(--linha);
+  }
+  .registo .min {
+    font: 800 1.3rem/1 var(--font-display);
+    color: var(--texto-2);
+  }
+  .registo .o-que {
+    min-width: 0;
+  }
+  .registo .o-que small {
+    display: block;
+    color: var(--texto-2);
+  }
+  .registo.anulado .o-que {
+    text-decoration: line-through;
+    opacity: 0.55;
+  }
+  .registo .pendente {
+    color: var(--dourado);
+    font-weight: 700;
+  }
+  .anular {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--texto-2);
+    border-radius: 10px;
+    background: none;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .vazio {
+    color: var(--texto-2);
+  }
+
+  /* Folhas (jogador, terminar) */
+  .folha {
+    width: min(640px, 100vw);
+    max-width: 100vw;
+    max-height: 92vh;
+    margin: auto auto 0;
+    padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--painel);
+    color: var(--texto);
+  }
+  .folha::backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+  .folha h2 {
+    margin: 0 0 4px;
+    font: 800 1.6rem/1.1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .folha-nota {
+    margin: 0 0 12px;
+    color: var(--texto-2);
+    font-size: 0.9rem;
+  }
+  .jogadores {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
+  }
+  .jogador {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 72px;
+    padding: 6px;
+    border: 2px solid var(--linha);
+    border-radius: 14px;
+    background: var(--fundo);
+    cursor: pointer;
+  }
+  .jogador .n {
+    font: 800 1.8rem/1 var(--font-display);
+  }
+  .jogador .nome-j {
+    font-size: 0.75rem;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--texto-2);
+  }
+  .jogador.suspenso {
+    border-color: var(--vermelho);
+  }
+  .jogador .susp {
+    color: var(--vermelho);
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+  .folha-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .folha-botoes .botao {
+    flex: 1 1 140px;
+  }
+  .fim-resultado {
+    margin: 4px 0 8px;
+    font: 800 2.2rem/1 var(--font-display);
+  }
+  .fim-resumo p {
+    margin: 0 0 6px;
+  }
+
+  /* Confirmação curta com Desfazer */
+  .toast {
+    position: fixed;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 10;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 10px 10px 10px 16px;
+    border: 2px solid var(--verde);
+    border-radius: 16px;
+    background: #0d2a1a;
+  }
+  .toast p {
+    flex: 1;
+    margin: 0;
+    font-weight: 700;
+  }
+  .botao.desfazer {
+    background: var(--texto);
+    color: #16090b;
+  }
+</style>
