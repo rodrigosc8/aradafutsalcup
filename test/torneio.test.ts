@@ -168,7 +168,7 @@ describe('GET /api/cores.css', () => {
     expect(r.headers.get('Content-Type')).toBe('text/css; charset=utf-8');
     const css = await r.text();
     expect(css.trim().split('\n')).toHaveLength(13);
-    expect(css).toContain(`.eq-${await idDe('C2')}{--cor:#FFFFFF!important;color:#2A1418!important}`);
-    expect(css).toContain(`.eq-${await idDe('B3')}{--cor:#0D2F6E!important;color:#FFFFFF!important}`);
+    expect(css).toContain(`.eq-${await idDe('C2')}.eq-${await idDe('C2')}{--cor:#FFFFFF!important;color:#2A1418!important;box-shadow:inset 0 0 0 1.5px #D9CFC6!important;}`);
+    expect(css).toContain(`.eq-${await idDe('B3')}.eq-${await idDe('B3')}{--cor:#0D2F6E!important;color:#FFFFFF!important;}`);
   });
 });

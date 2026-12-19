@@ -158,7 +158,12 @@ async function coresCss(pedido: Request, env: Env, ctx: ExecutionContext): Promi
       // A cor vem da base de dados já validada (#RRGGBB, CHECK na migração); volta a validar-se aqui.
       css = r.results
         .filter((e) => /^#[0-9A-Fa-f]{6}$/.test(e.cor) && Number.isInteger(e.id))
-        .map((e) => `.eq-${e.id}{--cor:${e.cor}!important;color:${corDoTexto(e.cor)}!important}`)
+        .map((e) => {
+          const texto = corDoTexto(e.cor);
+          // Cores claras (sigla escura): um contorno fino, para o emblema não desaparecer no fundo claro.
+          const contorno = texto === '#FFFFFF' ? '' : 'box-shadow:inset 0 0 0 1.5px #D9CFC6!important;';
+          return `.eq-${e.id}.eq-${e.id}{--cor:${e.cor}!important;color:${texto}!important;${contorno}}`;
+        })
         .join('\n');
     }
     return texto(200, `${css}\n`, 'text/css; charset=utf-8');
