@@ -56,7 +56,20 @@ interface DadosJogo {
   jogadores: Jogador[];
   eventos: Evento[];
   suspensos: number[];
+  /** Ficha de jogo de cada equipa (sem linhas de uma equipa = plantel inteiro). */
+  fichas: LinhaFicha[];
 }
+interface LinhaFicha {
+  equipa: number;
+  jogador: number;
+  numero: number | null;
+  suspensoConfirmado: boolean;
+}
+type LinhaEnvio = { id: number; numero: number | null };
+type CorpoFicha =
+  | { jogo_id: number; equipa_id: number; jogadores: LinhaEnvio[]; confirmar_suspensos: number[] }
+  | { jogo_id: number; equipa_id: number; juntar: LinhaEnvio; confirmar_suspenso: boolean }
+  | { jogo_id: number; equipa_id: number; apagar: true };
 interface JogoLista {
   id: number;
   ref: string | null;
@@ -75,7 +88,8 @@ interface JogoLista {
 type Pedido =
   | { id: string; jogo: number; tipo: 'evento'; corpo: { chave: string; jogo_id: number; tipo: Tipo; equipa_id: number; jogador_id: number | null; minuto: number | null } }
   | { id: string; jogo: number; tipo: 'anular'; corpo: { anula_chave: string } | { anula: number } }
-  | { id: string; jogo: number; tipo: 'relogio'; corpo: { jogo_id: number; acao: AcaoRelogio; quando: number } };
+  | { id: string; jogo: number; tipo: 'relogio'; corpo: { jogo_id: number; acao: AcaoRelogio; quando: number } }
+  | { id: string; jogo: number; tipo: 'ficha'; corpo: CorpoFicha };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const novaChave = () => crypto.randomUUID().replaceAll('-', '');
@@ -154,7 +168,7 @@ async function enviarFila() {
     fim = await enviarPedidos(fila, {
       pedir: pedidoAdmin,
       semSessao,
-      caminho: (p) => (p.tipo === 'relogio' ? '/api/admin/relogio' : '/api/admin/eventos'),
+      caminho: (p) => (p.tipo === 'relogio' ? '/api/admin/relogio' : p.tipo === 'ficha' ? '/api/admin/ficha' : '/api/admin/eventos'),
       saiu: () => {
         semRede = false;
         gravarFila();
@@ -189,19 +203,35 @@ interface Vista {
   estado: Estado;
   relogio: Relogio | null;
   eventos: Evento[];
+  fichas: LinhaFicha[];
 }
+/** Fichas da última vista desenhada (para o número de cada jogador neste jogo). */
+let fichasVista: LinhaFicha[] = [];
 
 function vista(): Vista | null {
   if (!servidor) return null;
   let relogio = servidor.jogo.relogio;
   let estado = servidor.jogo.estado;
   const eventos = servidor.eventos.map((e) => ({ ...e }));
+  let fichas = (servidor.fichas ?? []).map((l) => ({ ...l }));
   const desempate = servidor.jogo.desempate ?? null;
   for (const p of fila) {
     if (p.jogo !== servidor.jogo.id) continue;
     if (p.tipo === 'relogio') {
       const t = transicao(relogio, p.corpo.acao, p.corpo.quando, desempate, true);
       if (!('erro' in t)) ({ relogio, estado } = t);
+    } else if (p.tipo === 'ficha') {
+      // A ficha por enviar já conta (a escolha de jogadores usa-a logo).
+      const c = p.corpo;
+      if ('apagar' in c) fichas = fichas.filter((l) => l.equipa !== c.equipa_id);
+      else if ('juntar' in c) {
+        if (!fichas.some((l) => l.jogador === c.juntar.id) && fichas.some((l) => l.equipa === c.equipa_id))
+          fichas.push({ equipa: c.equipa_id, jogador: c.juntar.id, numero: c.juntar.numero, suspensoConfirmado: c.confirmar_suspenso });
+      } else
+        fichas = [
+          ...fichas.filter((l) => l.equipa !== c.equipa_id),
+          ...c.jogadores.map((l) => ({ equipa: c.equipa_id, jogador: l.id, numero: l.numero, suspensoConfirmado: c.confirmar_suspensos.includes(l.id) })),
+        ];
     } else if (p.tipo === 'evento') {
       if (!eventos.some((e) => e.chave === p.corpo.chave)) {
         const c = p.corpo;
@@ -215,7 +245,14 @@ function vista(): Vista | null {
       }
     }
   }
-  return { estado, relogio, eventos };
+  fichasVista = fichas;
+  return { estado, relogio, eventos, fichas };
+}
+
+/** A ficha de uma equipa neste jogo, pela ordem do número; null = sem ficha (plantel inteiro). */
+function fichaDe(v: Vista | null, equipa: number): LinhaFicha[] | null {
+  const l = (v?.fichas ?? []).filter((x) => x.equipa === equipa);
+  return l.length ? l.sort((a, b) => (a.numero ?? 999) - (b.numero ?? 999)) : null;
 }
 
 function golos(v: Vista): [number, number] {
@@ -264,7 +301,16 @@ function cartoes(v: Vista | null) {
 const SEGUNDO_AMARELO = '2.º amarelo · expulsão';
 const nomeEvento = (e: Evento, segundos: Set<Evento>) => (e.segundoAmarelo || segundos.has(e) ? SEGUNDO_AMARELO : NOMES_TIPO[e.tipo]);
 
-const nomeJogador = (j: Jogador | undefined) => (j ? `${j.numero !== null ? `n.º ${j.numero} ` : ''}${j.nome}` : '');
+/** Número neste jogo: o da ficha, se o jogador estiver nela; senão, o do plantel. */
+function numeroDe(j: Jogador): number | null {
+  const l = fichasVista.find((x) => x.jogador === j.id);
+  return l ? l.numero : j.numero;
+}
+const nomeJogador = (j: Jogador | undefined) => {
+  if (!j) return '';
+  const n = numeroDe(j);
+  return `${n !== null ? `n.º ${n} ` : ''}${j.nome}`;
+};
 
 /** Cor de texto (branco ou escuro) com mais contraste sobre a cor da equipa. */
 function corTexto(cor: string) {
@@ -384,6 +430,10 @@ function desenhar() {
         botao(`Autogolo do ${adv.sigla}`, 'acao pequena', () => escolher('autogolo', adv, eq), terminado),
       );
     }
+    // Ficha de jogo: quem vai a jogo e com que número (sem ficha, o plantel inteiro).
+    const ficha = fichaDe(v, eq.id);
+    const bf = botao(ficha ? `Ficha · ${ficha.length} jogadores` : 'Ficha por entregar', `acao pequena ficha${ficha ? ' entregue' : ''}`, () => abrirFicha(eq), terminado && eu?.perfil !== 'admin');
+    filhos.push(bf);
     el.replaceChildren(...filhos);
   }
 
@@ -489,6 +539,31 @@ function anular(e: Evento) {
 
 // Folha "escolher o jogador"
 let escolha: { tipo: Tipo; equipa: Equipa; aFavor?: Equipa } | null = null;
+
+/** Botão de um jogador na folha (número deste jogo, nome curto e marca: expulso, suspenso, 2.º amarelo). */
+function botaoJogador(j: Jogador, marca: string | null, classe: string, acao: (b: HTMLButtonElement) => void, desativado = false) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = classe;
+  const n = document.createElement('span');
+  n.className = 'n';
+  const num = numeroDe(j);
+  n.textContent = num !== null ? String(num) : j.nome.split(' ')[0];
+  const nome = document.createElement('span');
+  nome.className = 'nome-j';
+  nome.textContent = j.nome;
+  b.append(n, nome);
+  if (marca) {
+    const s = document.createElement('span');
+    s.className = 'susp';
+    s.textContent = marca;
+    b.append(s);
+  }
+  b.disabled = desativado;
+  b.addEventListener('click', () => acao(b));
+  return b;
+}
+
 function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   if (!servidor) return;
   escolha = { tipo, equipa, aFavor };
@@ -496,46 +571,179 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   $('[data-folha-titulo]').textContent = aFavor ? `Autogolo a favor de ${aFavor.sigla}` : `${NOMES_TIPO[tipo]} · ${equipa.sigla}`;
   $('[data-folha-nota]').textContent = aFavor ? `Quem marcou na própria baliza (${equipa.nome})?` : `Toca no jogador do ${equipa.nome}.`;
   const suspensos = new Set(servidor.suspensos);
-  const { comAmarelo, expulsos } = cartoes(vista());
+  const v = vista();
+  const { comAmarelo, expulsos } = cartoes(v);
   // Expulsos neste jogo: não marcam nem batem penáltis (não aparecem); nos cartões, aparecem desativados.
   const cartao = tipo === 'amarelo' || tipo === 'vermelho';
+  const plantel = servidor.jogadores.filter((j) => j.equipa === equipa.id && (cartao || !expulsos.has(j.id)));
+  // Com ficha: só os da ficha (pelo número), e os outros do plantel atrás de "Outro jogador do plantel".
+  const ficha = fichaDe(v, equipa.id);
+  const naFicha = ficha ? ficha.map((l) => plantel.find((j) => j.id === l.jogador)).filter((j): j is Jogador => !!j) : plantel;
+  const outros = ficha ? plantel.filter((j) => !ficha.some((l) => l.jogador === j.id)) : [];
+  const marcaDe = (j: Jogador) =>
+    expulsos.has(j.id) ? 'EXPULSO' : suspensos.has(j.id) ? 'SUSPENSO' : tipo === 'amarelo' && comAmarelo.has(j.id) ? '2.º AMARELO' : null;
   $('[data-folha-jogadores]').replaceChildren(
-    ...servidor.jogadores
-      .filter((j) => j.equipa === equipa.id && (cartao || !expulsos.has(j.id)))
-      .map((j) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `jogador${suspensos.has(j.id) ? ' suspenso' : ''}`;
-        const n = document.createElement('span');
-        n.className = 'n';
-        n.textContent = j.numero !== null ? String(j.numero) : j.nome.split(' ')[0];
-        const nome = document.createElement('span');
-        nome.className = 'nome-j';
-        nome.textContent = j.nome;
-        b.append(n, nome);
-        const marca = expulsos.has(j.id) ? 'EXPULSO' : suspensos.has(j.id) ? 'SUSPENSO' : tipo === 'amarelo' && comAmarelo.has(j.id) ? '2.º AMARELO' : null;
-        if (marca) {
-          const s = document.createElement('span');
-          s.className = 'susp';
-          s.textContent = marca;
-          b.append(s);
+    ...naFicha.map((j) =>
+      botaoJogador(j, marcaDe(j), `jogador${suspensos.has(j.id) || expulsos.has(j.id) ? ' suspenso' : ''}`, () => {
+        folha.close();
+        registar(tipo, equipa, j, aFavor);
+      }, expulsos.has(j.id)),
+    ),
+  );
+  // "Outro jogador do plantel": junta-o à ficha e regista. Suspenso: o 1.º toque pede confirmação.
+  const outrosEl = $('[data-folha-outros]');
+  const abrirOutros = $<HTMLButtonElement>('[data-folha-outro]');
+  outrosEl.hidden = true;
+  abrirOutros.hidden = !outros.length;
+  abrirOutros.textContent = `Outro jogador do plantel (${outros.length})`;
+  outrosEl.replaceChildren(
+    ...outros.map((j) => {
+      const suspenso = suspensos.has(j.id);
+      let armado = false;
+      return botaoJogador(j, marcaDe(j), `jogador outro${suspenso || expulsos.has(j.id) ? ' suspenso' : ''}`, (b) => {
+        if (suspenso && !armado) {
+          armado = true;
+          b.classList.add('confirmar');
+          b.querySelector('.susp')!.textContent = 'SUSPENSO · toca outra vez: marcar mesmo assim';
+          return;
         }
-        if (expulsos.has(j.id)) {
-          b.disabled = true;
-          b.classList.add('suspenso');
-        }
-        b.addEventListener('click', () => {
-          folha.close();
-          registar(tipo, equipa, j, aFavor);
-        });
-        return b;
-      }),
+        folha.close();
+        juntarFicha(equipa, j, suspenso);
+        registar(tipo, equipa, j, aFavor);
+      }, expulsos.has(j.id));
+    }),
   );
   const sem = $<HTMLButtonElement>('[data-folha-sem]');
   // Golo sem marcador (não se sabe quem marcou) e penálti sem jogador.
   sem.hidden = !(tipo === 'golo' || tipo.startsWith('penalti-'));
   sem.textContent = tipo === 'golo' ? 'Golo sem marcador' : 'Sem jogador';
   folha.showModal();
+}
+
+/** "Outro jogador do plantel": junta à ficha da equipa (com o número do plantel). */
+function juntarFicha(equipa: Equipa, j: Jogador, confirmarSuspenso: boolean) {
+  if (!servidor) return;
+  const jogo = servidor.jogo.id;
+  juntar({ id: novaChave(), jogo, tipo: 'ficha', corpo: { jogo_id: jogo, equipa_id: equipa.id, juntar: { id: j.id, numero: j.numero }, confirmar_suspenso: confirmarSuspenso } });
+}
+
+// ---- Ficha de jogo ----------------------------------------------------------------------------
+
+let fichaAberta: Equipa | null = null;
+
+function abrirFicha(eq: Equipa) {
+  if (!servidor) return;
+  fichaAberta = eq;
+  const v = vista();
+  const ficha = fichaDe(v, eq.id);
+  const suspensos = new Set(servidor.suspensos);
+  $('[data-ficha-titulo]').textContent = `Ficha de jogo · ${eq.sigla}`;
+  $('[data-ficha-nota]').textContent = ficha
+    ? `${eq.nome}: ${ficha.length} jogadores na ficha. Muda e guarda para substituir.`
+    : `${eq.nome}: marca quem vai a jogo e o número da camisola neste jogo. Sem ficha, a mesa usa o plantel inteiro.`;
+  $('[data-ficha-erro]').hidden = true;
+  $<HTMLButtonElement>('[data-ficha-apagar]').hidden = !ficha;
+  const naFicha = new Map((ficha ?? []).map((l) => [l.jogador, l]));
+  const plantel = servidor.jogadores
+    .filter((j) => j.equipa === eq.id)
+    .sort((a, b) => (naFicha.get(a.id)?.numero ?? a.numero ?? 999) - (naFicha.get(b.id)?.numero ?? b.numero ?? 999) || a.nome.localeCompare(b.nome, 'pt'));
+  $('[data-ficha-linhas]').replaceChildren(
+    ...plantel.map((j) => {
+      const suspenso = suspensos.has(j.id);
+      const linha = document.createElement('div');
+      linha.className = `linha-ficha${suspenso ? ' suspenso' : ''}`;
+      linha.dataset.jogador = String(j.id);
+      const marcar = document.createElement('label');
+      marcar.className = 'marcar';
+      const caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.dataset.vai = '';
+      // Por omissão: a ficha guardada; sem ficha, todos menos os suspensos.
+      caixa.checked = ficha ? naFicha.has(j.id) : !suspenso;
+      const nome = document.createElement('span');
+      nome.className = 'nome-j';
+      nome.textContent = j.nome;
+      marcar.append(caixa, nome);
+      if (suspenso) {
+        const s = document.createElement('span');
+        s.className = 'susp';
+        s.textContent = 'SUSPENSO';
+        marcar.append(s);
+      }
+      const num = document.createElement('input');
+      num.type = 'text';
+      num.inputMode = 'numeric';
+      num.maxLength = 2;
+      num.className = 'num';
+      num.dataset.numero = '';
+      num.setAttribute('aria-label', `Número de ${j.nome}`);
+      num.placeholder = 'n.º';
+      const n = naFicha.has(j.id) ? naFicha.get(j.id)!.numero : j.numero;
+      num.value = n === null ? '' : String(n);
+      linha.append(marcar, num);
+      if (suspenso) {
+        // Suspenso só entra com "Marcar mesmo assim" (fica na ficha e na auditoria).
+        const mesmo = document.createElement('label');
+        mesmo.className = 'mesmo-assim';
+        const c = document.createElement('input');
+        c.type = 'checkbox';
+        c.dataset.confirmar = '';
+        c.checked = naFicha.get(j.id)?.suspensoConfirmado ?? false;
+        mesmo.append(c, ' Marcar mesmo assim');
+        const mostrar = () => (mesmo.hidden = !caixa.checked);
+        caixa.addEventListener('change', mostrar);
+        mostrar();
+        linha.append(mesmo);
+      }
+      return linha;
+    }),
+  );
+  $<HTMLDialogElement>('[data-ficha]').showModal();
+}
+
+function erroFicha(texto: string) {
+  const e = $('[data-ficha-erro]');
+  e.textContent = texto;
+  e.hidden = false;
+}
+
+function guardarFicha() {
+  if (!servidor || !fichaAberta) return;
+  const jogadores: LinhaEnvio[] = [];
+  const confirmar: number[] = [];
+  for (const linha of document.querySelectorAll<HTMLElement>('[data-ficha-linhas] .linha-ficha')) {
+    if (!linha.querySelector<HTMLInputElement>('[data-vai]')!.checked) continue;
+    const id = Number(linha.dataset.jogador);
+    const nome = linha.querySelector('.nome-j')!.textContent;
+    const bruto = linha.querySelector<HTMLInputElement>('[data-numero]')!.value.trim();
+    if (bruto !== '' && !/^\d{1,2}$/.test(bruto)) return erroFicha(`Número inválido em ${nome} (0 a 99).`);
+    const c = linha.querySelector<HTMLInputElement>('[data-confirmar]');
+    if (c && !c.checked) return erroFicha(`${nome} está suspenso: marca "Marcar mesmo assim" ou tira-o da ficha.`);
+    if (c) confirmar.push(id);
+    jogadores.push({ id, numero: bruto === '' ? null : Number(bruto) });
+  }
+  if (!jogadores.length) return erroFicha('Marca pelo menos um jogador.');
+  const nums = jogadores.map((l) => l.numero).filter((n): n is number => n !== null);
+  const rep = nums.find((n, i) => nums.indexOf(n) !== i);
+  if (rep !== undefined) return erroFicha(`O número ${rep} está repetido.`);
+  const jogo = servidor.jogo.id;
+  $<HTMLDialogElement>('[data-ficha]').close();
+  juntar({ id: novaChave(), jogo, tipo: 'ficha', corpo: { jogo_id: jogo, equipa_id: fichaAberta.id, jogadores, confirmar_suspensos: confirmar } });
+  avisar(`Ficha do ${fichaAberta.sigla} guardada: ${jogadores.length} jogadores.`, true);
+}
+
+function apagarFicha(b: HTMLButtonElement) {
+  if (!servidor || !fichaAberta) return;
+  // Dois toques: o primeiro pede confirmação no próprio botão.
+  if (!b.classList.contains('confirmar')) {
+    b.classList.add('confirmar');
+    b.textContent = 'Toca outra vez para apagar';
+    return;
+  }
+  const jogo = servidor.jogo.id;
+  $<HTMLDialogElement>('[data-ficha]').close();
+  juntar({ id: novaChave(), jogo, tipo: 'ficha', corpo: { jogo_id: jogo, equipa_id: fichaAberta.id, apagar: true } });
+  avisar(`Ficha do ${fichaAberta.sigla} apagada: a mesa volta a usar o plantel inteiro.`, true);
 }
 
 function abrirFim() {
@@ -730,6 +938,18 @@ async function iniciar() {
     registar(escolha.tipo === 'golo' ? 'golo-sem-marcador' : escolha.tipo, escolha.equipa, null);
   });
   $('[data-fim-nao]').addEventListener('click', () => $<HTMLDialogElement>('[data-fim]').close());
+  $('[data-folha-outro]').addEventListener('click', (e) => {
+    $('[data-folha-outros]').hidden = false;
+    (e.currentTarget as HTMLElement).hidden = true;
+  });
+  $('[data-ficha-guardar]').addEventListener('click', guardarFicha);
+  $('[data-ficha-cancelar]').addEventListener('click', () => $<HTMLDialogElement>('[data-ficha]').close());
+  $('[data-ficha-apagar]').addEventListener('click', (e) => apagarFicha(e.currentTarget as HTMLButtonElement));
+  $<HTMLDialogElement>('[data-ficha]').addEventListener('close', () => {
+    const b = $<HTMLButtonElement>('[data-ficha-apagar]');
+    b.classList.remove('confirmar');
+    b.textContent = 'Apagar ficha';
+  });
   $('[data-fim-sim]').addEventListener('click', () => {
     $<HTMLDialogElement>('[data-fim]').close();
     relogio('terminar');

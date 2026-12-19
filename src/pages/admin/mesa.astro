@@ -74,9 +74,25 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
       <h2 id="t-folha" data-folha-titulo></h2>
       <p class="folha-nota" data-folha-nota></p>
       <div class="jogadores" data-folha-jogadores></div>
+      <!-- Com ficha de jogo: os outros jogadores do plantel ficam aqui (juntam-se à ficha ao tocar). -->
+      <button type="button" class="botao secundario outro-jogador" data-folha-outro hidden>Outro jogador do plantel</button>
+      <div class="jogadores outros" data-folha-outros hidden></div>
       <div class="folha-botoes">
         <button type="button" class="botao secundario" data-folha-sem hidden>Sem marcador</button>
         <button type="button" class="botao secundario" data-folha-cancelar>Cancelar</button>
+      </div>
+    </dialog>
+
+    <!-- Ficha de jogo de uma equipa: quem vai a jogo e o número neste jogo -->
+    <dialog class="folha" data-ficha aria-labelledby="t-ficha">
+      <h2 id="t-ficha" data-ficha-titulo>Ficha de jogo</h2>
+      <p class="folha-nota" data-ficha-nota></p>
+      <div class="linhas-ficha" data-ficha-linhas></div>
+      <p class="aviso" data-ficha-erro role="alert" hidden></p>
+      <div class="folha-botoes">
+        <button type="button" class="botao primario" data-ficha-guardar>Guardar ficha</button>
+        <button type="button" class="botao secundario" data-ficha-cancelar>Cancelar</button>
+        <button type="button" class="botao secundario apagar-ficha" data-ficha-apagar hidden>Apagar ficha</button>
       </div>
     </dialog>
 
@@ -586,6 +602,87 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     color: var(--vermelho);
     font-size: 0.7rem;
     font-weight: 800;
+  }
+  .outro-jogador {
+    width: 100%;
+    margin-top: 12px;
+  }
+  .jogadores.outros {
+    margin-top: 8px;
+  }
+  .jogador.outro {
+    border-style: dashed;
+  }
+  .jogador.confirmar {
+    background: #3a0d12;
+  }
+  .acao.ficha {
+    border-style: dashed;
+  }
+  .acao.ficha.entregue {
+    border-style: solid;
+    color: var(--texto);
+  }
+  .linhas-ficha {
+    display: grid;
+    gap: 6px;
+  }
+  .linha-ficha {
+    display: grid;
+    grid-template-columns: 1fr 64px;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 6px 8px;
+    border: 2px solid var(--linha);
+    border-radius: 12px;
+    background: var(--fundo);
+  }
+  .linha-ficha.suspenso {
+    border-color: var(--vermelho);
+  }
+  .linha-ficha .marcar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .linha-ficha input[type='checkbox'] {
+    width: 24px;
+    height: 24px;
+    accent-color: var(--dourado);
+  }
+  .linha-ficha .nome-j {
+    font-weight: 700;
+  }
+  .linha-ficha .susp {
+    color: var(--vermelho);
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+  .linha-ficha .num {
+    width: 64px;
+    min-height: 44px;
+    border: 2px solid var(--linha);
+    border-radius: 10px;
+    background: var(--painel);
+    color: var(--texto);
+    font: 800 1.3rem/1 var(--font-display);
+    text-align: center;
+  }
+  .linha-ficha .mesmo-assim {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    color: var(--vermelho);
+    font-weight: 700;
+  }
+  .apagar-ficha.confirmar {
+    border-color: var(--vermelho);
+    color: var(--vermelho);
   }
   .folha-botoes {
     display: flex;
