@@ -1,0 +1,7 @@
+#!/bin/sh
+# Antes de cada push: build, typecheck do Worker e testes (o mesmo que o deploy corre).
+# Se algum falhar, o push não sai. Ativo com: git config core.hooksPath .githooks
+# (o "npm install" faz isso sozinho, pelo script "prepare").
+set -e
+echo "pre-push: npm run build (build + typecheck do Worker + testes)…"
+npm run build --silent
