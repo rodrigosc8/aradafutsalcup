@@ -193,17 +193,17 @@ O sorteio já foi feito, por isso a prioridade passa para o site do torneio e pa
 
 **Sábado, 19 — site do torneio em pré-visualização**
 
-- [ ] Rodrigo: aprovar as siglas e as cores propostas e rever a migração com os dados reais (equipas, grupos, 22 jogos)
-- [ ] Claude Code: importação dos jogadores do CSV do formulário, com pré-visualização (nome e número; o CC e o NIF nunca entram)
-- [ ] Claude Code: páginas Início, Jogos, Grupos e Equipas da fase "torneio", com os dados da D1 e esqueletos do mesmo tamanho
+- [x] Rodrigo: aprovar as siglas e as cores propostas e rever a migração com os dados reais (equipas, grupos, 22 jogos)
+- [x] Claude Code: importação dos jogadores do CSV do formulário, com pré-visualização (nome e número; o CC e o NIF nunca entram)
+- [x] Claude Code: páginas Início, Jogos, Grupos e Equipas da fase "torneio", com os dados da D1 e esqueletos do mesmo tamanho
 - [ ] Rodrigo: rever em pré-visualização e trocar a fase
 
 **Até domingo, 20, à noite — mesa e resultados em direto**
 
-- [ ] Claude Code: mesa do jogo (relógio, golos, cartões, penáltis, desfazer, envio sem rede)
-- [ ] Claude Code: resultados em direto e classificações (grupo A com 5 equipas: quem folga não tem jogo nessa jornada), com testes de desempate
+- [x] Claude Code: mesa do jogo (relógio, golos, cartões, penáltis, desfazer, envio sem rede), em /admin/mesa
+- [x] Claude Code: resultados em direto e classificações (grupo A com 5 equipas: quem folga não tem jogo nessa jornada), com testes de desempate
 - [ ] Claude Code: motor das eliminatórias a receber o formato como configuração
-- [ ] Testes de ponta a ponta com um jogo a fingir, em pré-visualização
+- [x] Testes de ponta a ponta com um jogo a fingir, em pré-visualização (automáticos e num ensaio local no navegador; falta o ensaio em produção, com o Access)
 
 **Até segunda, 21 — bar**
 
