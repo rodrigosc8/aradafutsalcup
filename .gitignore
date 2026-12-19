@@ -21,3 +21,6 @@ worker/worker-configuration.d.ts
 # Dados pessoais locais (jogadores): nunca entram no git
 privado/
 dist-torneio/
+
+# Fotos e logótipos das equipas (do Rodrigo): só em privado/, nunca no git
+pasta-equipas/
