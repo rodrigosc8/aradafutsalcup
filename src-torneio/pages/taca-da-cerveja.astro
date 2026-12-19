@@ -1,0 +1,172 @@
+---
+// Taça da Cerveja (fase "torneio"): classificação das equipas pelas cervejas compradas no bar,
+// atualizada em direto pelo mesmo canal do resto do site. Só os totais por equipa: nunca a hora
+// nem o número de cada venda.
+import Torneio from '../layouts/Torneio.astro';
+import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
+---
+
+<Torneio
+  titulo="Taça da Cerveja"
+  frase="Cada cerveja comprada no bar conta 1 ponto para a equipa que o cliente apoia."
+  description="Classificação da Taça da Cerveja da Abílio Pinto Futsal Cup: 1 cerveja = 1 ponto para a equipa que apoias."
+>
+  <section class="taca" aria-labelledby="t-classificacao">
+    <h2 id="t-classificacao" class="visually-hidden">Classificação</h2>
+    <p class="atualizado" data-atualizado aria-live="polite"></p>
+    <ol class="tabela" data-taca aria-busy="true">
+      {Array.from({ length: 6 }, () => <li class="esqueleto" aria-hidden="true" />)}
+    </ol>
+  </section>
+
+  <section class="regras" aria-labelledby="t-regras">
+    <h2 id="t-regras">Regras</h2>
+    <ul>
+      <li><strong>1 cerveja = 1 ponto</strong> para a equipa que indicares ao comprar.</li>
+      <li>Só contam as cervejas compradas no bar do pavilhão.</li>
+      <li>Venda proibida a menores de 18 anos.</li>
+    </ul>
+    <a class="ligacao" href="/regulamento#taca-da-cerveja">Ver no regulamento</a>
+  </section>
+
+  <template id="modelo-linha-taca">
+    <li>
+      <span class="pos"></span>
+      <EmblemaEquipa sigla="" neutro tamanho={40} anel={0} />
+      <span class="nome"></span>
+      <span class="pontos"><span class="valor"></span><span class="unidade">pts</span></span>
+    </li>
+  </template>
+</Torneio>
+
+<script>
+  import { aoReceber } from '../scripts/dados';
+  import { clonar, emblema, mostrarErro, nomeEquipa, substituir } from '../scripts/ui';
+  import { linhasTaca } from '../scripts/taca';
+
+  const contentor = document.querySelector('[data-taca]')!;
+  const atualizado = document.querySelector('[data-atualizado]')!;
+  const fHora = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+
+  aoReceber(
+    (d) => {
+      substituir(
+        contentor,
+        linhasTaca(d).map(({ equipa, pos, pontos, empatado }) => {
+          const li = clonar<HTMLLIElement>('modelo-linha-taca');
+          li.classList.toggle('lider', pos === 1 && pontos > 0);
+          // Sem cervejas ainda: sem posição (antes da primeira, seriam todas "1.º").
+          const p = li.querySelector('.pos')!;
+          p.textContent = pontos > 0 ? `${pos}.º` : '–';
+          if (pontos === 0) p.setAttribute('aria-label', 'sem pontos');
+          else if (empatado) p.setAttribute('aria-label', `${pos}.º, empatado`);
+          emblema(li.querySelector('.emblema'), equipa);
+          li.querySelector('.nome')!.replaceChildren(nomeEquipa(equipa));
+          li.querySelector('.valor')!.textContent = String(pontos);
+          li.querySelector('.pontos')!.setAttribute('aria-label', `${pontos} ponto${pontos === 1 ? '' : 's'}`);
+          return li;
+        }),
+      );
+      atualizado.textContent = `Atualizado às ${fHora.format(new Date(d.atualizado))}`;
+    },
+    () => mostrarErro(contentor),
+  );
+</script>
+
+<style>
+  .atualizado {
+    min-height: 1.4em;
+    margin: 20px 0 0;
+    color: var(--texto-2);
+    font-size: 13px;
+  }
+  .tabela {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .esqueleto {
+    height: 64px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .tabela :global(li:not(.esqueleto)) {
+    display: grid;
+    grid-template-columns: 36px auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .tabela :global(li.lider) {
+    border-color: var(--dourado);
+    box-shadow: inset 4px 0 0 var(--dourado);
+  }
+  .tabela :global(.pos) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--texto-2);
+  }
+  .tabela :global(.nome) {
+    font-weight: 700;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .tabela :global(.pontos) {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .tabela :global(.valor) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    color: var(--bordo);
+    font-variant-numeric: tabular-nums;
+  }
+  .tabela :global(.unidade) {
+    font-size: 12px;
+    color: var(--texto-2);
+  }
+  .regras {
+    margin-top: 40px;
+    padding: 20px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .regras h2 {
+    margin: 0 0 10px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 24px;
+    text-transform: uppercase;
+  }
+  .regras ul {
+    margin: 0 0 14px;
+    padding-left: 20px;
+  }
+  .regras li + li {
+    margin-top: 6px;
+  }
+  .ligacao {
+    color: var(--bordo);
+    font-weight: 700;
+  }
+  @media (min-width: 1024px) {
+    .taca,
+    .regras {
+      max-width: 760px;
+    }
+    .tabela :global(li:not(.esqueleto)) {
+      padding: 10px 20px;
+    }
+  }
+</style>

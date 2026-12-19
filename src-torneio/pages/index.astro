@@ -10,6 +10,7 @@ import CabecalhoSeccao from '../../src/components/CabecalhoSeccao.astro';
 import CartaoGrupo from '../../src/components/CartaoGrupo.astro';
 import CartaoPrimeiraEdicao from '../../src/components/CartaoPrimeiraEdicao.astro';
 import EstadoVazio from '../../src/components/EstadoVazio.astro';
+import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
 import PilulaLink from '../../src/components/PilulaLink.astro';
 import SeccaoPatamares from '../../src/components/SeccaoPatamares.astro';
 import { torneio } from '../../src/data/torneio';
@@ -40,12 +41,22 @@ import { torneio } from '../../src/data/torneio';
         </CabecalhoSeccao>
         <ol class="lista-marcadores" data-marcadores aria-busy="true"></ol>
       </section>
+      <section class="taca" aria-labelledby="titulo-taca">
+        <CabecalhoSeccao titulo="Taça da Cerveja" frase="1 cerveja comprada no bar = 1 ponto para a tua equipa." id="titulo-taca">
+          <PilulaLink slot="acao" href="/taca-da-cerveja">Ver a Taça da Cerveja</PilulaLink>
+        </CabecalhoSeccao>
+        <ol class="lista-marcadores lista-taca" data-taca aria-busy="true"></ol>
+      </section>
+    </div>
+    <div class="contentor bloco">
       <CartaoPrimeiraEdicao />
     </div>
     <SeccaoPatamares />
   </div>
 
   <template id="modelo-cartao-grupo"><CartaoGrupo grupo="X" href="/grupos" apurados={0} linhas={[{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, pontos: 0 }]} /></template>
+  <template id="modelo-taca"><li><span class="pos"></span><EmblemaEquipa sigla="" neutro tamanho={36} anel={0} /><span class="quem"><strong></strong><span></span></span><span class="golos"></span></li></template>
+  <template id="modelo-sem-cervejas"><li class="sem-golos"><EstadoVazio texto="Ainda sem cervejas" detalhe="Os pontos contam a partir da primeira cerveja no bar." compacto /></li></template>
   <template id="modelo-sem-golos"><li class="sem-golos"><EstadoVazio texto="Ainda sem golos" detalhe="Os golos contam a partir do primeiro jogo." compacto /></li></template>
 </Torneio>
 
@@ -53,10 +64,12 @@ import { torneio } from '../../src/data/torneio';
   import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
   import { aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir } from '../scripts/ui';
   import { desenharCartao } from '../scripts/cartao';
+  import { linhasTaca } from '../scripts/taca';
 
   const destaque = document.querySelector<HTMLElement>('[data-destaque]')!;
   const classificacao = document.querySelector('[data-classificacao]')!;
   const marcadores = document.querySelector('[data-marcadores]')!;
+  const taca = document.querySelector('[data-taca]')!;
 
   // "A atualizar…" em vez de dados velhos: direto em baixo há mais de 5 s com um jogo a decorrer.
   let vivo = false;
@@ -168,17 +181,42 @@ import { torneio } from '../../src/data/torneio';
     );
   }
 
+  /** Taça da Cerveja: top 3 (com cervejas). */
+  function desenharTaca(d: Dados) {
+    const top = linhasTaca(d)
+      .filter((l) => l.pontos > 0)
+      .slice(0, 3);
+    substituir(
+      taca,
+      top.length
+        ? top.map((l) => {
+            const li = clonar<HTMLLIElement>('modelo-taca');
+            li.querySelector('.pos')!.textContent = String(l.pos);
+            emblema(li.querySelector('.emblema'), l.equipa);
+            li.querySelector('.quem strong')!.append(nomeEquipa(l.equipa));
+            li.querySelector('.quem span')!.textContent = l.equipa.grupo ? `Grupo ${l.equipa.grupo}` : '';
+            const pontos = li.querySelector('.golos')!;
+            pontos.textContent = String(l.pontos);
+            pontos.setAttribute('aria-label', `${l.pontos} ponto${l.pontos === 1 ? '' : 's'}`);
+            return li;
+          })
+        : [clonar('modelo-sem-cervejas')],
+    );
+  }
+
   caberNomesAoRedimensionar('.destaque .nome-equipa', 2, 12);
 
   aoReceber(
     (d) => {
       desenharDestaque(d);
+      desenharTaca(d);
       desenharClassificacao(d);
       desenharMarcadores(d);
     },
     () => {
       mostrarErro(classificacao);
       mostrarErro(marcadores);
+      mostrarErro(taca);
     },
   );
 </script>
@@ -233,6 +271,9 @@ import { torneio } from '../../src/data/torneio';
     border: 1px solid var(--linha);
     border-radius: var(--raio-linha);
     background: var(--branco);
+  }
+  .lista-taca :global(li:not(.sem-golos)) {
+    grid-template-columns: 28px auto minmax(0, 1fr) auto;
   }
   .lista-marcadores :global(li + li) {
     margin-top: 8px;
