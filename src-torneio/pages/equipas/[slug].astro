@@ -1,0 +1,522 @@
+---
+// Página de uma equipa (/equipas/<slug>). Um só ficheiro (o "modelo") para todas: o Worker confirma
+// na D1 que a equipa existe, põe o título e as meta de partilha e serve-o; o resto vem de
+// /api/torneio (e atualiza em direto): cabeçalho (grupo, posição, pontos), o jogo a decorrer ou o
+// próximo, todos os jogos, a tabela do grupo com a equipa realçada e o plantel.
+import Torneio from '../../layouts/Torneio.astro';
+import EmblemaEquipa from '../../../src/components/EmblemaEquipa.astro';
+import LinhaJogo from '../../../src/components/LinhaJogo.astro';
+import TabelaGrupo from '../../../src/components/TabelaGrupo.astro';
+import PilulaLink from '../../../src/components/PilulaLink.astro';
+
+export function getStaticPaths() {
+  return [{ params: { slug: 'modelo' } }];
+}
+const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golosMarcados: 0, golosSofridos: 0, pontos: 0 }];
+---
+
+<Torneio titulo="Equipa" frase=" " atual="cromos">
+  <div slot="cabeca" class="emblema-equipa" data-emblema><EmblemaEquipa sigla="" neutro tamanho={72} anel={3} dourado /></div>
+
+  <section class="bloco" aria-labelledby="titulo-destaque" data-bloco-destaque hidden>
+    <h2 class="titulo-seccao" id="titulo-destaque" data-titulo-destaque>Próximo jogo</h2>
+    <ul class="lista" data-destaque></ul>
+  </section>
+
+  <div class="colunas">
+    <section class="bloco" aria-labelledby="titulo-jogos">
+      <h2 class="titulo-seccao" id="titulo-jogos">Jogos</h2>
+      <ul class="jogos-equipa" data-jogos aria-busy="true">
+        {Array.from({ length: 4 }, () => <li class="esqueleto" aria-hidden="true" />)}
+      </ul>
+    </section>
+    <section class="bloco" aria-labelledby="titulo-grupo" data-bloco-grupo>
+      <h2 class="titulo-seccao" id="titulo-grupo">Grupo</h2>
+      <div class="tabela" data-grupo></div>
+    </section>
+  </div>
+
+  <section class="bloco" aria-labelledby="titulo-plantel">
+    <h2 class="titulo-seccao" id="titulo-plantel">Plantel</h2>
+    <div class="cartao-plantel">
+      <table class="plantel">
+        <caption class="visually-hidden" data-legenda-plantel>Plantel</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="num-camisola"><abbr title="Número">N.º</abbr></th>
+            <th scope="col">Jogador</th>
+            <th scope="col" class="num"><abbr title="Golos">G</abbr></th>
+            <th scope="col" class="num"><abbr title="Cartões amarelos">CA</abbr></th>
+            <th scope="col" class="num"><abbr title="Cartões vermelhos">CV</abbr></th>
+          </tr>
+        </thead>
+        <tbody data-plantel></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="voltar"><PilulaLink href="/equipas">Todas as equipas</PilulaLink></p>
+
+  <template id="modelo-grupo"><TabelaGrupo grupo="X" linhas={modelo} apurados={0} /></template>
+  <template id="modelo-jogo"><li><LinhaJogo hora="00:00" casa="—" fora="—" href="/jogos" etiqueta="Grupo" emblemaCasa={{ sigla: '', cor: 'var(--linha)' }} emblemaFora={{ sigla: '', cor: 'var(--linha)' }} /></li></template>
+</Torneio>
+
+<script>
+  import { aoReceber, porId, type Dados, type Equipa, type Jogo } from '../../scripts/dados';
+  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir } from '../../scripts/ui';
+
+  const slug = location.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
+  const titulo = document.querySelector('[data-titulo]')!;
+  const frase = document.querySelector('[data-frase]')!;
+  const listaJogos = document.querySelector('[data-jogos]')!;
+  const caixaGrupo = document.querySelector('[data-grupo]')!;
+  const plantel = document.querySelector('[data-plantel]')!;
+  const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+  const elemento = (tag: string, classe: string, texto: string) => {
+    const el = document.createElement(tag);
+    el.className = classe;
+    el.textContent = texto;
+    return el;
+  };
+
+  /** O jogo a decorrer; senão o próximo por jogar. */
+  const escolherDestaque = (jogos: Jogo[]) => jogos.find(aDecorrer) ?? jogos.find((j) => j.estado === 'agendado') ?? null;
+
+  /** Uma linha da lista de jogos: quando, adversário ("fora" se joga fora) e resultado do lado da equipa. */
+  function linhaEquipa(j: Jogo, e: Equipa, equipas: Map<number, Equipa>) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = hrefJogo(j);
+    const emCasa = j.casa === e.id;
+    const adv = nomeLado(equipas, emCasa ? j.fora : j.casa, emCasa ? j.foraOrigem : j.casaOrigem);
+    const dia = `${DIAS[new Date(`${diaLisboa(j.inicio)}T12:00:00Z`).getUTCDay()]} ${Number(diaLisboa(j.inicio).slice(8, 10))}`;
+    const quando = elemento('span', 'quando', '');
+    quando.append(elemento('span', 'dia', dia), elemento('span', 'etiqueta', etiquetaJogo(j)));
+    const advEl = elemento('span', 'adversario', adv);
+    if (!emCasa) advEl.append(' ', elemento('span', 'fora', 'fora'));
+    let resultado = horaLisboa(j.inicio);
+    let classe = 'resultado hora';
+    if (j.golos && j.estado !== 'agendado') {
+      const [gm, gs] = emCasa ? j.golos : [j.golos[1], j.golos[0]];
+      resultado = `${gm}–${gs}`;
+      classe = 'resultado';
+      if (j.estado === 'terminado') {
+        const ganhou = gm > gs || (gm === gs && j.penaltis && (emCasa ? j.penaltis[0] > j.penaltis[1] : j.penaltis[1] > j.penaltis[0]));
+        const perdeu = gm < gs || (gm === gs && j.penaltis && !ganhou);
+        classe += ganhou ? ' vitoria' : perdeu ? ' derrota' : ' empate';
+      }
+    }
+    const res = elemento('span', classe, resultado);
+    if (j.penaltis) {
+      const [pm, ps] = emCasa ? j.penaltis : [j.penaltis[1], j.penaltis[0]];
+      res.append(elemento('span', 'gp', `(${pm}–${ps} g.p.)`));
+    }
+    if (aDecorrer(j)) {
+      const minuto = elemento('span', 'ao-vivo', '');
+      marcarMinuto(minuto, j);
+      res.append(minuto);
+    }
+    a.append(quando, advEl, res);
+    a.setAttribute(
+      'aria-label',
+      `${etiquetaJogo(j)}, ${emCasa ? 'em casa' : 'fora'}, contra ${adv}: ${j.golos && j.estado !== 'agendado' ? `${resultado}${j.penaltis ? ` ${penaltisTexto(j)}` : ''}${aDecorrer(j) ? ', a decorrer' : ''}` : `${dia}, ${horaLisboa(j.inicio)}`}`,
+    );
+    li.append(a);
+    return li;
+  }
+
+  function desenharGrupo(d: Dados, e: Equipa, equipas: Map<number, Equipa>) {
+    const g = d.grupos.find((x) => x.grupo === e.grupo);
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-grupo]')!;
+    bloco.hidden = !g;
+    if (!g) return;
+    const s = clonar<HTMLElement>('modelo-grupo');
+    s.removeAttribute('id');
+    s.removeAttribute('aria-labelledby');
+    const h = s.querySelector('h2')!;
+    h.remove();
+    document.getElementById('titulo-grupo')!.textContent = `Grupo ${g.grupo}`;
+    const caption = s.querySelector('caption');
+    if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
+    const corpo = s.querySelector('tbody')!;
+    const modeloLinha = corpo.querySelector('tr')!;
+    corpo.replaceChildren(
+      ...g.linhas.map((l, i) => {
+        const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+        tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
+        tr.classList.toggle('realce', l.equipa === e.id);
+        tr.classList.remove('vago');
+        if (l.equipa === e.id) tr.setAttribute('aria-current', 'true');
+        const celulas = tr.querySelectorAll('td');
+        celulas[0].textContent = String(i + 1);
+        const nome = tr.querySelector('.equipa');
+        emblema(nome?.querySelector('.emblema') ?? null, equipas.get(l.equipa));
+        nomeFinal(nome, equipas.get(l.equipa), `${equipas.get(l.equipa)?.nome ?? '?'}${l.porSortear ? ' *' : ''}`);
+        const dg = l.golosMarcados - l.golosSofridos;
+        [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos].forEach((v, k) => {
+          if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
+        });
+        return tr;
+      }),
+    );
+    caixaGrupo.replaceChildren(s);
+  }
+
+  function desenhar(d: Dados) {
+    const equipas = porId(d.equipas);
+    const e = d.equipas.find((x) => x.slug === slug);
+    if (!e) {
+      mostrarErro(listaJogos);
+      return;
+    }
+    // Cabeçalho: emblema, nome, grupo, posição e pontos.
+    emblema(document.querySelector('[data-emblema] .emblema'), e);
+    titulo.textContent = e.nome;
+    caberNome(titulo as HTMLElement, 3, 28);
+    const g = d.grupos.find((x) => x.grupo === e.grupo);
+    const i = g ? g.linhas.findIndex((l) => l.equipa === e.id) : -1;
+    const linha = g && i >= 0 ? g.linhas[i] : null;
+    frase.textContent = [
+      e.grupo ? `Grupo ${e.grupo}` : null,
+      linha ? (linha.jogos > 0 ? `${i + 1}.º lugar` : 'ainda sem jogos') : null,
+      linha ? `${linha.pontos} ponto${linha.pontos === 1 ? '' : 's'}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    // Jogos da equipa (os das eliminatórias aparecem quando ela lá chega).
+    const jogos = d.jogos.filter((j) => j.casa === e.id || j.fora === e.id);
+    const destaque = escolherDestaque(jogos);
+    const blocoDestaque = document.querySelector<HTMLElement>('[data-bloco-destaque]')!;
+    blocoDestaque.hidden = !destaque;
+    if (destaque) {
+      document.querySelector('[data-titulo-destaque]')!.textContent = aDecorrer(destaque) ? 'A decorrer' : 'Próximo jogo';
+      document.querySelector('[data-destaque]')!.replaceChildren(linhaJogo(destaque, equipas));
+      document.querySelectorAll<HTMLElement>('[data-destaque] .g-nome').forEach((n) => caberNome(n, 2, 11));
+    }
+    substituir(listaJogos, jogos.length ? jogos.map((j) => linhaEquipa(j, e, equipas)) : [elemento('li', 'vazio', 'Ainda sem jogos marcados.')]);
+
+    desenharGrupo(d, e, equipas);
+
+    // Plantel: número, nome, golos e cartões.
+    document.querySelector('[data-legenda-plantel]')!.textContent = `Plantel de ${e.nome}`;
+    const jogadores = d.jogadores.filter((j) => j.equipa === e.id);
+    plantel.replaceChildren(
+      ...(jogadores.length
+        ? jogadores.map((j) => {
+            const tr = document.createElement('tr');
+            const td = (classe: string, v: string | number, zero = false) => {
+              const c = elemento('td', `${classe}${zero ? ' zero' : ''}`, String(v));
+              tr.append(c);
+            };
+            td('num-camisola', j.numero ?? '–');
+            const nome = document.createElement('th');
+            nome.scope = 'row';
+            nome.className = 'jogador';
+            nome.textContent = j.nome;
+            tr.append(nome);
+            td('num', j.golos, !j.golos);
+            td('num', j.amarelos, !j.amarelos);
+            td('num', j.vermelhos, !j.vermelhos);
+            return tr;
+          })
+        : [(() => {
+            const tr = document.createElement('tr');
+            const c = elemento('td', 'vazio', 'Plantel por publicar.') as HTMLTableCellElement;
+            c.colSpan = 5;
+            tr.append(c);
+            return tr;
+          })()]),
+    );
+  }
+
+  caberNomesAoRedimensionar('[data-destaque] .g-nome', 2, 11);
+  aoReceber(desenhar, () => mostrarErro(listaJogos));
+</script>
+
+<style>
+  /* Cabeçalho: emblema com fio dourado ao lado do nome. */
+  :global(.pagina > .cabeca) {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  :global(.pagina > .cabeca .titulos) {
+    min-width: 0;
+  }
+  :global(.pagina > .cabeca h1) {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .emblema-equipa {
+    flex: none;
+    padding: 6px;
+  }
+  .bloco {
+    margin-top: 40px;
+  }
+  .titulo-seccao {
+    margin: 0 0 14px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .lista,
+  .jogos-equipa {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .esqueleto {
+    height: 52px;
+    border-top: 1px solid var(--linha);
+  }
+  /* Lista de jogos da equipa: o mesmo cartão branco com linhas da página Equipas aprovada. */
+  .jogos-equipa {
+    padding: 4px 20px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .jogos-equipa :global(li + li a),
+  .jogos-equipa :global(li + li.vazio) {
+    border-top: 1px solid var(--linha);
+  }
+  .jogos-equipa :global(a) {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 0;
+    color: inherit;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .jogos-equipa :global(a:hover .adversario) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .jogos-equipa :global(.quando) {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--texto-2);
+  }
+  .jogos-equipa :global(.dia) {
+    font-weight: 600;
+    color: var(--texto);
+  }
+  .jogos-equipa :global(.adversario) {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .jogos-equipa :global(.fora) {
+    margin-left: 4px;
+    padding: 1px 6px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-capsula);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--texto-2);
+    white-space: nowrap;
+  }
+  .jogos-equipa :global(.resultado) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .jogos-equipa :global(.resultado.hora) {
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .jogos-equipa :global(.resultado.vitoria) {
+    color: var(--bordo);
+  }
+  .jogos-equipa :global(.gp),
+  .jogos-equipa :global(.ao-vivo) {
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--texto-2);
+  }
+  .jogos-equipa :global(.ao-vivo) {
+    color: var(--destaque);
+  }
+  .jogos-equipa :global(.vazio) {
+    padding: 14px 0;
+    color: var(--texto-2);
+  }
+  /* Tabela do grupo: a equipa da página realçada. */
+  .tabela :global(tr.realce td) {
+    background: var(--papel);
+    font-weight: 700;
+  }
+  .tabela :global(tr.realce .equipa) {
+    color: var(--bordo);
+    font-weight: 800;
+  }
+  /* Plantel: o mesmo cartão branco e a mesma tabela das classificações. */
+  .cartao-plantel {
+    overflow: hidden;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .plantel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  .plantel th,
+  .plantel :global(td),
+  .plantel :global(th) {
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .plantel thead th {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--texto-2);
+    border-bottom: 1px solid var(--linha);
+  }
+  .plantel abbr {
+    text-decoration: none;
+  }
+  .plantel :global(tbody tr + tr > *) {
+    border-top: 1px solid var(--linha);
+  }
+  .plantel :global(.num-camisola) {
+    width: 3.5em;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    text-align: center;
+    color: var(--bordo);
+  }
+  .plantel thead .num-camisola {
+    font-family: var(--font-body);
+    font-size: 12px;
+    color: var(--texto-2);
+  }
+  .plantel :global(.jogador) {
+    font-weight: 500;
+  }
+  .plantel .num,
+  .plantel :global(td.num) {
+    width: 3em;
+    text-align: center;
+  }
+  .plantel :global(td.num) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+  }
+  .plantel :global(td.zero) {
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .plantel :global(.vazio) {
+    color: var(--texto-2);
+  }
+  .voltar {
+    margin: 32px 0 0;
+  }
+  .colunas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Telemóvel: na tabela do grupo, só #, Equipa, J, DG e Pts (como em Grupos). */
+  @media (max-width: 599.98px) {
+    .tabela :global(table) {
+      min-width: 0;
+    }
+    .tabela :global(:is(th, td):nth-child(n + 4):nth-child(-n + 8)) {
+      display: none;
+    }
+    .tabela :global(.equipa) {
+      white-space: normal;
+    }
+    .jogos-equipa {
+      padding: 2px 16px;
+    }
+    .jogos-equipa :global(a) {
+      grid-template-columns: 74px minmax(0, 1fr) auto;
+    }
+    .plantel :global(:is(td, th)) {
+      padding: 9px 6px;
+    }
+    .plantel :global(.num-camisola) {
+      width: 2.4em;
+    }
+    .plantel .num,
+    .plantel :global(td.num) {
+      width: 2.2em;
+    }
+  }
+  /* O jogo em destaque no telemóvel: como no quadro de Grupos (emblema por cima, nome em 2 linhas). */
+  .lista :global(.g-nome) {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.2;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .lista :global(.g-casa .g-nome) {
+    text-align: right;
+  }
+  @media (max-width: 1023.98px) {
+    .lista :global(.grelha) {
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+    .lista :global(:is(.g-casa, .g-fora)) {
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+    .lista :global(.grelha .emblema) {
+      display: inline-flex;
+      order: -1;
+    }
+    .lista :global(.g-casa .g-nome),
+    .lista :global(.g-fora .g-nome) {
+      align-self: stretch;
+      font-size: 13px;
+      text-align: center;
+    }
+  }
+  @media (min-width: 1024px) {
+    .bloco {
+      margin-top: 56px;
+    }
+    .titulo-seccao {
+      font-size: 34px;
+    }
+    .colunas {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0 32px;
+      align-items: start;
+    }
+  }
+</style>
