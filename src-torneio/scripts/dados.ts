@@ -103,12 +103,14 @@ export interface Dados {
 
 import type { Relogio } from '../../worker/relogio-base';
 
-const URL_DADOS = '/api/torneio';
+// ?c=2: até 20/12 a Cloudflare mandava guardar /api/torneio 4 h; com outro endereço, as cópias antigas
+// que ficaram nos navegadores não contam. Igual ao do preload em Torneio.astro (o Worker ignora o c).
+const URL_DADOS = '/api/torneio?c=2';
 const INTERVALO_MS = 15_000;
 
 async function ler(versao?: number): Promise<Dados | null> {
   try {
-    const r = await fetch(versao ? `${URL_DADOS}?v=${versao}` : URL_DADOS, { credentials: 'same-origin' });
+    const r = await fetch(versao ? `${URL_DADOS}&v=${versao}` : URL_DADOS, { credentials: 'same-origin' });
     if (!r.ok) return null;
     const d = (await r.json()) as Partial<Dados>;
     if (!Array.isArray(d.equipas) || !Array.isArray(d.jogos)) return null;

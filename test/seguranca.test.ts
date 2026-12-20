@@ -1,5 +1,6 @@
 // Segurança do Worker (fase 1): Access (JWT), perfis, pedidos forjados, idempotência, só leitura
 // no público, dados de teste, pré-visualização e tabelas só de acrescentar.
+import { CACHE_PAGINAS } from '../worker/cache-paginas';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contar, darPerfil, escrever, jwt, lerFase, pedir, simularAccess } from './ajuda';
@@ -349,12 +350,15 @@ describe('Pré-visualização', () => {
 });
 
 describe('Páginas públicas em "Antes do sorteio"', () => {
-  it('o Worker devolve o static asset tal e qual (corpo e cabeçalhos)', async () => {
+  it('o Worker devolve o static asset tal e qual (corpo e cabeçalhos, menos a cache)', async () => {
     for (const caminho of ['/', '/regulamento/', '/privacidade/', '/acessibilidade/', '/nao-existe', '/jogos', '/patrocinar']) {
       const viaWorker = await pedir(caminho, { redirect: 'manual' });
       const direto = await env.ASSETS.fetch(new Request(`https://aradafutsalcup.pt${caminho}`, { redirect: 'manual' }));
       expect(viaWorker.status, caminho).toBe(direto.status);
-      expect([...viaWorker.headers].sort(), caminho).toEqual([...direto.headers].sort());
+      const semCache = (h: Headers) => [...h].filter(([k]) => k !== 'cache-control' && k !== 'etag').sort();
+      expect(semCache(viaWorker.headers), caminho).toEqual(semCache(direto.headers));
+      expect(viaWorker.headers.get('Cache-Control'), caminho).toBe(CACHE_PAGINAS);
+      expect(viaWorker.headers.get('ETag'), caminho).toBe(direto.status === 200 ? direto.headers.get('ETag') : null);
       expect(await viaWorker.text(), caminho).toBe(await direto.text());
     }
   });

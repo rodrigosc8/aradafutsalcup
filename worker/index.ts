@@ -4,7 +4,7 @@
 //
 // Páginas públicas:
 // - Fase 'pre-sorteio' sem pré-visualização: devolve o static asset tal e qual (os mesmos bytes e
-//   os mesmos cabeçalhos do _headers que hoje).
+//   os cabeçalhos do _headers, com a cache de cache-paginas.ts).
 // - Outras fases: se o build tiver a versão da página para essa fase (/v/<fase>/…), serve essa;
 //   se não, a página normal. As versões por fase chegam nas fases seguintes do trabalho.
 // - Com o cookie de pré-visualização de um administrador: a fase escolhida, a faixa
@@ -15,6 +15,7 @@ import { api } from './api';
 import { faseAtual } from './fase';
 import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsualizacao';
 import { media, PREFIXO_MEDIA } from './media';
+import { comCacheDePagina, semCondicoes } from './cache-paginas';
 import { eVersaoInterna, PREFIXO_VERSOES } from './caminhos';
 import { paginaDinamica, rotaDinamica } from './paginas';
 import { erro, paginaSimples } from './respostas';
@@ -28,7 +29,7 @@ async function versaoDaFase(env: Env, pedido: Request, fase: Fase): Promise<Resp
   const url = new URL(pedido.url);
   const prefixo = `${PREFIXO_VERSOES}${fase}`;
   url.pathname = `${prefixo}${url.pathname}`;
-  const r = await env.ASSETS.fetch(new Request(url, { method: pedido.method, headers: pedido.headers }));
+  const r = await env.ASSETS.fetch(semCondicoes(pedido, url, 'follow'));
   if (r.status === 200) return r;
   // Barra final (/jogos → /jogos/): o redirecionamento dos assets aponta para o endereço interno;
   // devolve-se o mesmo redirecionamento para o endereço público.
@@ -70,23 +71,24 @@ async function publico(pedido: Request, env: Env, ctx: ExecutionContext): Promis
   const url = new URL(pedido.url);
   // As versões por fase só se servem através do Worker.
   if (eVersaoInterna(url.pathname)) {
-    return env.ASSETS.fetch(new Request(new URL('/404-sem-pagina', url), { headers: pedido.headers }));
+    return comCacheDePagina(pedido, await env.ASSETS.fetch(semCondicoes(pedido, new URL('/404-sem-pagina', url))));
   }
   if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);
 
   const ver = temCookiePrevisualizacao(pedido) ? await previsualizacao(env, pedido) : null;
   const fase = ver ?? (await faseAtual(env));
-  if (fase === 'pre-sorteio' && !ver) return env.ASSETS.fetch(pedido);
+  if (fase === 'pre-sorteio' && !ver) return comCacheDePagina(pedido, await env.ASSETS.fetch(semCondicoes(pedido)));
 
   // Página de uma equipa ou de um jogo: um modelo por tipo, preenchido pelo Worker (ou 404).
   const rota = rotaDinamica(url.pathname);
   if (rota) {
     const r = await paginaDinamica(pedido, env, ctx, fase, ver !== null, rota);
-    return ver ? comFaixa(r, ver) : r;
+    // As que existem já saem com a cache curta do /api/torneio; as outras (404), como as páginas.
+    return ver ? comFaixa(r, ver) : r.status === 200 ? r : comCacheDePagina(pedido, r);
   }
 
-  const resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(pedido));
-  return ver ? comFaixa(resposta, ver) : resposta;
+  const resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(semCondicoes(pedido)));
+  return ver ? comFaixa(resposta, ver) : comCacheDePagina(pedido, resposta);
 }
 
 /** /admin: só com JWT válido do Access e um perfil na tabela de permissões. */
@@ -137,7 +139,9 @@ export default {
       return await publico(pedido, env, ctx);
     } catch (e) {
       console.error('público: plano B (static asset tal e qual)', e);
-      return env.ASSETS.fetch(pedido);
+      // Sem ser GET/HEAD, o pedido segue como veio (pode trazer corpo).
+      if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);
+      return comCacheDePagina(pedido, await env.ASSETS.fetch(semCondicoes(pedido)));
     }
   },
 } satisfies ExportedHandler<Env>;

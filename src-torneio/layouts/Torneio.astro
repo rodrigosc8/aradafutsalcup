@@ -24,7 +24,7 @@ const { titulo, frase, description, atual, inicio = false, faixa = false } = Ast
 
 <Base title={titulo ? `${titulo} · ${torneio.nome}` : undefined} description={description ?? frase}>
   <Fragment slot="head">
-    <link rel="preload" href="/api/torneio" as="fetch" crossorigin />
+    <link rel="preload" href="/api/torneio?c=2" as="fetch" crossorigin />
     <link rel="stylesheet" href="/api/cores.css" />
   </Fragment>
   <NavFlutuante atual={atual} sobreDestaque={inicio || faixa} />

@@ -7,6 +7,7 @@
 // 3. guarda a resposta pública na cache do Cloudflare durante 5 s (como o /api/torneio).
 // A página pede os dados a /api/torneio (e a cronologia a /api/jogo/<ref>) depois de abrir.
 // Também aqui: o calendário de um jogo (.ics, hora de Lisboa) e a cronologia pública.
+import { CACHE_CURTA, daCache, semCondicoes } from './cache-paginas';
 import { minutosDoJogo, torneio } from '../src/data/torneio';
 import { caminhoJogo, enderecoEquipa, enderecoJogo, RE_JOGO, slugValido } from './enderecos';
 import { nomeJogo } from './eliminatorias';
@@ -15,7 +16,6 @@ import { lerTorneioCompleto, type DadosTorneio, type EquipaPublica, type JogoPub
 import type { Env, Fase } from './tipos';
 
 const ORIGEM = 'https://aradafutsalcup.pt';
-const CACHE_S = 5;
 const MODELOS = { equipa: '/v/torneio/equipas/modelo/', jogo: '/v/torneio/jogos/modelo/' } as const;
 
 export type Rota = { tipo: 'equipa'; chave: string } | { tipo: 'jogo'; chave: string };
@@ -87,7 +87,7 @@ export function textosEquipa(d: DadosTorneio, e: EquipaPublica): { titulo: strin
 
 /** A página 404 do site (com o estado 404). */
 export function naoExiste(pedido: Request, env: Env): Promise<Response> {
-  return env.ASSETS.fetch(new Request(new URL('/404-sem-pagina', pedido.url), { headers: pedido.headers }));
+  return env.ASSETS.fetch(semCondicoes(pedido, new URL('/404-sem-pagina', pedido.url)));
 }
 
 /**
@@ -101,7 +101,7 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   // A chave da cache é o endereço canónico (sem barra final nem parâmetros).
   const chaveCache = new Request(new URL(endereco, url.origin).toString(), { method: 'GET' });
   if (!previsualizacao) {
-    const guardada = await caches.default.match(chaveCache);
+    const guardada = await daCache(chaveCache);
     if (guardada) return pedido.method === 'HEAD' ? new Response(null, guardada) : guardada;
   }
   const lidos = await lerTorneioCompleto(env, previsualizacao);
@@ -118,7 +118,7 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
     textos = textosJogo(lidos, j);
     porJogar = j.estado === 'agendado';
   }
-  const modelo = await env.ASSETS.fetch(new Request(new URL(MODELOS[rota.tipo], url.origin), { headers: pedido.headers }));
+  const modelo = await env.ASSETS.fetch(new Request(semCondicoes(pedido, new URL(MODELOS[rota.tipo], url.origin)), { method: 'GET' }));
   if (modelo.status !== 200) {
     console.error('páginas: modelo indisponível', rota.tipo, modelo.status);
     return naoExiste(pedido, env);
@@ -126,7 +126,7 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   const resposta = comMeta(modelo, textos, `${ORIGEM}${endereco}`, rota.tipo === 'jogo' && !porJogar);
   if (previsualizacao) return resposta;
   const h = new Headers(resposta.headers);
-  h.set('Cache-Control', `public, max-age=${CACHE_S}, stale-while-revalidate=25`);
+  h.set('Cache-Control', CACHE_CURTA);
   const publica = new Response(await resposta.text(), { status: 200, headers: h });
   ctx.waitUntil(caches.default.put(chaveCache, publica.clone()));
   return pedido.method === 'HEAD' ? new Response(null, publica) : publica;

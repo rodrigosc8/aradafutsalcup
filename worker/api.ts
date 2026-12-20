@@ -25,6 +25,7 @@
 //   GET  /api/admin/eliminatorias         admin: rascunho, regra publicada, como ficam os lugares e empates por sortear
 //   POST /api/admin/eliminatorias/guardar admin: guarda o rascunho; com publicar, cria/atualiza os jogos
 //   POST /api/admin/sorteio               admin: ordem escolhida para um empate que só se resolve por sorteio
+import { CACHE_CURTA, daCache } from './cache-paginas';
 import * as v from 'valibot';
 import { autenticar } from './acesso';
 import { escrever } from './escrita';
@@ -51,7 +52,6 @@ import { esquemaRelogio, mudarRelogio } from './relogio';
 import { esquemaNomeCurto, mudarNomeCurto, painelJogadores } from './jogadores-admin';
 import { FASES, FASES_PREVISUALIZAVEIS, type Env, type Perfil } from './tipos';
 
-const CACHE_ESTADO_S = 5;
 
 function metodo(pedido: Request, permitidos: string[]): Response | null {
   return permitidos.includes(pedido.method)
@@ -80,7 +80,7 @@ async function estado(pedido: Request, env: Env, ctx: ExecutionContext): Promise
   }
   const cache = caches.default;
   const chave = new Request(new URL('/api/estado', pedido.url).toString(), { method: 'GET' });
-  const guardada = await cache.match(chave);
+  const guardada = await daCache(chave);
   if (guardada) return guardada;
   const fase = await faseAtual(env);
   let corpoResumo = { equipas: 0, jogos: 0 };
@@ -92,7 +92,7 @@ async function estado(pedido: Request, env: Env, ctx: ExecutionContext): Promise
   const resposta = json(
     200,
     { fase, previsualizacao: false, ...corpoResumo, atualizado: agoraIso() },
-    { 'Cache-Control': `public, max-age=${CACHE_ESTADO_S}, stale-while-revalidate=25`, Vary: 'Cookie' },
+    { 'Cache-Control': CACHE_CURTA, Vary: 'Cookie' },
   );
   ctx.waitUntil(cache.put(chave, resposta.clone()));
   return resposta;
@@ -128,10 +128,10 @@ async function leituraPublica(
   const versao = url.searchParams.get('v');
   const caminho = versao && /^\d{1,15}$/.test(versao) ? `${url.pathname}?v=${versao}` : url.pathname;
   const chave = new Request(new URL(caminho, url.origin).toString(), { method: 'GET' });
-  const guardada = await caches.default.match(chave);
+  const guardada = await daCache(chave);
   if (guardada) return guardada;
   const r = await gerar();
-  r.headers.set('Cache-Control', `public, max-age=${CACHE_ESTADO_S}, stale-while-revalidate=25`);
+  r.headers.set('Cache-Control', CACHE_CURTA);
   r.headers.set('Vary', 'Cookie');
   if (r.status === 200) ctx.waitUntil(caches.default.put(chave, r.clone()));
   return r;

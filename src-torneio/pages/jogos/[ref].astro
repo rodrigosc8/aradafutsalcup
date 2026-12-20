@@ -577,7 +577,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     const n = ++pedidoCronologia;
     const v = versaoDados();
     try {
-      const r = await fetch(`/api/jogo/${caminho}${v ? `?v=${v}` : ''}`, { credentials: 'same-origin' });
+      const r = await fetch(`/api/jogo/${caminho}?c=2${v ? `&v=${v}` : ''}`, { credentials: 'same-origin' });
       if (!r.ok || n !== pedidoCronologia) return;
       const corpo = (await r.json()) as { cronologia?: Acontecimento[]; fichas?: LinhaFicha[] };
       if (Array.isArray(corpo.cronologia)) acontecimentos = j.estado === 'agendado' ? [] : corpo.cronologia;
