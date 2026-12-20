@@ -328,7 +328,7 @@ async function desenharLista() {
         const n = j[`${lado}Ficha`];
         if (c) {
           estado.classList.add('feito');
-          estado.textContent = `✓ ${hora(c.hora)}${c.porEnviar ? ' (por enviar)' : ''}${n ? ` · ${n}` : ''}`;
+          estado.textContent = `✓ ${hora(c.hora)}${c.porEnviar ? ' (por enviar)' : ''}${n ? ` · ${n} ${n === 1 ? 'jogador' : 'jogadores'}` : ''}`;
         } else if (foraDaTolerancia(j.inicio, j.estado, null, d.toleranciaMin)) {
           estado.classList.add('atrasado');
           estado.textContent = 'Sem check-in · +10 min';
