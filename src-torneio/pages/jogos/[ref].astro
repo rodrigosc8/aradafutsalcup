@@ -3,9 +3,11 @@
 // ficheiro (o "modelo") para todos: o Worker confirma na D1 que o jogo existe, põe o título e as
 // meta de partilha e serve-o. Os dados vêm de /api/torneio e a cronologia de /api/jogo/<ref>, e
 // atualizam em direto (WebSocket, com a consulta de 15 s como alternativa). Conforme o estado:
-// - por jogar: dia e hora (ou "a confirmar"), local, calendário (.ics) e os dois plantéis;
-// - a decorrer: placar, minuto e parte, e a cronologia a crescer;
-// - terminado: resultado final (com penáltis), cronologia completa e marcadores.
+// - por jogar: dia e hora (ou "a confirmar") com contagem decrescente, local, calendário (.ics), as duas
+//   equipas frente a frente (lugar, forma, percurso), os melhores marcadores e os dois plantéis;
+// - a decorrer: placar (e um mini-placar fixo ao descer), minuto e parte, a cronologia a crescer e os
+//   golos e cartões de cada equipa lado a lado;
+// - terminado: resultado final (com penáltis), marcadores e cartões, cronologia e o próximo jogo de cada equipa.
 // Nos jogos dos grupos, a tabela do grupo com as duas equipas realçadas (em direto: a provisória).
 // Com as equipas definidas, a ficha de jogo (ou o plantel inteiro, se ainda não foi entregue).
 // Eliminatórias sem equipas: as origens ("1.º Grupo A × Melhor 3.º") e "equipas por definir".
@@ -24,10 +26,18 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 ---
 
 <Torneio titulo="Jogo" atual="jogos" faixa>
+  <!-- Mini-placar: só a decorrer, quando o cartão do topo sai do ecrã. O cartão já anuncia as mudanças. -->
+  <div class="mini-placar" data-mini aria-hidden="true">
+    <EmblemaEquipa sigla="" neutro tamanho={28} anel={0} /><span class="mini-sigla" data-mini-casa></span>
+    <span class="mini-centro"><strong data-mini-placar></strong><span data-mini-minuto></span></span>
+    <span class="mini-sigla" data-mini-fora></span><EmblemaEquipa sigla="" neutro tamanho={28} anel={0} />
+  </div>
   <CartaoJogo rotulo="Jogo">
+    <!-- Nascem à vista (sem saltos de layout); o Worker esconde-os se o jogo já começou (paginas.ts). -->
+    <p class="contagem" data-contagem>&nbsp;</p>
     <div class="acoes">
       <button type="button" class="acao" data-partilhar><Icone nome="partilhar" tamanho={18} />Partilhar</button>
-      <a class="acao" href="/jogos" data-calendario hidden><Icone nome="calendario" tamanho={18} />Adicionar ao calendário</a>
+      <a class="acao" href="/jogos" data-calendario><Icone nome="calendario" tamanho={18} />Adicionar ao calendário</a>
       <a class="acao" href={torneio.links.comoChegar} target="_blank" rel="noopener noreferrer"><Icone nome="seta" tamanho={18} />Abrir no mapa</a>
     </div>
     <p class="aviso" role="status" data-aviso></p>
@@ -36,14 +46,19 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   <div class="contentor">
     <h1 class="visually-hidden" data-titulo>Jogo</h1>
 
-    <section class="bloco" aria-labelledby="titulo-cronologia" data-bloco-cronologia hidden>
-      <h2 class="titulo-seccao" id="titulo-cronologia">Cronologia</h2>
-      <ol class="cronologia" data-cronologia aria-live="polite"></ol>
+    <section class="bloco" aria-labelledby="titulo-frente" data-bloco-frente hidden>
+      <h2 class="titulo-seccao" id="titulo-frente">Frente a frente</h2>
+      <div class="duas" data-frente></div>
     </section>
 
     <section class="bloco" aria-labelledby="titulo-marcadores" data-bloco-marcadores hidden>
-      <h2 class="titulo-seccao" id="titulo-marcadores">Marcadores</h2>
-      <div class="marcadores" data-marcadores></div>
+      <h2 class="titulo-seccao" id="titulo-marcadores">Golos e cartões</h2>
+      <div class="duas" data-marcadores></div>
+    </section>
+
+    <section class="bloco" aria-labelledby="titulo-cronologia" data-bloco-cronologia hidden>
+      <h2 class="titulo-seccao" id="titulo-cronologia">Cronologia</h2>
+      <ol class="cronologia" data-cronologia aria-live="polite"></ol>
     </section>
 
     <section class="bloco" aria-labelledby="titulo-classificacao" data-bloco-classificacao hidden>
@@ -51,8 +66,22 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       <div class="tabela-jogo" data-classificacao></div>
     </section>
 
+    <section class="bloco" aria-labelledby="titulo-melhores" data-bloco-melhores hidden>
+      <h2 class="titulo-seccao" id="titulo-melhores">Melhores marcadores</h2>
+      <div class="duas" data-melhores></div>
+    </section>
+
+    <section class="bloco" aria-labelledby="titulo-a-seguir" data-bloco-a-seguir hidden>
+      <h2 class="titulo-seccao" id="titulo-a-seguir">A seguir</h2>
+      <div class="duas" data-a-seguir></div>
+    </section>
+
     <section class="bloco" aria-labelledby="titulo-planteis" data-bloco-planteis hidden>
       <h2 class="titulo-seccao" id="titulo-planteis">Ficha de jogo</h2>
+      <div class="seletor" role="group" aria-label="Equipa a mostrar" data-seletor>
+        <button type="button" aria-pressed="true"></button>
+        <button type="button" aria-pressed="false"></button>
+      </div>
       <div class="planteis" data-planteis></div>
     </section>
 
@@ -74,19 +103,28 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       <ol class="lista-plantel"></ol>
     </section>
   </template>
+  <template id="modelo-coluna">
+    <section class="cartao-plantel">
+      <h3 class="cabeca-plantel"><EmblemaEquipa sigla="" neutro tamanho={32} anel={0} /><span class="nome"></span></h3>
+      <div class="corpo"></div>
+    </section>
+  </template>
   <template id="modelo-acontecimento">
     <li class="acontecimento">
       <span class="minuto"></span>
-      <EmblemaEquipa sigla="" neutro tamanho={26} anel={0} />
+      <span class="cara"></span>
       <span class="marca" aria-hidden="true"></span>
       <span class="descricao"><span class="tipo"></span><span class="quem"></span></span>
+      <EmblemaEquipa sigla="" neutro tamanho={26} anel={0} />
     </li>
   </template>
 </Torneio>
 
 <script>
-  import { aoReceber, porId, versaoDados, type Dados, type Equipa, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, hrefJogo, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
+  import { aoReceber, porId, versaoDados, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
+  import { aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, formaRecente, hrefJogo, largarMinuto, marcarContagem, marcarMinuto, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
+  import { foto } from '../../scripts/fotos';
+  import { forma, NOME_LETRA, proximoJogo } from '../../../worker/equipa-dados';
   import { desenharCartao } from '../../scripts/cartao';
   import { caminhoJogo, enderecoJogo } from '../../../worker/enderecos';
   import { quandoCurto } from '../../../worker/textos-jogo';
@@ -163,6 +201,153 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     document.querySelector('[data-titulo]')!.textContent = `${base}, ${quandoCurto(j.inicio)}`;
   }
 
+  const elemento = (tag: string, classe: string, texto = '') => Object.assign(document.createElement(tag), { className: classe, textContent: texto });
+
+  /** Cartão de uma equipa (emblema e nome) com o corpo a preencher. */
+  function coluna(e: Equipa | undefined, ...corpo: Node[]) {
+    const s = clonar<HTMLElement>('modelo-coluna');
+    emblema(s.querySelector('.emblema'), e);
+    s.querySelector('.nome')!.replaceChildren(nomeEquipa(e));
+    s.querySelector('.corpo')!.replaceChildren(...corpo);
+    return s;
+  }
+
+  /** Uma linha com foto: nome, pormenor por baixo e, à direita, um valor. */
+  function linhaPessoa(p: Jogador | undefined, nome: string, detalhe: string | Node, valor?: Node) {
+    const li = elemento('li', 'pessoa');
+    const textos = elemento('span', 'textos');
+    const d = elemento('span', 'detalhe');
+    d.append(detalhe);
+    textos.append(elemento('strong', '', nome), d);
+    li.append(foto(p, 44), textos);
+    if (valor) li.append(valor);
+    return li;
+  }
+
+  /** Antes do jogo: lugar, pontos e forma de cada equipa; nas eliminatórias, o percurso até aqui. */
+  function desenharFrente(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-frente]')!;
+    bloco.hidden = j.estado !== 'agendado' || !equipasDefinidas(j);
+    if (bloco.hidden) return;
+    document.querySelector('[data-frente]')!.replaceChildren(
+      ...[j.casa!, j.fora!].map((id) => {
+        const g = d.grupos.find((x) => x.linhas.some((l) => l.equipa === id));
+        const linhas = g ? (g.provisoria ?? g.linhas) : [];
+        const i = linhas.findIndex((l) => l.equipa === id);
+        const l = linhas[i];
+        const dl = elemento('dl', 'factos');
+        const facto = (nome: string, valor: string | Node) => {
+          const div = document.createElement('div');
+          const dd = document.createElement('dd');
+          dd.append(valor);
+          div.append(elemento('dt', '', nome), dd);
+          dl.append(div);
+        };
+        if (g && l) {
+          facto(`Grupo ${g.grupo}`, l.jogos ? `${i + 1}.º lugar` : '–');
+          facto('Pontos', String(l.pontos));
+          facto('Golos', `${l.golosMarcados}–${l.golosSofridos}`);
+        }
+        const passados = forma(d.jogos, id, 5, j.id);
+        facto('Forma', passados.length ? formaRecente(passados) : 'Ainda sem jogos');
+        const s = coluna(equipas.get(id), dl);
+        if (j.fase !== 'grupos' && passados.length) {
+          const ul = elemento('ul', 'percurso');
+          for (const f of passados) {
+            const emCasa = f.jogo.casa === id;
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = hrefJogo(f.jogo);
+            a.textContent = `${nomeEliminatoria(d, f.jogo) ?? etiquetaJogo(f.jogo)} · ${NOME_LETRA[f.letra]} ${f.golos[0]}–${f.golos[1]} com ${nomeLado(equipas, emCasa ? f.jogo.fora : f.jogo.casa, null)}`;
+            li.append(a);
+            ul.append(li);
+          }
+          s.querySelector('.corpo')!.append(elemento('h4', 'sub', 'Percurso'), ul);
+        }
+        return s;
+      }),
+    );
+  }
+
+  /** Antes do jogo: até três marcadores de cada equipa no torneio. */
+  function desenharMelhores(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-melhores]')!;
+    const top = (id: number | null) =>
+      d.jogadores
+        .filter((p) => p.equipa === id && p.golos > 0)
+        .sort((a, b) => b.golos - a.golos || a.nome.localeCompare(b.nome, 'pt'))
+        .slice(0, 3);
+    const lados = [j.casa, j.fora].map((id) => ({ id, lista: top(id) }));
+    bloco.hidden = j.estado !== 'agendado' || !equipasDefinidas(j) || lados.every((l) => !l.lista.length);
+    if (bloco.hidden) return;
+    document.querySelector('[data-melhores]')!.replaceChildren(
+      ...lados.map(({ id, lista }) => {
+        const ul = elemento('ul', 'pessoas');
+        ul.append(
+          ...(lista.length
+            ? lista.map((p) => linhaPessoa(p, p.nome, p.numero !== null ? `N.º ${p.numero}` : '', elemento('span', 'valor', `${p.golos} ${p.golos === 1 ? 'golo' : 'golos'}`)))
+            : [elemento('li', 'vazio', 'Ainda sem golos.')]),
+        );
+        return coluna(equipas.get(id!), ul);
+      }),
+    );
+  }
+
+  /** Terminado: o próximo jogo de cada equipa (só quando já está marcado). */
+  function desenharASeguir(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-a-seguir]')!;
+    const lados = [j.casa, j.fora].map((id) => ({ id, prox: id === null ? null : proximoJogo(d.jogos, id, j.id) }));
+    bloco.hidden = j.estado !== 'terminado' || lados.every((l) => !l.prox);
+    if (bloco.hidden) return;
+    document.querySelector('[data-a-seguir]')!.replaceChildren(
+      ...lados.flatMap(({ id, prox }) => {
+        if (!prox) return [];
+        const a = elemento('a', 'proximo') as HTMLAnchorElement;
+        a.href = hrefJogo(prox);
+        const contra = prox.casa === id ? nomeLado(equipas, prox.fora, prox.foraOrigem) : nomeLado(equipas, prox.casa, prox.casaOrigem);
+        a.append(elemento('strong', '', `Contra ${contra}`), elemento('span', 'detalhe', `${quandoCurto(prox.inicio)} · ${etiquetaJogo(prox)}`));
+        return [coluna(equipas.get(id!), a)];
+      }),
+    );
+  }
+
+  /** Mini-placar fixo: a decorrer e com o cartão do topo fora do ecrã. */
+  const mini = document.querySelector<HTMLElement>('[data-mini]')!;
+  let topoVisivel = true;
+  let aJogar = false;
+  const mostrarMini = () => mini.classList.toggle('visivel', aJogar && !topoVisivel);
+  new IntersectionObserver(([e]) => {
+    topoVisivel = e.isIntersecting;
+    mostrarMini();
+  }).observe(destaque.querySelector('.confronto')!);
+  function desenharMini(j: Jogo, equipas: Map<number, Equipa>) {
+    aJogar = aDecorrer(j) && equipasDefinidas(j);
+    const minuto = mini.querySelector<HTMLElement>('[data-mini-minuto]')!;
+    if (aJogar) {
+      const lados = [equipas.get(j.casa!), equipas.get(j.fora!)];
+      mini.querySelectorAll('.emblema').forEach((el, i) => emblema(el, lados[i], 28));
+      mini.querySelector('[data-mini-casa]')!.textContent = lados[0]?.sigla ?? '';
+      mini.querySelector('[data-mini-fora]')!.textContent = lados[1]?.sigla ?? '';
+      mini.querySelector('[data-mini-placar]')!.textContent = placar(j) ?? '0–0';
+      marcarMinuto(minuto, j);
+    } else largarMinuto(minuto);
+    mostrarMini();
+  }
+
+  // Plantéis no telemóvel: uma equipa de cada vez ("Equipa A | Equipa B"); no computador, as duas.
+  const seletor = [...document.querySelectorAll<HTMLButtonElement>('[data-seletor] button')];
+  let ladoEscolhido = 0;
+  const mostrarLado = () => {
+    seletor.forEach((b, i) => b.setAttribute('aria-pressed', String(i === ladoEscolhido)));
+    document.querySelectorAll('[data-planteis] > *').forEach((s, i) => s.classList.toggle('escondido', i !== ladoEscolhido));
+  };
+  seletor.forEach((b, i) =>
+    b.addEventListener('click', () => {
+      ladoEscolhido = i;
+      mostrarLado();
+    }),
+  );
+
   function desenharPlanteis(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
     const bloco = document.querySelector<HTMLElement>('[data-bloco-planteis]')!;
     const mostrar = equipasDefinidas(j);
@@ -172,12 +357,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       ...[j.casa!, j.fora!].map((id) => {
         const e = equipas.get(id);
         const s = clonar<HTMLElement>('modelo-plantel');
-        const emb = s.querySelector('.emblema');
-        if (e && emb) {
-          emb.textContent = e.sigla;
-          emb.classList.remove('neutro');
-          emb.classList.add(`eq-${e.id}`);
-        }
+        emblema(s.querySelector('.emblema'), e);
         s.querySelector('.nome')!.replaceChildren(nomeEquipa(e));
         // Com ficha: só quem vai a jogo, pelo número deste jogo; sem ficha: o plantel inteiro, com a nota.
         const ficha = fichas.filter((l) => l.equipa === id);
@@ -196,7 +376,14 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
                 n.textContent = num === null ? '–' : String(num);
                 const nome = document.createElement('span');
                 nome.textContent = p.nome;
-                li.append(n, nome);
+                nome.className = 'nome-jogador';
+                li.append(n, foto(p, 40), nome);
+                if (p.golos) {
+                  const g = elemento('span', 'golos-jogador', String(p.golos));
+                  g.title = 'Golos no torneio';
+                  g.setAttribute('aria-label', `${p.golos} ${p.golos === 1 ? 'golo' : 'golos'} no torneio`);
+                  li.append(g);
+                }
                 return li;
               })
             : [Object.assign(document.createElement('li'), { className: 'vazio', textContent: 'Plantel por publicar.' })]),
@@ -204,6 +391,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return s;
       }),
     );
+    [j.casa!, j.fora!].forEach((id, i) => (seletor[i].textContent = equipas.get(id)?.nome ?? ''));
+    mostrarLado();
   }
 
   /** Nome de quem fez o acontecimento: "Nome (n.º 7)"; golo sem marcador: só a equipa. */
@@ -236,13 +425,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
           li.querySelector('.minuto')!.textContent = a.minuto === null ? '' : `${a.minuto}'`;
           // Autogolo: o emblema é o da equipa que beneficia (o golo conta para ela).
           const beneficia = a.tipo === 'autogolo' ? (a.equipa === j.casa ? j.fora : j.casa) : a.equipa;
-          const emb = li.querySelector('.emblema');
-          const e = beneficia !== null ? equipas.get(beneficia) : undefined;
-          if (e && emb) {
-            emb.textContent = e.sigla;
-            emb.classList.remove('neutro');
-            emb.classList.add(`eq-${e.id}`);
-          }
+          emblema(li.querySelector('.emblema'), beneficia !== null ? equipas.get(beneficia) : undefined, 26);
+          const p = a.jogador !== null ? d.jogadores.find((x) => x.id === a.jogador) : undefined;
+          if (p) li.querySelector('.cara')!.append(foto(p, 40));
           li.querySelector('.marca')!.className = `marca ${a.segundoAmarelo ? 'segundo-amarelo' : MARCA[a.tipo]}`;
           li.querySelector('.tipo')!.textContent = a.segundoAmarelo ? '2.º amarelo · expulsão' : TIPOS[a.tipo];
           li.querySelector('.quem')!.textContent = quem(a, d, equipas);
@@ -261,33 +446,37 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     }
   }
 
+  /** A decorrer e no fim: golos (com os minutos) e cartões de cada equipa, lado a lado. */
   function desenharMarcadores(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
     const bloco = document.querySelector<HTMLElement>('[data-bloco-marcadores]')!;
-    const golos = acontecimentos.filter((a) => a.tipo === 'golo' || a.tipo === 'autogolo' || a.tipo === 'golo-sem-marcador');
-    const mostrar = j.estado === 'terminado' && equipasDefinidas(j);
-    bloco.hidden = !mostrar;
-    if (!mostrar) return;
+    bloco.hidden = j.estado === 'agendado' || !equipasDefinidas(j);
+    if (bloco.hidden) return;
+    const golo = (a: Acontecimento) => a.tipo === 'golo' || a.tipo === 'autogolo' || a.tipo === 'golo-sem-marcador';
+    const cartao = (a: Acontecimento) => a.tipo === 'amarelo' || a.tipo === 'vermelho';
     document.querySelector('[data-marcadores]')!.replaceChildren(
       ...[j.casa!, j.fora!].map((id) => {
-        const col = document.createElement('div');
-        col.className = 'coluna-marcadores';
-        const h = document.createElement('h3');
-        h.append(nomeEquipa(equipas.get(id)));
-        const ul = document.createElement('ul');
-        const contagem = new Map<string, number>();
-        for (const a of golos) {
-          const paraEsta = a.tipo === 'autogolo' ? a.equipa !== id : a.equipa === id;
-          if (!paraEsta) continue;
-          const nome = a.tipo === 'golo-sem-marcador' ? 'Sem marcador registado' : a.tipo === 'autogolo' ? `${quem({ ...a, tipo: 'golo' }, d, equipas)}, autogolo` : quem(a, d, equipas);
-          contagem.set(nome, (contagem.get(nome) ?? 0) + 1);
+        const ul = elemento('ul', 'pessoas');
+        // Golos da equipa (o autogolo conta para quem beneficia), juntos por marcador.
+        const porMarcador = new Map<string, Acontecimento[]>();
+        for (const a of acontecimentos) {
+          if (!golo(a) || (a.tipo === 'autogolo' ? a.equipa === id : a.equipa !== id)) continue;
+          const chave = `${a.tipo}-${a.jogador}`;
+          porMarcador.set(chave, [...(porMarcador.get(chave) ?? []), a]);
         }
-        ul.replaceChildren(
-          ...(contagem.size
-            ? [...contagem].map(([nome, n]) => Object.assign(document.createElement('li'), { textContent: n > 1 ? `${nome} ×${n}` : nome }))
-            : [Object.assign(document.createElement('li'), { className: 'vazio', textContent: 'Sem golos.' })]),
-        );
-        col.append(h, ul);
-        return col;
+        const minutos = (as: Acontecimento[]) => as.flatMap((a) => (a.minuto === null ? [] : [`${a.minuto}'`])).join(', ');
+        for (const as of porMarcador.values()) {
+          const p = d.jogadores.find((x) => x.id === as[0].jogador);
+          const nome = p?.nome ?? 'Sem marcador registado';
+          ul.append(linhaPessoa(p, nome, [as[0].tipo === 'autogolo' ? 'Autogolo' : '', minutos(as)].filter(Boolean).join(' · '), elemento('span', 'valor', as.length === 1 ? 'Golo' : `${as.length} golos`)));
+        }
+        if (!porMarcador.size) ul.append(elemento('li', 'vazio', 'Sem golos.'));
+        for (const a of acontecimentos.filter((x) => cartao(x) && x.equipa === id)) {
+          const p = d.jogadores.find((x) => x.id === a.jogador);
+          const marca = elemento('span', `quadrado-cartao${a.segundoAmarelo ? ' duplo' : a.tipo === 'vermelho' ? ' vermelho' : ''}`);
+          marca.setAttribute('aria-hidden', 'true');
+          ul.append(linhaPessoa(p, p?.nome ?? 'Sem jogador registado', [a.segundoAmarelo ? '2.º amarelo · expulsão' : TIPOS[a.tipo], minutos([a])].filter(Boolean).join(' · '), marca));
+        }
+        return coluna(equipas.get(id), ul);
       }),
     );
   }
@@ -363,7 +552,12 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     cal.hidden = j.estado !== 'agendado';
     cal.href = `/api/calendario/${caminho}.ics`;
     cal.setAttribute('download', `jogo-${caminho}.ics`);
+    marcarContagem(document.querySelector('[data-contagem]'), j.estado === 'agendado' ? j.inicio : null);
     tituloDocumento(d, j, equipas);
+    desenharMini(j, equipas);
+    desenharFrente(d, j, equipas);
+    desenharMelhores(d, j, equipas);
+    desenharASeguir(d, j, equipas);
     document.querySelector<HTMLElement>('[data-por-definir]')!.hidden = equipasDefinidas(j) || j.estado !== 'agendado';
     desenharPlanteis(d, j, equipas);
     desenharCronologia(d, j, equipas);
@@ -481,7 +675,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     font-size: 14px;
     color: var(--dourado-claro);
   }
+  /* Enquanto os dados não chegam, o rodapé fica abaixo do ecrã (sem saltos de layout). */
   .contentor {
+    min-height: 100vh;
     max-width: calc(var(--max-largo) + 2 * var(--margem-largo));
     margin: 0 auto;
     padding: 0 20px;
@@ -508,9 +704,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   }
   .cronologia :global(li) {
     display: grid;
-    grid-template-columns: 40px 26px 14px minmax(0, 1fr);
+    grid-template-columns: 34px 40px 12px minmax(0, 1fr) 26px;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-height: 52px;
     padding: 6px 0;
   }
@@ -605,23 +801,90 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     font-size: 14px;
     color: var(--texto-2);
   }
-  /* Marcadores e plantéis: duas colunas (uma por baixo da outra no telemóvel). */
-  .marcadores,
+  /* Contagem decrescente no cartão do topo. */
+  .contagem {
+    margin: 12px 0 0;
+    font-weight: 700;
+    color: var(--dourado-claro);
+  }
+  .contagem[hidden] {
+    display: none;
+  }
+  /* Mini-placar fixo no topo (por baixo da navegação, no computador). */
+  .mini-placar {
+    position: fixed;
+    z-index: 20;
+    top: 0;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: min(100%, 420px);
+    min-height: 52px;
+    padding: 6px 16px;
+    border-radius: 0 0 var(--raio-linha) var(--raio-linha);
+    background: var(--bordo);
+    color: var(--branco);
+    box-shadow: 0 6px 20px rgb(42 20 24 / 0.25);
+    transform: translate(-50%, -110%);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 200ms ease,
+      visibility 0s linear 240ms;
+  }
+  .mini-placar:global(.visivel) {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mini-placar {
+      transition: none;
+    }
+  }
+  .mini-sigla {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+  }
+  .mini-centro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 76px;
+    line-height: 1.1;
+  }
+  .mini-centro strong {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .mini-centro span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dourado-claro);
+  }
+  /* Cartões de cada equipa: duas colunas (uma por baixo da outra no telemóvel). */
+  .duas,
   .planteis {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .marcadores :global(.coluna-marcadores),
-  .planteis :global(.cartao-plantel) {
+  :is(.duas, .planteis) :global(.cartao-plantel) {
     min-width: 0;
     padding: 18px 20px;
     border: 1px solid var(--linha);
     border-radius: var(--raio-cartao);
     background: var(--branco);
   }
-  .marcadores :global(h3),
-  .planteis :global(.cabeca-plantel) {
+  :is(.duas, .planteis) :global(.cabeca-plantel) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -632,20 +895,92 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     line-height: 1.05;
     text-transform: uppercase;
   }
-  .marcadores :global(ul),
+  .duas :global(ul),
   .planteis :global(.lista-plantel) {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .marcadores :global(li),
+  .duas :global(.pessoas li),
   .planteis :global(.lista-plantel li) {
     display: flex;
-    align-items: baseline;
-    gap: 10px;
-    padding: 7px 0;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 6px 0;
     border-top: 1px solid var(--linha);
     font-size: 15px;
+  }
+  .duas :global(.pessoa .foto-jogador) {
+    width: 44px;
+  }
+  .planteis :global(.foto-jogador),
+  .cronologia :global(.foto-jogador) {
+    width: 40px;
+  }
+  .duas :global(.textos) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .duas :global(.detalhe) {
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .duas :global(.valor) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    white-space: nowrap;
+    color: var(--bordo);
+  }
+  /* 2.º amarelo: metade amarela, metade vermelha. */
+  .duas :global(.quadrado-cartao.duplo) {
+    background: linear-gradient(135deg, var(--cartao-amarelo) 50%, var(--cartao-vermelho) 50%);
+  }
+  .duas :global(.factos) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--linha);
+  }
+  .duas :global(dt) {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--texto-2);
+  }
+  .duas :global(dd) {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    margin: 2px 0 0;
+    font-weight: 700;
+  }
+  .duas :global(.sub) {
+    margin: 16px 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--texto-2);
+  }
+  .duas :global(.percurso a),
+  .duas :global(.proximo) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--toque);
+    color: inherit;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .duas :global(:is(.percurso a, .proximo):hover) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .planteis :global(.numero) {
     flex: none;
@@ -656,8 +991,56 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     text-align: right;
     color: var(--bordo);
   }
-  :is(.marcadores, .planteis) :global(.vazio) {
+  .planteis :global(.nome-jogador) {
+    flex: 1;
+    min-width: 0;
+  }
+  .planteis :global(.golos-jogador) {
+    min-width: 26px;
+    padding: 2px 8px;
+    border-radius: var(--raio-capsula);
+    background: var(--papel);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--bordo);
+  }
+  :is(.duas, .planteis) :global(.vazio) {
     color: var(--texto-2);
+  }
+  /* Seletor de equipa dos plantéis (só no telemóvel). */
+  .seletor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px;
+    margin-bottom: 12px;
+    padding: 4px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .seletor button {
+    min-height: var(--toque);
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--texto-2);
+    font: 700 14px/1.2 var(--font-body);
+    cursor: pointer;
+  }
+  .seletor button[aria-pressed='true'] {
+    background: var(--bordo);
+    color: var(--branco);
+  }
+  .seletor button:focus-visible {
+    outline: 2px solid var(--bordo);
+    outline-offset: 2px;
+  }
+  @media (max-width: 767.98px) {
+    .planteis :global(.escondido) {
+      display: none;
+    }
   }
   /* Jogo anterior e seguinte. */
   .vizinhos {
@@ -699,7 +1082,10 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     font-weight: 600;
   }
   @media (min-width: 768px) {
-    .marcadores,
+    .seletor {
+      display: none;
+    }
+    .duas,
     .planteis,
     .vizinhos {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -709,6 +1095,10 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     }
   }
   @media (min-width: 1024px) {
+    .mini-placar {
+      top: calc(var(--nav-altura) + 8px);
+      border-radius: var(--raio-linha);
+    }
     .contentor {
       padding: 0 var(--margem-largo);
     }

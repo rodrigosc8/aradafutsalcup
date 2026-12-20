@@ -106,6 +106,7 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   }
   const lidos = await lerTorneioCompleto(env, previsualizacao);
   let textos: { titulo: string; descricao: string };
+  let porJogar = false;
   if (rota.tipo === 'equipa') {
     const e = encontrarEquipa(lidos.dados, rota.chave);
     if (!e) return naoExiste(pedido, env);
@@ -115,13 +116,14 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
     const j = encontrarJogo(lidos, rota.chave);
     if (!j) return naoExiste(pedido, env);
     textos = textosJogo(lidos, j);
+    porJogar = j.estado === 'agendado';
   }
   const modelo = await env.ASSETS.fetch(new Request(new URL(MODELOS[rota.tipo], url.origin), { headers: pedido.headers }));
   if (modelo.status !== 200) {
     console.error('páginas: modelo indisponível', rota.tipo, modelo.status);
     return naoExiste(pedido, env);
   }
-  const resposta = comMeta(modelo, textos, `${ORIGEM}${endereco}`);
+  const resposta = comMeta(modelo, textos, `${ORIGEM}${endereco}`, rota.tipo === 'jogo' && !porJogar);
   if (previsualizacao) return resposta;
   const h = new Headers(resposta.headers);
   h.set('Cache-Control', `public, max-age=${CACHE_S}, stale-while-revalidate=25`);
@@ -133,9 +135,10 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
 /**
  * Título, descrição, canonical e Open Graph do modelo trocados pelos da página. Tudo escapado:
  * o <title> com setInnerContent (texto), os atributos com &, <, > escapados aqui e as aspas pelo
- * HTMLRewriter. Nada do que vem da D1 entra no HTML como marcação; o endereço já passou na regex.
+ * HTMLRewriter. Num jogo já começado, a contagem e o calendário saem logo escondidos, para a página
+ * não saltar quando os dados chegam. Nada do que vem da D1 entra no HTML como marcação; o endereço já passou na regex.
  */
-function comMeta(modelo: Response, t: { titulo: string; descricao: string }, url: string): Response {
+function comMeta(modelo: Response, t: { titulo: string; descricao: string }, url: string, jogoComecado: boolean): Response {
   const h = new Headers(modelo.headers);
   h.delete('ETag');
   h.delete('Content-Length');
@@ -147,7 +150,14 @@ function comMeta(modelo: Response, t: { titulo: string; descricao: string }, url
       e.setAttribute('content', atributo(valor));
     },
   });
-  return new HTMLRewriter()
+  const reescritor = new HTMLRewriter();
+  if (jogoComecado)
+    reescritor.on('[data-contagem], [data-calendario]', {
+      element(e) {
+        e.setAttribute('hidden', '');
+      },
+    });
+  return reescritor
     .on('head > title', {
       element(e) {
         e.setInnerContent(t.titulo);

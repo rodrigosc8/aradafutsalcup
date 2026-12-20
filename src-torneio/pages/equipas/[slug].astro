@@ -1,8 +1,9 @@
 ---
 // Página de uma equipa (/equipas/<slug>). Um só ficheiro (o "modelo") para todas: o Worker confirma
 // na D1 que a equipa existe, põe o título e as meta de partilha e serve-o; o resto vem de
-// /api/torneio (e atualiza em direto): cabeçalho (grupo, posição, pontos), o jogo a decorrer ou o
-// próximo, todos os jogos, a tabela do grupo com a equipa realçada e o plantel.
+// /api/torneio (e atualiza em direto): cabeçalho (logótipo, grupo, posição, pontos), números rápidos e
+// forma, o jogo a decorrer ou o próximo (com contagem decrescente), o plantel em cartões com foto, todos
+// os jogos e a tabela do grupo com a equipa realçada.
 import Torneio from '../../layouts/Torneio.astro';
 import EmblemaEquipa from '../../../src/components/EmblemaEquipa.astro';
 import LinhaJogo from '../../../src/components/LinhaJogo.astro';
@@ -16,11 +17,21 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 ---
 
 <Torneio titulo="Equipa" frase=" " atual="cromos">
-  <div slot="cabeca" class="emblema-equipa" data-emblema><EmblemaEquipa sigla="" neutro tamanho={72} anel={3} dourado /></div>
+  <div slot="cabeca" class="emblema-equipa" data-emblema><EmblemaEquipa sigla="" neutro tamanho={96} anel={3} dourado /></div>
 
-  <section class="bloco" aria-labelledby="titulo-destaque" data-bloco-destaque hidden>
+  <dl class="numeros" data-numeros aria-label="Números da equipa"></dl>
+
+  <section class="bloco" aria-labelledby="titulo-destaque" data-bloco-destaque>
     <h2 class="titulo-seccao" id="titulo-destaque" data-titulo-destaque>Próximo jogo</h2>
-    <ul class="lista" data-destaque></ul>
+    <p class="contagem" data-contagem>&nbsp;</p>
+    <ul class="lista" data-destaque><li class="esqueleto-linha" aria-hidden="true" /></ul>
+  </section>
+
+  <section class="bloco" aria-labelledby="titulo-plantel">
+    <h2 class="titulo-seccao" id="titulo-plantel">Plantel</h2>
+    <ul class="plantel" data-plantel aria-busy="true">
+      {Array.from({ length: 10 }, () => <li class="esqueleto-jogador" aria-hidden="true" />)}
+    </ul>
   </section>
 
   <div class="colunas">
@@ -36,25 +47,6 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     </section>
   </div>
 
-  <section class="bloco" aria-labelledby="titulo-plantel">
-    <h2 class="titulo-seccao" id="titulo-plantel">Plantel</h2>
-    <div class="cartao-plantel">
-      <table class="plantel">
-        <caption class="visually-hidden" data-legenda-plantel>Plantel</caption>
-        <thead>
-          <tr>
-            <th scope="col" class="num-camisola"><abbr title="Número">N.º</abbr></th>
-            <th scope="col">Jogador</th>
-            <th scope="col" class="num golos"><abbr title="Golos" class="so-telemovel">G</abbr><span class="so-computador">Golos</span></th>
-            <th scope="col" class="num" aria-label="Cartões amarelos" title="Cartões amarelos"><span class="quadrado-cartao" aria-hidden="true"></span></th>
-            <th scope="col" class="num" aria-label="Cartões vermelhos" title="Cartões vermelhos"><span class="quadrado-cartao vermelho" aria-hidden="true"></span></th>
-          </tr>
-        </thead>
-        <tbody data-plantel></tbody>
-      </table>
-    </div>
-  </section>
-
   <p class="voltar"><PilulaLink href="/equipas">Todas as equipas</PilulaLink></p>
 
   <template id="modelo-grupo"><TabelaGrupo grupo="X" linhas={modelo} apurados={0} /></template>
@@ -62,8 +54,12 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 </Torneio>
 
 <script>
-  import { aoReceber, porId, type Dados, type Equipa, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
+  import { aoReceber, porId, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
+  import { aDecorrer, formaRecente, marcarContagem, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
+
+  import { linhasTaca } from '../../scripts/taca';
+  import { foto } from '../../scripts/fotos';
+  import { forma, golosEquipa } from '../../../worker/equipa-dados';
 
   const slug = location.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
   const titulo = document.querySelector('[data-titulo]')!;
@@ -177,6 +173,66 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     notaDireto(document.getElementById('titulo-grupo'), !!g.provisoria);
   }
 
+  /** Golos, cartões, Taça da Cerveja e forma recente. */
+  function desenharNumeros(d: Dados, e: Equipa) {
+    const g = golosEquipa(d.jogos, e.id);
+    const meus = d.jogadores.filter((j) => j.equipa === e.id);
+    const soma = (f: (j: Jogador) => number) => meus.reduce((n, j) => n + f(j), 0);
+    const taca = linhasTaca(d).find((l) => l.equipa.id === e.id);
+    const passados = forma(d.jogos, e.id);
+    const cartoes = elemento('span', 'cartoes', '');
+    for (const [classe, n, nome] of [['', soma((j) => j.amarelos), 'amarelos'], [' vermelho', soma((j) => j.vermelhos), 'vermelhos']] as const) {
+      const q = elemento('span', `quadrado-cartao${classe}`, '');
+      q.setAttribute('aria-hidden', 'true');
+      cartoes.append(q, String(n), elemento('span', 'visually-hidden', ` ${nome} `));
+    }
+    const factos: [string, string | Node][] = [
+      ['Golos marcados', String(g.marcados)],
+      ['Golos sofridos', String(g.sofridos)],
+      ['Cartões', cartoes],
+      ['Taça da Cerveja', taca && taca.pontos > 0 ? `${taca.pos}.º` : '–'],
+      ['Forma', passados.length ? formaRecente(passados) : '–'],
+    ];
+    document.querySelector('[data-numeros]')!.replaceChildren(
+      ...factos.map(([nome, valor]) => {
+        const div = document.createElement('div');
+        const dd = document.createElement('dd');
+        dd.append(valor);
+        div.append(elemento('dt', '', nome), dd);
+        return div;
+      }),
+    );
+  }
+
+  /** Cartão de um jogador: foto, número, nome curto, golos e cartões (só os que tiver). */
+  function cartaoJogador(j: Jogador, melhor: boolean) {
+    const li = elemento('li', `jogador${melhor ? ' melhor' : ''}`, '');
+    const caixa = elemento('div', 'caixa-foto', '');
+    caixa.append(foto(j, 200));
+    if (j.numero !== null) {
+      const n = elemento('span', 'num-camisola', String(j.numero));
+      n.setAttribute('aria-label', `Número ${j.numero}`);
+      caixa.append(n);
+    }
+    if (melhor) caixa.append(elemento('span', 'selo', 'Melhor marcador'));
+    const dados = elemento('span', 'estatisticas', '');
+    const dado = (n: number, um: string, varios: string, quadrado?: string) => {
+      if (!n) return;
+      const s = elemento('span', 'estatistica', '');
+      if (quadrado) {
+        const q = elemento('span', quadrado, '');
+        q.setAttribute('aria-hidden', 'true');
+        s.append(q, String(n), elemento('span', 'visually-hidden', ` ${n === 1 ? um : varios}`));
+      } else s.textContent = `${n} ${n === 1 ? um : varios}`;
+      dados.append(s);
+    };
+    dado(j.golos, 'golo', 'golos');
+    dado(j.amarelos, 'cartão amarelo', 'cartões amarelos', 'quadrado-cartao');
+    dado(j.vermelhos, 'cartão vermelho', 'cartões vermelhos', 'quadrado-cartao vermelho');
+    li.append(caixa, elemento('strong', 'nome-jogador', j.nome), dados);
+    return li;
+  }
+
   function desenhar(d: Dados) {
     const equipas = porId(d.equipas);
     const e = d.equipas.find((x) => x.slug === slug);
@@ -185,7 +241,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       return;
     }
     // Cabeçalho: emblema, nome, grupo, posição e pontos.
-    emblema(document.querySelector('[data-emblema] .emblema'), e);
+    emblema(document.querySelector('[data-emblema] .emblema'), e, 96, false);
     titulo.textContent = e.nome;
     caberNome(titulo as HTMLElement, 3, 28);
     const g = d.grupos.find((x) => x.grupo === e.grupo);
@@ -202,11 +258,14 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       .filter(Boolean)
       .join(' · ');
 
+    desenharNumeros(d, e);
+
     // Jogos da equipa (os das eliminatórias aparecem quando ela lá chega).
     const jogos = d.jogos.filter((j) => j.casa === e.id || j.fora === e.id);
     const destaque = escolherDestaque(jogos);
     const blocoDestaque = document.querySelector<HTMLElement>('[data-bloco-destaque]')!;
     blocoDestaque.hidden = !destaque;
+    marcarContagem(document.querySelector('[data-contagem]'), destaque?.estado === 'agendado' ? destaque.inicio : null);
     if (destaque) {
       document.querySelector('[data-titulo-destaque]')!.textContent = aDecorrer(destaque) ? 'A decorrer' : 'Próximo jogo';
       document.querySelector('[data-destaque]')!.replaceChildren(linhaJogo(destaque, equipas));
@@ -216,40 +275,17 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
     desenharGrupo(d, e, equipas);
 
-    // Plantel: número, nome, golos e cartões.
-    document.querySelector('[data-legenda-plantel]')!.textContent = `Plantel de ${e.nome}`;
+    // Plantel: um cartão por jogador, por número (a ordem vem do servidor); o melhor marcador com destaque.
     const jogadores = d.jogadores.filter((j) => j.equipa === e.id);
-    plantel.replaceChildren(
-      ...(jogadores.length
-        ? jogadores.map((j) => {
-            const tr = document.createElement('tr');
-            const td = (classe: string, v: string | number, zero = false) => {
-              const c = elemento('td', `${classe}${zero ? ' zero' : ''}`, String(v));
-              tr.append(c);
-            };
-            td('num-camisola', j.numero ?? '–');
-            const nome = document.createElement('th');
-            nome.scope = 'row';
-            nome.className = 'jogador';
-            nome.textContent = j.nome;
-            tr.append(nome);
-            td('num', j.golos, !j.golos);
-            td('num', j.amarelos, !j.amarelos);
-            td('num', j.vermelhos, !j.vermelhos);
-            return tr;
-          })
-        : [(() => {
-            const tr = document.createElement('tr');
-            const c = elemento('td', 'vazio', 'Plantel por publicar.') as HTMLTableCellElement;
-            c.colSpan = 5;
-            tr.append(c);
-            return tr;
-          })()]),
-    );
+    const maximo = Math.max(0, ...jogadores.map((j) => j.golos));
+    substituir(plantel, jogadores.length ? jogadores.map((j) => cartaoJogador(j, maximo > 0 && j.golos === maximo)) : [elemento('li', 'vazio', 'Plantel por publicar.')]);
   }
 
   caberNomesAoRedimensionar('[data-destaque] .g-nome', 2, 11);
-  aoReceber(desenhar, () => mostrarErro(listaJogos));
+  aoReceber(desenhar, () => {
+    document.querySelector<HTMLElement>('[data-bloco-destaque]')!.hidden = true;
+    mostrarErro(listaJogos);
+  });
 </script>
 
 <style>
@@ -367,28 +403,6 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     align-items: center;
     gap: 8px;
   }
-  /* V / E / D: cores discretas (texto branco com contraste ≥ 4,5:1). */
-  .jogos-equipa :global(.ved) {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    font-family: var(--font-body);
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--branco);
-  }
-  .jogos-equipa :global(.ved.v) {
-    background: #2f6b45;
-  }
-  .jogos-equipa :global(.ved.e) {
-    background: var(--texto-2);
-  }
-  .jogos-equipa :global(.ved.d) {
-    background: var(--bordo);
-  }
   .jogos-equipa :global(.gp),
   .jogos-equipa :global(.ao-vivo) {
     font-family: var(--font-body);
@@ -412,86 +426,169 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     color: var(--bordo);
     font-weight: 800;
   }
-  /* Plantel: o mesmo cartão branco e a mesma tabela das classificações. */
-  .cartao-plantel {
+  /* Números rápidos: uma faixa branca com cinco valores. */
+  .numeros {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    min-height: 206px;
+    margin: 24px 0 0;
     overflow: hidden;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--linha);
+  }
+  .numeros :global(div) {
+    padding: 12px 16px;
+    background: var(--branco);
+  }
+  .numeros :global(div:last-child) {
+    grid-column: 1 / -1;
+  }
+  .numeros :global(dt) {
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .numeros :global(dd) {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    margin: 2px 0 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--bordo);
+  }
+  .numeros :global(.ved) {
+    font-family: var(--font-body);
+  }
+  .numeros :global(.cartoes) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .numeros :global(.cartoes .quadrado-cartao.vermelho) {
+    margin-left: 8px;
+  }
+  .contagem {
+    margin: -6px 0 12px;
+    font-weight: 600;
+    color: var(--bordo);
+  }
+  .contagem[hidden] {
+    display: none;
+  }
+  /* Plantel: cartões com foto (2 colunas no telemóvel, 5 no computador). */
+  .plantel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .esqueleto-linha {
+    height: 66px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+  }
+  .esqueleto-jogador {
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+    aspect-ratio: 0.76;
+  }
+  .plantel :global(.jogador) {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 8px 8px 12px;
     border: 1px solid var(--linha);
     border-radius: var(--raio-cartao);
     background: var(--branco);
   }
-  .plantel {
+  .plantel :global(.jogador.melhor) {
+    border-color: var(--dourado);
+    box-shadow: 0 0 0 1px var(--dourado);
+  }
+  .plantel :global(.caixa-foto) {
+    position: relative;
+  }
+  .plantel :global(.foto-jogador) {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-  }
-  .plantel th,
-  .plantel :global(td),
-  .plantel :global(th) {
-    padding: 10px 12px;
-    text-align: left;
-  }
-  .plantel thead th {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--texto-2);
-    border-bottom: 1px solid var(--linha);
-  }
-  .plantel abbr {
-    text-decoration: none;
-  }
-  .plantel .golos .so-computador {
-    display: none;
-  }
-  @media (min-width: 1024px) {
-    .plantel .golos .so-telemovel {
-      display: none;
-    }
-    .plantel .golos .so-computador {
-      display: inline;
-    }
-    .plantel thead .num {
-      width: 4.5em;
-    }
-  }
-  .plantel :global(tbody tr + tr > *) {
-    border-top: 1px solid var(--linha);
+    border-radius: 13px;
   }
   .plantel :global(.num-camisola) {
-    width: 3.5em;
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    min-width: 32px;
+    padding: 5px 7px;
+    border-radius: 9px;
+    background: var(--bordo);
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: 18px;
+    font-size: 20px;
+    line-height: 1;
     text-align: center;
-    color: var(--bordo);
+    color: var(--branco);
   }
-  .plantel thead .num-camisola {
-    font-family: var(--font-body);
+  .plantel :global(.selo) {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    padding: 5px 8px;
+    border-radius: 9px;
+    background: var(--dourado-claro);
     font-size: 12px;
-    color: var(--texto-2);
-  }
-  .plantel :global(.jogador) {
-    font-weight: 500;
-  }
-  .plantel .num,
-  .plantel :global(td.num) {
-    width: 3em;
+    font-weight: 700;
+    line-height: 1.2;
     text-align: center;
+    color: var(--texto);
   }
-  .plantel :global(td.num) {
-    font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 18px;
+  .plantel :global(.nome-jogador) {
+    margin: 10px 4px 0;
+    font-weight: 700;
+    line-height: 1.25;
   }
-  .plantel :global(td.zero) {
-    font-family: var(--font-body);
-    font-weight: 500;
+  .plantel :global(.estatisticas) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-height: 20px;
+    margin: 4px 4px 0;
     font-size: 14px;
     color: var(--texto-2);
   }
+  .plantel :global(.estatistica) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
   .plantel :global(.vazio) {
+    grid-column: 1 / -1;
     color: var(--texto-2);
+  }
+  @media (min-width: 600px) {
+    .numeros {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      min-height: 76px;
+    }
+    .numeros :global(div:last-child) {
+      grid-column: auto;
+    }
+    .plantel {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .plantel {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
   }
   .voltar {
     margin: 32px 0 0;
@@ -516,16 +613,6 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     }
     .jogos-equipa :global(a) {
       grid-template-columns: 74px minmax(0, 1fr) auto;
-    }
-    .plantel :global(:is(td, th)) {
-      padding: 9px 6px;
-    }
-    .plantel :global(.num-camisola) {
-      width: 2.4em;
-    }
-    .plantel .num,
-    .plantel :global(td.num) {
-      width: 2.2em;
     }
   }
   /* O jogo em destaque no telemóvel: como no quadro de Grupos (emblema por cima, nome em 2 linhas). */

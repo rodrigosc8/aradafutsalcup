@@ -185,6 +185,9 @@ describe('Fase torneio', () => {
     await limparCache('/jogos/g01');
     html = await (await pedir('/jogos/g01')).text();
     expect(titulo(html)).toBe(`${a1.sigla} 2–1 ${a2.sigla} (a decorrer) · Abílio Pinto Futsal Cup`);
+    // Jogo começado: a contagem e o calendário saem escondidos do servidor (sem saltos de layout).
+    expect(html).toMatch(/data-contagem[^>]* hidden/);
+    expect(html).toMatch(/data-calendario[^>]* hidden/);
 
     await env.DB.prepare("UPDATE jogos SET estado = 'terminado' WHERE id = ?1").bind(j.id).run();
     await limparCache('/jogos/g01');

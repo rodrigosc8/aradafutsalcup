@@ -9,13 +9,13 @@ import Icone from '../../src/components/Icone.astro';
 
 <Torneio titulo="Equipas" frase="As equipas do torneio. Toca numa equipa para ver o plantel e os jogos." atual="cromos">
   <ul class="equipas" data-equipas aria-busy="true">
-    {Array.from({ length: 6 }, () => <li class="esqueleto" aria-hidden="true" />)}
+    {Array.from({ length: 12 }, () => <li class="esqueleto" aria-hidden="true" />)}
   </ul>
 
   <template id="modelo-cartao">
     <li>
       <a class="cartao" href="/equipas">
-        <EmblemaEquipa sigla="" neutro tamanho={52} anel={0} />
+        <EmblemaEquipa sigla="" neutro tamanho={56} anel={0} />
         <span class="texto">
           <span class="nome"></span>
           <span class="detalhe"></span>
@@ -69,7 +69,7 @@ import Icone from '../../src/components/Icone.astro';
           const href = hrefEquipa(e);
           if (href) a.href = href;
           else a.removeAttribute('href');
-          emblema(a.querySelector('.emblema'), e);
+          emblema(a.querySelector('.emblema'), e, 56);
           a.querySelector('.nome')!.textContent = e.nome;
           const l = lugar.get(e.id);
           const partes = [e.grupo ? `Grupo ${e.grupo}` : null, l ? (l.jogos > 0 ? `${l.pos}.º lugar` : 'ainda sem jogos') : null].filter(Boolean);

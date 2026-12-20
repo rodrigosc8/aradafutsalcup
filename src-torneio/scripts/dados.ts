@@ -82,6 +82,8 @@ export interface Jogador {
   equipa: number;
   nome: string;
   numero: number | null;
+  /** Identificador da foto (/media/<foto>-96.webp); null: silhueta. */
+  foto: string | null;
   golos: number;
   amarelos: number;
   vermelhos: number;

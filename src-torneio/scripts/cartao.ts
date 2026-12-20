@@ -13,8 +13,8 @@ function lado(el: Element, equipas: Map<number, Equipa>, id: number | null, orig
 export function desenharCartao(raiz: HTMLElement, j: Jogo, equipas: Map<number, Equipa>, etiqueta = etiquetaJogo(j), comParte = false) {
   raiz.classList.toggle('vivo', aDecorrer(j));
   const [ec, ef] = raiz.querySelectorAll('.emblema');
-  emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined);
-  emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined);
+  emblema(ec, j.casa !== null ? equipas.get(j.casa) : undefined, 88, false);
+  emblema(ef, j.fora !== null ? equipas.get(j.fora) : undefined, 88, false);
   lado(raiz.querySelector('[data-casa]')!, equipas, j.casa, j.casaOrigem);
   lado(raiz.querySelector('[data-fora]')!, equipas, j.fora, j.foraOrigem);
   // Placar: animação curta quando muda no mesmo jogo (sem animação com "reduzir movimento").

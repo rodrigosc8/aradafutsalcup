@@ -1,7 +1,10 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
 import { minutoMostrado } from '../../worker/relogio-base';
 import { enderecoEquipa, enderecoJogo } from '../../worker/enderecos';
+import { NOME_LETRA, type Letra } from '../../worker/equipa-dados';
+import { contagem } from '../../worker/textos-jogo';
 import type { Equipa, Jogo, Linha, LinhaDireto } from './dados';
+import { logo, temLogo } from '../../src/scripts/logos';
 
 const FUSO = 'Europe/Lisbon';
 const fHora = new Intl.DateTimeFormat('pt-PT', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
@@ -29,13 +32,27 @@ export function texto(raiz: ParentNode, seletor: string, valor: string) {
   if (el) el.textContent = valor;
 }
 
-/** Emblema (componente EmblemaEquipa): sigla e cor da equipa (classe .eq-<id> de /api/cores.css). */
-export function emblema(el: Element | null, e: Equipa | undefined) {
+/**
+ * Emblema (componente EmblemaEquipa): o logótipo da equipa ou, sem ele, o círculo com a sigla e a cor
+ * (classe .eq-<id> de /api/cores.css). `largura`: px a que aparece; `lazy` = false no topo da página.
+ */
+export function emblema(el: Element | null, e: Equipa | undefined, largura = 32, lazy = true) {
   if (!el) return;
+  const chave = e ? `${e.id}/${e.slug}/${e.sigla}` : '';
+  // Já desenhado: não volta a pedir a imagem a cada atualização do direto.
+  if (chave && (el as HTMLElement).dataset.equipa === chave) return;
+  (el as HTMLElement).dataset.equipa = chave;
   for (const c of [...el.classList]) if (c.startsWith('eq-')) el.classList.remove(c);
-  el.textContent = e ? e.sigla : '?';
-  el.classList.toggle('neutro', !e);
-  if (e) el.classList.add(`eq-${e.id}`);
+  const circulo = () => {
+    el.classList.remove('com-logo');
+    el.textContent = e ? e.sigla : '?';
+    el.classList.toggle('neutro', !e);
+    if (e) el.classList.add(`eq-${e.id}`);
+  };
+  if (!e || !temLogo(e)) return circulo();
+  el.classList.remove('neutro');
+  el.classList.add('com-logo');
+  el.replaceChildren(logo(e, largura, lazy, circulo));
 }
 
 /** Troca o texto que vem a seguir aos elementos de um contentor (ex.: "<emblema> Nome"). */
@@ -285,4 +302,45 @@ export function notaDireto(depois: Element | null, direto: boolean) {
   e.textContent = 'Em direto';
   p.append(e, ' Classificação provisória, com o resultado em direto.');
   depois.after(p);
+}
+
+// ---- Forma e contagem decrescente --------------------------------------------------------------
+
+/** Quadradinhos V / E / D dos últimos jogos (do mais antigo para o mais recente). */
+export function formaRecente(lista: { letra: Letra }[]): HTMLElement {
+  const s = document.createElement('span');
+  s.className = 'forma';
+  s.setAttribute('role', 'img');
+  s.setAttribute('aria-label', `Últimos jogos: ${lista.map((f) => NOME_LETRA[f.letra].toLowerCase()).join(', ')}`);
+  s.append(
+    ...lista.map((f) => {
+      const b = document.createElement('span');
+      b.className = `ved ${f.letra.toLowerCase()}`;
+      b.textContent = f.letra;
+      b.setAttribute('aria-hidden', 'true');
+      return b;
+    }),
+  );
+  return s;
+}
+
+/** Contagem decrescente de um jogo por jogar, atualizada a cada 15 s; null tira-a. */
+const contagens = new Map<HTMLElement, string>();
+let relogioContagens = false;
+export function marcarContagem(el: HTMLElement | null, inicio: string | null) {
+  if (!el) return;
+  const escrever = (e: HTMLElement, i: string) => {
+    const t = contagem(i, new Date());
+    if (e.textContent !== t) e.textContent = t;
+    e.hidden = !t;
+  };
+  if (inicio === null) {
+    contagens.delete(el);
+    el.hidden = true;
+    return;
+  }
+  if (!relogioContagens) setInterval(() => contagens.forEach((i, e) => escrever(e, i)), 15_000);
+  relogioContagens = true;
+  contagens.set(el, inicio);
+  escrever(el, inicio);
 }
