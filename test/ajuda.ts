@@ -62,7 +62,7 @@ export async function jwt(o: OpcoesJwt = {}): Promise<string> {
   return `${cabeca}.${corpo}.${b64url(assinatura)}`;
 }
 
-export async function darPerfil(email: string, perfil: 'admin' | 'mesa' | 'bar') {
+export async function darPerfil(email: string, perfil: 'admin' | 'mesa' | 'bar' | 'rececao') {
   await env.DB.prepare('INSERT OR REPLACE INTO permissoes (email, perfil) VALUES (?1, ?2)').bind(email, perfil).run();
 }
 

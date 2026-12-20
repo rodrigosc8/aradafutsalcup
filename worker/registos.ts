@@ -5,6 +5,7 @@
 import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
 import { foraDaFicha } from './fichas';
+import { lerRelogio } from './relogio-base';
 import { agoraIso } from './respostas';
 import type { Env, Utilizador } from './tipos';
 
@@ -83,9 +84,9 @@ export async function registarEvento(
     const existe = await env.DB.prepare('SELECT id FROM eventos WHERE chave = ?1').bind(d.chave).first<{ id: number }>();
     if (existe) return { estado: 200, corpo: { registado: true, chave: d.chave, repetido: true }, declaracoes: [] };
   }
-  const jogo = await env.DB.prepare('SELECT id, fase, casa_id, fora_id, estado, teste FROM jogos WHERE id = ?1')
+  const jogo = await env.DB.prepare('SELECT id, fase, casa_id, fora_id, estado, teste, relogio FROM jogos WHERE id = ?1')
     .bind(d.jogo_id)
-    .first<{ id: number; fase: string; casa_id: number | null; fora_id: number | null; estado: string; teste: number }>();
+    .first<{ id: number; fase: string; casa_id: number | null; fora_id: number | null; estado: string; teste: number; relogio: string | null }>();
   if (!jogo) return recusa(404, 'Esse jogo não existe.');
   if (jogo.casa_id === null || jogo.fora_id === null) return recusa(409, 'As equipas deste jogo ainda não estão definidas.');
   if (d.tipo.startsWith('penalti-') && jogo.fase === 'grupos') return recusa(400, 'Na fase de grupos não há penáltis.');
@@ -132,9 +133,12 @@ export async function registarEvento(
     corpo: { registado: true, chave: d.chave ?? null, ...(segundoAmarelo ? { expulsao: '2.º amarelo' } : {}) },
     declaracoes: [
       env.DB.prepare(
-        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste, chave, segundo_amarelo)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
-      ).bind(jogo.id, tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste, d.chave ?? null, segundoAmarelo),
+        `INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por, teste, chave, segundo_amarelo, periodo)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+      )
+        // Parte do jogo quando o registo chega (a fila da mesa envia pela ordem: um golo da 1.ª parte
+        // sai antes do "intervalo", mesmo sem rede). Para o resultado ao intervalo no boletim.
+        .bind(jogo.id, tipo, d.equipa_id, d.jogador_id, d.minuto, agora, u.email, jogo.teste, d.chave ?? null, segundoAmarelo, lerRelogio(jogo.relogio)?.periodo ?? null),
     ],
     registo: {
       acao: 'evento',

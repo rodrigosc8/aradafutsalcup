@@ -100,7 +100,10 @@ async function paginasAdmin(pedido: Request, env: Env): Promise<Response> {
       : paginaSimples(403, 'Sem permissão', 'O teu email não tem perfil no admin. Fala com a organização.');
   }
   if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return erro(405, 'Método não permitido.', { Allow: 'GET' });
-  const r = await env.ASSETS.fetch(pedido);
+  // /admin/boletim/<jogo>: uma só página (o jogo lê-se do endereço, no navegador).
+  const url = new URL(pedido.url);
+  const boletim = /^\/admin\/boletim\/[a-z0-9-]{1,12}\/?$/.test(url.pathname);
+  const r = await env.ASSETS.fetch(boletim ? new Request(new URL('/admin/boletim/', url), pedido) : pedido);
   const h = new Headers(r.headers);
   h.set('Cache-Control', 'private, no-store');
   h.set('X-Robots-Tag', 'noindex, nofollow');

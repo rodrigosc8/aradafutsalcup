@@ -8,6 +8,8 @@
 // - suspenso (vermelho direto ou 2.º amarelo no jogo anterior da equipa) só entra com confirmação,
 //   que fica na ficha (suspenso_confirmado) e na auditoria;
 // - com o jogo terminado, só o administrador muda a ficha (como os acontecimentos).
+// - capitão (C) e guarda-redes (GR) vêm da receção (worker/rececao.ts, migração 0013): a mesa não os
+//   muda, e "Guardar ficha" na mesa mantém os de quem continua na ficha.
 // Na auditoria ficam só ids e números (nunca nomes).
 import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
@@ -60,6 +62,21 @@ export async function suspensosDoJogo(env: Env, jogo: { id: number; inicio: stri
 }
 
 /** As fichas de um jogo (as duas equipas), pela ordem do número. */
+/** Ficha com capitão e guarda-redes (receção e boletim; nunca no site público). */
+export interface LinhaFichaCompleta extends LinhaFicha {
+  capitao: boolean;
+  gr: boolean;
+}
+export async function lerFichasCompletas(env: Env, jogoId: number): Promise<LinhaFichaCompleta[]> {
+  const r = await env.DB.prepare(
+    `SELECT equipa_id AS equipa, jogador_id AS jogador, numero, suspenso_confirmado AS s, capitao AS c, guarda_redes AS g FROM fichas
+     WHERE jogo_id = ?1 ORDER BY equipa_id, numero IS NULL, numero, jogador_id`,
+  )
+    .bind(jogoId)
+    .all<{ equipa: number; jogador: number; numero: number | null; s: number; c: number; g: number }>();
+  return r.results.map(({ s, c, g, ...l }) => ({ ...l, suspensoConfirmado: s === 1, capitao: c === 1, gr: g === 1 }));
+}
+
 export async function lerFichas(env: Env, jogoId: number): Promise<LinhaFicha[]> {
   const r = await env.DB.prepare(
     `SELECT equipa_id AS equipa, jogador_id AS jogador, numero, suspenso_confirmado AS s FROM fichas
@@ -87,13 +104,15 @@ export async function mudarFicha(env: Env, u: Utilizador, d: DadosFicha): Promis
 
   const [plantelR, fichaR] = await env.DB.batch([
     env.DB.prepare('SELECT id, numero FROM jogadores WHERE equipa_id = ?1').bind(d.equipa_id),
-    env.DB.prepare('SELECT jogador_id AS id, numero FROM fichas WHERE jogo_id = ?1 AND equipa_id = ?2 ORDER BY numero IS NULL, numero, jogador_id').bind(
+    env.DB.prepare('SELECT jogador_id AS id, numero, capitao, guarda_redes FROM fichas WHERE jogo_id = ?1 AND equipa_id = ?2 ORDER BY numero IS NULL, numero, jogador_id').bind(
       jogo.id,
       d.equipa_id,
     ),
   ]);
   const plantel = new Map((plantelR.results as { id: number; numero: number | null }[]).map((p) => [p.id, p.numero]));
-  const antes = fichaR.results as { id: number; numero: number | null }[];
+  const papeisAntes = fichaR.results as { id: number; numero: number | null; capitao: number; guarda_redes: number }[];
+  // Na auditoria, só ids e números (como antes da receção).
+  const antes = papeisAntes.map(({ id: i, numero: n }) => ({ id: i, numero: n }));
   const base = { jogo_id: jogo.id, equipa_id: d.equipa_id };
   const agora = agoraIso();
 
@@ -108,12 +127,7 @@ export async function mudarFicha(env: Env, u: Utilizador, d: DadosFicha): Promis
   }
 
   const suspensos = new Set(await suspensosDoJogo(env, jogo));
-  const inserir = (linhas: { id: number; numero: number | null; suspenso: boolean }[]) =>
-    env.DB.prepare(
-      `INSERT INTO fichas (jogo_id, equipa_id, jogador_id, numero, suspenso_confirmado, criado_em, criado_por, teste)
-       SELECT ?1, ?2, json_extract(value, '$.id'), json_extract(value, '$.numero'), json_extract(value, '$.suspenso'), ?3, ?4, ?5
-       FROM json_each(?6)`,
-    ).bind(jogo.id, d.equipa_id, agora, u.email, jogo.teste, JSON.stringify(linhas.map((l) => ({ ...l, suspenso: l.suspenso ? 1 : 0 }))));
+  const inserir = (linhas: LinhaGravar[]) => inserirFicha(env, jogo, d.equipa_id, agora, u.email, linhas);
 
   if ('juntar' in d) {
     const j = d.juntar;
@@ -129,24 +143,23 @@ export async function mudarFicha(env: Env, u: Utilizador, d: DadosFicha): Promis
     return {
       estado: 201,
       corpo: { juntado: j.id },
-      declaracoes: [inserir([{ id: j.id, numero: j.numero, suspenso }])],
+      declaracoes: [inserir([{ id: j.id, numero: j.numero, suspenso, capitao: false, gr: false }])],
       registo: { acao: 'ficha/juntar', depois: { ...base, jogador: { id: j.id, numero: j.numero }, ...(suspenso ? { suspenso_confirmado: true } : {}) } },
     };
   }
 
   // Guardar a ficha inteira (substitui a da equipa).
-  const ids = d.jogadores.map((l) => l.id);
-  if (new Set(ids).size !== ids.length) return recusa(400, 'Há jogadores repetidos na ficha.');
-  if (ids.some((x) => !plantel.has(x))) return recusa(400, 'Há jogadores que não são desta equipa.');
-  const numeros = d.jogadores.map((l) => l.numero).filter((n): n is number => n !== null);
-  const repetido = numeros.find((n, i) => numeros.indexOf(n) !== i);
-  if (repetido !== undefined) return recusa(400, `O número ${repetido} está repetido na ficha.`);
-  const confirmados = new Set(d.confirmar_suspensos);
-  const porConfirmar = ids.filter((x) => suspensos.has(x) && !confirmados.has(x));
-  if (porConfirmar.length) {
-    return recusa(409, 'Há jogadores suspensos na ficha: só entram com "Marcar mesmo assim".', { suspensos: porConfirmar });
-  }
-  const linhas = d.jogadores.map((l) => ({ id: l.id, numero: l.numero, suspenso: suspensos.has(l.id) }));
+  const invalida = validarFicha(d.jogadores, new Set(plantel.keys()), suspensos, new Set(d.confirmar_suspensos));
+  if (invalida) return invalida;
+  // Capitão e guarda-redes (da receção) ficam com quem continua na ficha.
+  const papeis = new Map(papeisAntes.map((l) => [l.id, l]));
+  const linhas = d.jogadores.map((l) => ({
+    id: l.id,
+    numero: l.numero,
+    suspenso: suspensos.has(l.id),
+    capitao: papeis.get(l.id)?.capitao === 1,
+    gr: papeis.get(l.id)?.guarda_redes === 1,
+  }));
   const confirmadosAgora = linhas.filter((l) => l.suspenso).map((l) => l.id);
   return {
     estado: 201,
@@ -162,6 +175,53 @@ export async function mudarFicha(env: Env, u: Utilizador, d: DadosFicha): Promis
       },
     },
   };
+}
+
+export interface LinhaGravar {
+  id: number;
+  numero: number | null;
+  suspenso: boolean;
+  capitao: boolean;
+  gr: boolean;
+}
+/** INSERT das linhas da ficha de uma equipa (mesa e receção). */
+export function inserirFicha(env: Env, jogo: { id: number; teste: number }, equipaId: number, agora: string, email: string, linhas: LinhaGravar[]) {
+  return env.DB.prepare(
+    `INSERT INTO fichas (jogo_id, equipa_id, jogador_id, numero, suspenso_confirmado, capitao, guarda_redes, criado_em, criado_por, teste)
+     SELECT ?1, ?2, json_extract(value, '$.id'), json_extract(value, '$.numero'), json_extract(value, '$.s'),
+            json_extract(value, '$.c'), json_extract(value, '$.g'), ?3, ?4, ?5
+     FROM json_each(?6)`,
+  ).bind(
+    jogo.id,
+    equipaId,
+    agora,
+    email,
+    jogo.teste,
+    JSON.stringify(linhas.map((l) => ({ id: l.id, numero: l.numero, s: l.suspenso ? 1 : 0, c: l.capitao ? 1 : 0, g: l.gr ? 1 : 0 }))),
+  );
+}
+
+/**
+ * Validação comum da ficha inteira (mesa e receção): jogadores da equipa, sem repetidos, números
+ * diferentes e suspensos só com confirmação. Devolve a recusa, ou null.
+ */
+export function validarFicha(
+  jogadores: { id: number; numero: number | null }[],
+  plantel: Set<number>,
+  suspensos: Set<number>,
+  confirmados: Set<number>,
+): ResultadoEscrita | null {
+  const ids = jogadores.map((l) => l.id);
+  if (new Set(ids).size !== ids.length) return recusa(400, 'Há jogadores repetidos na ficha.');
+  if (ids.some((x) => !plantel.has(x))) return recusa(400, 'Há jogadores que não são desta equipa.');
+  const numeros = jogadores.map((l) => l.numero).filter((n): n is number => n !== null);
+  const repetido = numeros.find((n, i) => numeros.indexOf(n) !== i);
+  if (repetido !== undefined) return recusa(400, `O número ${repetido} está repetido na ficha.`);
+  const porConfirmar = ids.filter((x) => suspensos.has(x) && !confirmados.has(x));
+  if (porConfirmar.length) {
+    return recusa(409, 'Há jogadores suspensos na ficha: só entram com "Marcar mesmo assim".', { suspensos: porConfirmar });
+  }
+  return null;
 }
 
 /**

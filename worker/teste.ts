@@ -66,9 +66,10 @@ export async function contarTeste(env: Env) {
             (SELECT count(*) FROM jogos WHERE teste = 1) AS jogos,
             (SELECT count(*) FROM eventos WHERE teste = 1) AS eventos,
             (SELECT count(*) FROM cervejas WHERE teste = 1) AS cervejas,
-            (SELECT count(*) FROM fichas WHERE teste = 1) AS fichas`,
-  ).first<Record<'equipas' | 'jogadores' | 'jogos' | 'eventos' | 'cervejas' | 'fichas', number>>();
-  const contagens = r ?? { equipas: 0, jogadores: 0, jogos: 0, eventos: 0, cervejas: 0, fichas: 0 };
+            (SELECT count(*) FROM fichas WHERE teste = 1) AS fichas,
+            (SELECT count(*) FROM rececao WHERE teste = 1) AS rececao`,
+  ).first<Record<'equipas' | 'jogadores' | 'jogos' | 'eventos' | 'cervejas' | 'fichas' | 'rececao', number>>();
+  const contagens = r ?? { equipas: 0, jogadores: 0, jogos: 0, eventos: 0, cervejas: 0, fichas: 0, rececao: 0 };
   return { ...contagens, total: Object.values(contagens).reduce((a, b) => a + b, 0) };
 }
 
@@ -110,7 +111,7 @@ export function declaracoesCarregar(env: Env, email: string, criadoEm: string): 
 
 /** Apaga só linhas de teste (os gatilhos da base de dados recusam apagar eventos e cervejas reais). */
 export function declaracoesApagar(env: Env): D1PreparedStatement[] {
-  return ['fichas', 'eventos', 'cervejas', 'jogadores', 'jogos', 'equipas'].map((t) =>
+  return ['rececao', 'fichas', 'eventos', 'cervejas', 'jogadores', 'jogos', 'equipas'].map((t) =>
     env.DB.prepare(`DELETE FROM ${t} WHERE teste = 1`),
   );
 }

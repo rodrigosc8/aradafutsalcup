@@ -7,7 +7,7 @@ export const FASES: readonly Fase[] = ['pre-sorteio', 'torneio', 'terminado'];
 export const FASES_PREVISUALIZAVEIS = ['torneio', 'terminado'] as const;
 export type FasePrevisualizavel = (typeof FASES_PREVISUALIZAVEIS)[number];
 
-export type Perfil = 'admin' | 'mesa' | 'bar';
+export type Perfil = 'admin' | 'mesa' | 'bar' | 'rececao';
 
 export interface Env {
   /** Os static assets (dist/). */

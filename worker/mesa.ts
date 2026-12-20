@@ -1,10 +1,12 @@
 import { comNomesCurtos } from './nomes';
 // Leitura da mesa do jogo (GET /api/admin/mesa, perfis mesa e admin).
 //   sem ?jogo  lista dos jogos (com os de teste, marcados), para escolher
-//   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados), suspensos e fichas
+//   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados), suspensos, fichas
+//              e a hora do check-in de cada equipa (aviso de tolerância, regulamento art. 8)
 // Os dados de teste só existem em "Antes do sorteio" (não se troca de fase com eles carregados).
 import { lerFichas, suspensosDoJogo } from './fichas';
 import { desempateDoJogo, lerRelogio } from './relogio';
+import { lerRececao, TOLERANCIA_MIN } from './rececao';
 import type { Env } from './tipos';
 
 export async function listaMesa(env: Env) {
@@ -12,11 +14,13 @@ export async function listaMesa(env: Env) {
     `SELECT j.id, j.ref, j.fase, j.grupo, j.inicio, j.estado, j.teste,
             c.nome AS casaNome, c.sigla AS casaSigla, c.slug AS casaSlug,
             f.nome AS foraNome, f.sigla AS foraSigla, f.slug AS foraSlug,
-            j.casa_origem AS casaOrigem, j.fora_origem AS foraOrigem
+            j.casa_origem AS casaOrigem, j.fora_origem AS foraOrigem,
+            (SELECT checkin_em FROM rececao WHERE jogo_id = j.id AND equipa_id = j.casa_id) AS casaCheckin,
+            (SELECT checkin_em FROM rececao WHERE jogo_id = j.id AND equipa_id = j.fora_id) AS foraCheckin
      FROM jogos j LEFT JOIN equipas c ON c.id = j.casa_id LEFT JOIN equipas f ON f.id = j.fora_id
      ORDER BY j.teste DESC, j.inicio, j.id`,
   ).all();
-  return { agora: Date.now(), jogos: r.results };
+  return { agora: Date.now(), toleranciaMin: TOLERANCIA_MIN, jogos: r.results };
 }
 
 export async function jogoMesa(env: Env, id: number) {
@@ -54,5 +58,8 @@ export async function jogoMesa(env: Env, id: number) {
     suspensos: await suspensosDoJogo(env, { id: jogo.id, inicio: jogo.inicio, casa: jogo.casa, fora: jogo.fora }),
     // Ficha de jogo de cada equipa (vazia = plantel inteiro).
     fichas: await lerFichas(env, jogo.id),
+    // Só a hora do check-in (o resto da receção fica na receção e no boletim).
+    checkin: (await lerRececao(env, jogo.id)).map((r) => ({ equipa: r.equipa, checkin: r.checkin })),
+    toleranciaMin: TOLERANCIA_MIN,
   };
 }
