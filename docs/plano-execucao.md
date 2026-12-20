@@ -2,15 +2,16 @@
 
 Dec 15, 2026 · @maior · revisto a 19 de dezembro (sorteio feito sem público; 13 equipas em 3 grupos)
 
-## Estado em 19/12, 16h
+## Estado em 20/12, 00h45
 
 Esta secção serve para uma sessão nova continuar sem perder nada. O resto do documento é o plano original (algumas partes foram ultrapassadas pelo que está aqui). Por o repositório ser público, aqui não há nomes de jogadores nem dados pessoais: esses ficam em `privado/`.
 
 ### Em produção
 
 - **Site público:** fase **"torneio"** desde 19/12, 17h40 (trocada pelo Rodrigo; verificações em produção bem).
-- **Último commit de código em produção:** `ffdb52b` (build com typecheck e testes).
-- **D1 "torneio":** 13 equipas, 22 jogos da fase de grupos, 150 jogadores reais; 0 acontecimentos, 0 cervejas, 0 dados de teste.
+- **Último commit de código em produção:** `2bd9635` (partes A, B, C e D).
+- **D1 "torneio":** 13 equipas, 22 jogos da fase de grupos, 150 jogadores reais (70 com foto); 0 acontecimentos, 0 cervejas, 0 dados de teste.
+- **R2 `aradafutsalcup-media`** (privado): 420 ficheiros (70 fotos em 3 tamanhos, AVIF e WebP), servidos só pelo Worker em /media/.
 
 | Migração | O quê | Bookmark guardado antes de aplicar |
 | --- | --- | --- |
@@ -23,6 +24,7 @@ Esta secção serve para uma sessão nova continuar sem perder nada. O resto do 
 | 0010_nome_curto | Nome curto dos jogadores | `00000051-00000000-00005146-4e2de46d7c5e2ef662da19b235f04e3a` |
 | (dados, por script revisto) | Nomes curtos dos 150 (`privado/nomes-curtos.sql`), uma correção como edição do admin (jogador 133) e `autoriza_imagem = 1` nos 150 | `00000052-00000002-00005146-7d74f9d57ef0bfe7ed354af4407d1a21` |
 | 0012_fotos | Formato e unicidade do identificador da foto (a coluna já existia) | `0000009f-00000000-00005146-3f4ed21e0b9b78a6faa27349ab135011` |
+| (dados, por script revisto) | Fotos de 70 jogadores (`privado/fotos-jogadores.sql`) | `0000009f-00000004-00005147-76272d4a1931b047a9ae0cfb422a8e48` |
 
 Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a correspondência exata com cada migração não é garantida. Voltar atrás (só com autorização do Rodrigo): `npx wrangler d1 time-travel restore torneio --bookmark=<bookmark>`.
 
@@ -89,9 +91,9 @@ Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a cor
 
 ### O que falta (por esta ordem)
 
-As partes A, B e C têm de estar em produção antes de segunda, 21, às 19h. A parte A já está.
+As partes A, B, C e D estão em produção. O que está por fazer vem no fim da parte D.
 
-**B. Ficha de jogo (mesa):** migração 0011, a pedir autorização.
+**B. Ficha de jogo (mesa):** em produção (migração 0011).
 - **Dados:** tabela da ficha por jogo e equipa (jogadores marcados, número da camisola só para esse jogo — por omissão o do plantel — e suspensos confirmados), com auditoria ao guardar e ao juntar.
 - **API:** `POST /api/admin/ficha` (mesa e admin) para "Guardar ficha" (substitui a da equipa) e "Outro jogador do plantel" (junta à ficha), com a mesma fila sem rede e idempotência.
 - **Comportamento:**
@@ -102,7 +104,7 @@ As partes A, B e C têm de estar em produção antes de segunda, 21, às 19h. A 
 - **Dados de teste:** as fichas de teste apagam-se com os outros dados de teste.
 - **Testes:** ficha vazia = plantel inteiro; ficha definida filtra as escolhas; "Outro jogador" junta à ficha; suspenso exige confirmação; só mesa e admin editam.
 
-**C. Classificação em direto (tipo Flashscore):** sem migração.
+**C. Classificação em direto (tipo Flashscore):** em produção, sem migração.
 - **Dados:** o /api/torneio passa a ter, por grupo, a classificação definitiva e a provisória com o resultado do momento (jogos a decorrer ou no intervalo), com os mesmos desempates.
 - **No site:**
   - etiqueta "Em direto" e setas ↑/↓ com os lugares ganhos ou perdidos face à definitiva;
@@ -112,10 +114,15 @@ As partes A, B e C têm de estar em produção antes de segunda, 21, às 19h. A 
 - **Eliminatórias:** os lugares continuam a usar só jogos terminados.
 - **Testes:** golo que troca posições; empate em direto; dois jogos do mesmo grupo ao mesmo tempo; desfazer um golo repõe a ordem.
 
-**D. Fotos, logótipos e páginas mais completas:** páginas aprovadas pelo Rodrigo a 20/12.
-- **Feito:** bucket R2 privado `aradafutsalcup-media` (criado vazio) e migração 0012 em produção; /media, páginas do jogo e da equipa, logótipos no site, na mesa e no bar; Lighthouse móvel 99 e CLS até 0,015 (ensaio local).
-- **Passos seguintes, cada um com autorização:** push; envio das fotos (`privado/media/`) para o R2 e, só depois, `privado/fotos-jogadores.sql` na D1, com bookmark.
-- **À espera das equipas:** fotos em falta (entram pelos mesmos scripts) e um logótipo quadrado do FC Ortiz.
+**D. Fotos, logótipos e páginas mais completas:** em produção desde 20/12, 00h30.
+- **Verificado em produção:** páginas sem erros de consola nem de CSP a 390 e 1440; os 420 ficheiros de /media iguais aos originais, com tipo e cache certos; ids inventados a 404; silhueta em quem não tem foto; Lighthouse móvel 99 (jogo) e 97 (equipa com 12 fotos), CLS até 0,03.
+- **Por fazer:**
+  - fotos dos outros 80 jogadores, quando as equipas as enviarem: `scripts/fotos.py`, `scripts/media.mjs`, envio para o R2 e SQL novo (com bookmark e autorização);
+  - versões mais compactas dos logótipos do FC Ortiz e do D. Henrique;
+  - texto do Regulamento (ainda fala no formato antigo);
+  - experimentar a mesa e o bar no telemóvel com login real antes do primeiro jogo.
+- O resto desta secção é a especificação original.
+
 - **Fotos:**
   - ficheiros em `privado/fotos/<slug-da-equipa>/<numero>-<primeiro-nome>-<ultimo-apelido>.jpg` (sem número: `<primeiro-nome>-<ultimo-apelido>.jpg`; sem acentos, minúsculas; .jpg/.jpeg/.png/.heic/.webp);
   - script que associa pelo número e confirma pelo nome, com relatório (associadas, sem correspondência, jogadores sem foto); nada é publicado sem o Rodrigo ver o relatório;
