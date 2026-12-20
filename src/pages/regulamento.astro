@@ -29,7 +29,8 @@ const textoGrupos = porTamanho
 const resumoGrupos =
   porTamanho.length === 1 ? `de ${porTamanho[0].n} equipas` : porTamanho.map(({ n, grupos }) => `${lista(grupos)} com ${n}`).join(', ');
 
-const seccoes = [
+// Numeração do PDF: 1 a 12. As subsecções aparecem no índice, sem número.
+const seccoes: { id: string; titulo: string; sub?: boolean }[] = [
   { id: 'disposicoes-gerais', titulo: 'Disposições gerais' },
   { id: 'inscricoes', titulo: 'Inscrições' },
   { id: 'formato', titulo: 'Formato do torneio' },
@@ -40,11 +41,12 @@ const seccoes = [
   { id: 'conduta', titulo: 'Conduta e disciplina' },
   { id: 'material', titulo: 'Material' },
   { id: 'premios', titulo: 'Prémios' },
-  { id: 'taca-da-cerveja', titulo: 'Taça da Cerveja' },
+  // Subsecção dos Prémios (sem número próprio, como no PDF); mantém o endereço #taca-da-cerveja.
+  { id: 'taca-da-cerveja', titulo: 'Taça da Cerveja', sub: true },
   { id: 'imagem-dados', titulo: 'Direitos de imagem e proteção de dados' },
   { id: 'casos-omissos', titulo: 'Casos omissos' },
 ];
-const n = (id: string) => seccoes.findIndex((s) => s.id === id) + 1;
+const n = (id: string) => seccoes.slice(0, seccoes.findIndex((s) => s.id === id) + 1).filter((s) => !s.sub).length;
 const t = (id: string) => seccoes.find((s) => s.id === id)!.titulo;
 
 // Em resumo (tudo do PDF)
@@ -138,10 +140,10 @@ const premios = [
         <h2 id="titulo-indice">Índice</h2>
         <ol>
           {
-            seccoes.map((s, i) => (
-              <li>
+            seccoes.map((s) => (
+              <li class:list={{ sub: s.sub }}>
                 <a href={`#${s.id}`} data-indice={s.id}>
-                  <span class="n">{i + 1}.</span>
+                  <span class="n">{s.sub ? '' : `${n(s.id)}.`}</span>
                   <span class="t">{s.titulo}</span>
                 </a>
               </li>
@@ -372,47 +374,46 @@ const premios = [
           Prémio Fair-Play: a equipa será escolhida pela Organização com base na sua conduta exemplar, desportivismo e
           atitude positiva ao longo dos jogos.
         </p>
+
+        <div class="subseccao" id="taca-da-cerveja" aria-labelledby="t-taca-da-cerveja">
+          <h3 class="sub-titulo" id="t-taca-da-cerveja">{t('taca-da-cerveja')}</h3>
+          <p class="cerveja">
+            <span class="cv-parte"><span class="p-num">1</span><span>cerveja</span></span>
+            <span class="cv-igual">=</span>
+            <span class="cv-parte"><span class="p-num">1</span><span>ponto</span></span>
+          </p>
+          <h4>Objetivo</h4>
+          <p class="lead">
+            A Taça da Cerveja pretende promover o convívio e o espírito de competição entre as equipas participantes no
+            torneio.
+          </p>
+          <h4>Como funciona</h4>
+          <ul class="lista">
+            <li>Todos os jogadores, adeptos e visitantes podem apoiar a sua equipa preferida.</li>
+            <li>Ao comprar uma cerveja no bar, devem indicar a equipa que pretendem apoiar.</li>
+            <li>Cada cerveja vendida corresponde a 1 ponto para a equipa escolhida.</li>
+            <li>Apenas as cervejas contam para esta competição; todos os restantes produtos vendidos no bar ficam excluídos.</li>
+          </ul>
+          <h4>Contabilização</h4>
+          <ul class="lista">
+            <li>Cada cerveja será registada a favor da equipa indicada pelo comprador.</li>
+            <li>A organização será responsável pelo registo e controlo dos pontos.</li>
+            <li>A classificação será atualizada ao longo do torneio.</li>
+          </ul>
+          <h4>Vencedor</h4>
+          <p class="lead">No final do torneio, será vencedora a equipa que acumular o maior número de pontos.</p>
+          <h4>Prémio</h4>
+          <p class="lead">A equipa vencedora receberá a Taça da Cerveja.</p>
+          <h4>Disposições finais</h4>
+          <p class="lead">
+            A organização será responsável pela validação dos registos e pela resolução de eventuais situações não
+            previstas neste regulamento.
+          </p>
+          <p class="nota">A venda de bebidas alcoólicas é proibida a menores de 18 anos.</p>
+        </div>
       </section>
 
       {/* 11 */}
-      <section class="seccao" id="taca-da-cerveja" aria-labelledby="t-taca-da-cerveja">
-        <h2 id="t-taca-da-cerveja"><span class="num">{n('taca-da-cerveja')}</span>{t('taca-da-cerveja')}</h2>
-        <p class="cerveja">
-          <span class="cv-parte"><span class="p-num">1</span><span>cerveja</span></span>
-          <span class="cv-igual">=</span>
-          <span class="cv-parte"><span class="p-num">1</span><span>ponto</span></span>
-        </p>
-        <h3>Objetivo</h3>
-        <p class="lead">
-          A Taça da Cerveja pretende promover o convívio e o espírito de competição entre as equipas participantes no
-          torneio.
-        </p>
-        <h3>Como funciona</h3>
-        <ul class="lista">
-          <li>Todos os jogadores, adeptos e visitantes podem apoiar a sua equipa preferida.</li>
-          <li>Ao comprar uma cerveja no bar, devem indicar a equipa que pretendem apoiar.</li>
-          <li>Cada cerveja vendida corresponde a 1 ponto para a equipa escolhida.</li>
-          <li>Apenas as cervejas contam para esta competição; todos os restantes produtos vendidos no bar ficam excluídos.</li>
-        </ul>
-        <h3>Contabilização</h3>
-        <ul class="lista">
-          <li>Cada cerveja será registada a favor da equipa indicada pelo comprador.</li>
-          <li>A organização será responsável pelo registo e controlo dos pontos.</li>
-          <li>A classificação será atualizada ao longo do torneio.</li>
-        </ul>
-        <h3>Vencedor</h3>
-        <p class="lead">No final do torneio, será vencedora a equipa que acumular o maior número de pontos.</p>
-        <h3>Prémio</h3>
-        <p class="lead">A equipa vencedora receberá a Taça da Cerveja.</p>
-        <h3>Disposições finais</h3>
-        <p class="lead">
-          A organização será responsável pela validação dos registos e pela resolução de eventuais situações não
-          previstas neste regulamento.
-        </p>
-        <p class="nota">A venda de bebidas alcoólicas é proibida a menores de 18 anos.</p>
-      </section>
-
-      {/* 12 */}
       <section class="seccao" id="imagem-dados" aria-labelledby="t-imagem-dados">
         <h2 id="t-imagem-dados"><span class="num">{n('imagem-dados')}</span>{t('imagem-dados')}</h2>
         <ul class="lista">
@@ -436,7 +437,7 @@ const premios = [
         </ul>
       </section>
 
-      {/* 13 */}
+      {/* 12 */}
       <section class="seccao" id="casos-omissos" aria-labelledby="t-casos-omissos">
         <h2 id="t-casos-omissos"><span class="num">{n('casos-omissos')}</span>{t('casos-omissos')}</h2>
         <ul class="lista">
@@ -465,7 +466,10 @@ const premios = [
   const porId = new Map(links.map((a) => [a.dataset.indice!, a]));
   const visiveis = new Set<string>();
   const marcar = () => {
-    const primeiro = links.find((a) => visiveis.has(a.dataset.indice!));
+    // Uma subsecção à vista (Taça da Cerveja) ganha à secção que a contém (Prémios).
+    const primeiro =
+      links.find((a) => visiveis.has(a.dataset.indice!) && a.closest('li.sub')) ??
+      links.find((a) => visiveis.has(a.dataset.indice!));
     links.forEach((a) => {
       if (a === primeiro) a.setAttribute('aria-current', 'location');
       else a.removeAttribute('aria-current');
@@ -642,10 +646,29 @@ const premios = [
     color: var(--branco);
     font-size: 19px;
   }
-  .seccao h3 {
+  .seccao h3,
+  .seccao h4 {
     margin: 22px 0 0;
     font-size: 15px;
     font-weight: 700;
+  }
+  /* Subsecção (Taça da Cerveja, dentro dos Prémios) */
+  .subseccao {
+    margin-top: 26px;
+    padding-top: 22px;
+    border-top: 1px solid var(--linha);
+    scroll-margin-top: 110px;
+  }
+  .seccao .sub-titulo {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+  .indice li.sub a {
+    margin-left: 22px;
   }
   .lista {
     margin: 14px 0 0;
