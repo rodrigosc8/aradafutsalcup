@@ -8,7 +8,7 @@ Esta secção serve para uma sessão nova continuar sem perder nada. O resto do 
 
 ### Em produção
 
-- **Site público:** fase **"Antes do sorteio"** (pre-sorteio). O público vê a página única de sempre, igual byte a byte. A fase "torneio" está pronta em pré-visualização; o Rodrigo troca a fase no admin quando quiser.
+- **Site público:** fase **"torneio"** desde 19/12, 17h40 (trocada pelo Rodrigo; verificações em produção bem).
 - **Último commit de código em produção:** `ffdb52b` (build com typecheck e testes).
 - **D1 "torneio":** 13 equipas, 22 jogos da fase de grupos, 150 jogadores reais; 0 acontecimentos, 0 cervejas, 0 dados de teste.
 
@@ -22,6 +22,7 @@ Esta secção serve para uma sessão nova continuar sem perder nada. O resto do 
 | 0009_cervejas_chave | Chave das cervejas (bar sem rede) | `00000047-00000000-00005146-bd7aa2255ff2d76ca25553ad9db793fb` |
 | 0010_nome_curto | Nome curto dos jogadores | `00000051-00000000-00005146-4e2de46d7c5e2ef662da19b235f04e3a` |
 | (dados, por script revisto) | Nomes curtos dos 150 (`privado/nomes-curtos.sql`), uma correção como edição do admin (jogador 133) e `autoriza_imagem = 1` nos 150 | `00000052-00000002-00005146-7d74f9d57ef0bfe7ed354af4407d1a21` |
+| 0012_fotos | Formato e unicidade do identificador da foto (a coluna já existia) | `0000009f-00000000-00005146-3f4ed21e0b9b78a6faa27349ab135011` |
 
 Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a correspondência exata com cada migração não é garantida. Voltar atrás (só com autorização do Rodrigo): `npx wrangler d1 time-travel restore torneio --bookmark=<bookmark>`.
 
@@ -111,7 +112,10 @@ As partes A, B e C têm de estar em produção antes de segunda, 21, às 19h. A 
 - **Eliminatórias:** os lugares continuam a usar só jogos terminados.
 - **Testes:** golo que troca posições; empate em direto; dois jogos do mesmo grupo ao mesmo tempo; desfazer um golo repõe a ordem.
 
-**D. Fotos, logótipos e páginas mais completas:** depois de segunda.
+**D. Fotos, logótipos e páginas mais completas:** páginas aprovadas pelo Rodrigo a 20/12.
+- **Feito:** bucket R2 privado `aradafutsalcup-media` (criado vazio) e migração 0012 em produção; /media, páginas do jogo e da equipa, logótipos no site, na mesa e no bar; Lighthouse móvel 99 e CLS até 0,015 (ensaio local).
+- **Passos seguintes, cada um com autorização:** push; envio das fotos (`privado/media/`) para o R2 e, só depois, `privado/fotos-jogadores.sql` na D1, com bookmark.
+- **À espera das equipas:** fotos em falta (entram pelos mesmos scripts) e um logótipo quadrado do FC Ortiz.
 - **Fotos:**
   - ficheiros em `privado/fotos/<slug-da-equipa>/<numero>-<primeiro-nome>-<ultimo-apelido>.jpg` (sem número: `<primeiro-nome>-<ultimo-apelido>.jpg`; sem acentos, minúsculas; .jpg/.jpeg/.png/.heic/.webp);
   - script que associa pelo número e confirma pelo nome, com relatório (associadas, sem correspondência, jogadores sem foto); nada é publicado sem o Rodrigo ver o relatório;
