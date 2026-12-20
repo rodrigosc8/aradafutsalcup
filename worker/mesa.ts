@@ -10,7 +10,8 @@ import type { Env } from './tipos';
 export async function listaMesa(env: Env) {
   const r = await env.DB.prepare(
     `SELECT j.id, j.ref, j.fase, j.grupo, j.inicio, j.estado, j.teste,
-            c.nome AS casaNome, c.sigla AS casaSigla, f.nome AS foraNome, f.sigla AS foraSigla,
+            c.nome AS casaNome, c.sigla AS casaSigla, c.slug AS casaSlug,
+            f.nome AS foraNome, f.sigla AS foraSigla, f.slug AS foraSlug,
             j.casa_origem AS casaOrigem, j.fora_origem AS foraOrigem
      FROM jogos j LEFT JOIN equipas c ON c.id = j.casa_id LEFT JOIN equipas f ON f.id = j.fora_id
      ORDER BY j.teste DESC, j.inicio, j.id`,
@@ -29,7 +30,7 @@ export async function jogoMesa(env: Env, id: number) {
   if (!jogo) return null;
   const ids = [jogo.casa ?? -1, jogo.fora ?? -1];
   const [eq, jg, ev] = await env.DB.batch([
-    env.DB.prepare('SELECT id, nome, sigla, cor FROM equipas WHERE id IN (?1, ?2)').bind(...ids),
+    env.DB.prepare('SELECT id, nome, slug, sigla, cor FROM equipas WHERE id IN (?1, ?2)').bind(...ids),
     env.DB.prepare(
       'SELECT id, equipa_id AS equipa, nome, nome_curto, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome',
     ).bind(...ids),

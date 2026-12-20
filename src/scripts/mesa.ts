@@ -5,6 +5,7 @@
 // - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
 // O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
 import { enviarPedidos, type FimEnvio } from './fila';
+import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
 
@@ -13,6 +14,7 @@ type Estado = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
 interface Equipa {
   id: number;
   nome: string;
+  slug?: string | null;
   sigla: string;
   cor: string;
 }
@@ -80,8 +82,10 @@ interface JogoLista {
   teste: number;
   casaNome: string | null;
   casaSigla: string | null;
+  casaSlug?: string | null;
   foraNome: string | null;
   foraSigla: string | null;
+  foraSlug?: string | null;
   casaOrigem: string | null;
   foraOrigem: string | null;
 }
@@ -331,6 +335,15 @@ function pintar(el: HTMLElement, e: Equipa | undefined) {
   el.style.setProperty('--cor-texto', corTexto(e.cor));
 }
 
+/** Logótipo num quadrado branco; sem logótipo (ou se falhar), o lugar desaparece e fica só a sigla. */
+function porLogo(el: HTMLElement, e: { slug?: string | null; sigla: string } | undefined, largura: number) {
+  const chave = e && temLogo(e) ? e.slug! : '';
+  if (el.dataset.logo === chave) return;
+  el.dataset.logo = chave;
+  el.hidden = !chave;
+  el.replaceChildren(...(chave ? [logo(e!, largura, false, () => (el.hidden = true))] : []));
+}
+
 function botao(texto: string, classe: string, acao: () => void, desativado = false) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -364,6 +377,8 @@ function desenhar() {
   $('[data-sigla-fora]').textContent = fora?.sigla ?? '?';
   pintar($('[data-sigla-casa]'), casa);
   pintar($('[data-sigla-fora]'), fora);
+  porLogo($('[data-logo-casa]'), casa, 36);
+  porLogo($('[data-logo-fora]'), fora, 36);
   $('[data-nome-casa]').textContent = casa?.nome ?? j.casaOrigem ?? '';
   $('[data-nome-fora]').textContent = fora?.nome ?? j.foraOrigem ?? '';
   $('[data-golos-casa]').textContent = String(gc);
@@ -860,7 +875,22 @@ async function mostrarLista() {
     const quem = document.createElement('span');
     // Origem ("Vencedor Meia 1"): o número não fica sozinho na linha de baixo.
     const lado = (sigla: string | null, origem: string | null) => sigla ?? origem?.replace(/ (?=\S{1,5}$)/, '\u00a0') ?? '?';
-    quem.textContent = `${lado(j.casaSigla, j.casaOrigem)} × ${lado(j.foraSigla, j.foraOrigem)}`;
+    const comLogo = (sigla: string | null, slug: string | null | undefined) => {
+      const q = document.createElement('span');
+      q.className = 'logo pequeno';
+      porLogo(q, sigla ? { sigla, slug } : undefined, 24);
+      const img = q.querySelector('img');
+      if (img) img.alt = ''; // a sigla já está escrita ao lado
+      return img ? [q] : [];
+    };
+    // Cada equipa numa só linha: se não couber, parte-se entre as duas.
+    const equipaLista = (sigla: string | null, slug: string | null | undefined, origem: string | null, depois: string) => {
+      const s = document.createElement('span');
+      s.className = sigla ? 'equipa-lista' : '';
+      s.append(...comLogo(sigla, slug), `${lado(sigla, origem)}${depois}`);
+      return s;
+    };
+    quem.append(equipaLista(j.casaSigla, j.casaSlug, j.casaOrigem, ' ×'), ' ', equipaLista(j.foraSigla, j.foraSlug, j.foraOrigem, ''));
     if (j.teste) {
       const t = document.createElement('span');
       t.className = 'etiqueta-teste';

@@ -5,11 +5,13 @@
 // acrescentam uma anulação (o servidor só aceita acrescentar).
 
 import { enviarPedidos, type FimEnvio } from './fila';
+import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 
 interface Equipa {
   id: number;
   nome: string;
+  slug?: string | null;
   sigla: string;
   cor: string;
   grupo: string | null;
@@ -221,6 +223,28 @@ function totais(): Map<number, number> {
   }
   return t;
 }
+/** Emblemas já feitos: o ecrã redesenha-se a cada toque e as imagens não podem piscar. */
+const emblemas = new Map<string, HTMLElement>();
+function emblema(e: Equipa): HTMLElement {
+  const chave = `${e.id}/${e.slug}/${e.sigla}`;
+  let emb = emblemas.get(chave);
+  if (!emb) {
+    const novo = el('span', 'emblema', e.sigla);
+    novo.setAttribute('aria-hidden', 'true');
+    if (temLogo(e)) {
+      novo.classList.add('com-logo');
+      novo.replaceChildren(
+        logo(e, 46, false, () => {
+          novo.classList.remove('com-logo');
+          novo.textContent = e.sigla;
+        }),
+      );
+    }
+    emblemas.set(chave, (emb = novo));
+  }
+  return emb;
+}
+
 
 function desenhar() {
   // Estado da rede
@@ -250,8 +274,7 @@ function desenhar() {
       b.style.setProperty('--cor-texto', corTexto(e.cor));
       const total = t.get(e.id) ?? 0;
       b.setAttribute('aria-label', `+1 cerveja para ${e.nome} (total ${total})`);
-      const emb = el('span', 'emblema', e.sigla);
-      emb.setAttribute('aria-hidden', 'true');
+      const emb = emblema(e);
       const nome = el('span', 'nome', e.nome);
       const tot = el('span', 'total', String(total));
       tot.setAttribute('aria-hidden', 'true');

@@ -215,7 +215,7 @@ export async function registarCerveja(
 export async function painelBar(env: Env) {
   const [eq, tot, hist] = await env.DB.batch([
     env.DB.prepare(
-      'SELECT id, nome, sigla, cor, grupo, posicao_grupo AS posicao, teste FROM equipas ORDER BY teste DESC, grupo, posicao_grupo, nome',
+      'SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao, teste FROM equipas ORDER BY teste DESC, grupo, posicao_grupo, nome',
     ),
     env.DB.prepare('SELECT equipa_id AS equipa, sum(quantidade) AS total FROM cervejas GROUP BY equipa_id'),
     env.DB.prepare(
