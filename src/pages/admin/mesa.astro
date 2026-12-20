@@ -57,6 +57,7 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         <p class="marca-teste" data-teste hidden>Jogo a fingir (teste)</p>
       </header>
 
+      <p class="aviso" data-tolerancia role="alert" hidden></p>
       <p class="aviso" data-aviso role="alert" hidden></p>
 
       <section class="relogio" aria-label="Relógio">
@@ -73,6 +74,7 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         <ol data-cronologia></ol>
         <p class="vazio" data-sem-eventos>Ainda não há registos.</p>
       </section>
+      <p class="boletim"><a data-boletim href="/admin/boletim/">Boletim de jogo (para imprimir)</a></p>
     </main>
 
     <!-- Escolher o jogador -->
@@ -284,6 +286,24 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   }
   .jogo-lista .estado.vivo {
     color: var(--verde);
+    font-weight: 700;
+  }
+  .etiqueta-tolerancia {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--vermelho);
+    color: #16090b;
+    font-size: 0.7rem;
+    font-weight: 800;
+  }
+  .boletim {
+    margin: 16px;
+    text-align: center;
+  }
+  .boletim a {
+    color: var(--dourado);
     font-weight: 700;
   }
   .etiqueta-teste {

@@ -7,6 +7,7 @@
 import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
+import { caminhoJogo } from '../../worker/enderecos';
 import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
 
 type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
@@ -60,6 +61,9 @@ interface DadosJogo {
   suspensos: number[];
   /** Ficha de jogo de cada equipa (sem linhas de uma equipa = plantel inteiro). */
   fichas: LinhaFicha[];
+  /** Hora do check-in de cada equipa (receção). */
+  checkin?: { equipa: number; checkin: string | null }[];
+  toleranciaMin?: number;
 }
 interface LinhaFicha {
   equipa: number;
@@ -88,6 +92,8 @@ interface JogoLista {
   foraSlug?: string | null;
   casaOrigem: string | null;
   foraOrigem: string | null;
+  casaCheckin?: string | null;
+  foraCheckin?: string | null;
 }
 type Pedido =
   | { id: string; jogo: number; tipo: 'evento'; corpo: { chave: string; jogo_id: number; tipo: Tipo; equipa_id: number; jogador_id: number | null; minuto: number | null } }
@@ -372,6 +378,17 @@ function desenhar() {
   const j = servidor.jogo;
   const casa = equipaPorId(j.casa);
   const fora = equipaPorId(j.fora);
+  // Receção: sem check-in 10 min depois da hora do jogo (regulamento, art. 8).
+  const tol = servidor.toleranciaMin ?? 10;
+  const semCheckin = [casa, fora].filter(
+    (e) => e && !servidor!.checkin?.find((c) => c.equipa === e.id)?.checkin && foraDaTolerancia(j.inicio, v.estado, tol),
+  );
+  const aTol = $('[data-tolerancia]');
+  aTol.hidden = !semCheckin.length;
+  aTol.textContent = semCheckin.length
+    ? `Tolerância de ${tol} min ultrapassada (regulamento, art. 8): ${semCheckin.map((e) => e!.sigla).join(' e ')} sem check-in na receção.`
+    : '';
+  $<HTMLAnchorElement>('[data-boletim]').href = j.ref && !j.teste ? `/admin/boletim/${caminhoJogo(j.ref)}` : `/admin/boletim/?jogo=${j.id}`;
   const [gc, gf] = golos(v);
   $('[data-sigla-casa]').textContent = casa?.sigla ?? '?';
   $('[data-sigla-fora]').textContent = fora?.sigla ?? '?';
@@ -805,7 +822,13 @@ function abrirFim() {
 
 // ---- Leitura e ecrãs --------------------------------------------------------------------------
 
+/** Passou a tolerância (minutos depois da hora do jogo) e o jogo ainda não começou? */
+function foraDaTolerancia(inicio: string, estado: Estado, tolerancia: number) {
+  return estado === 'agendado' && inicio.length > 10 && agoraServidor() > Date.parse(inicio) + tolerancia * 60_000;
+}
+
 let eu: { email: string; perfil: string } | null = null;
+let toleranciaLista = 10;
 
 async function atualizar() {
   if (jogoAberto === null || document.visibilityState !== 'visible') return;
@@ -848,11 +871,13 @@ async function mostrarLista() {
   localStorage.removeItem(CHAVE_JOGO);
   $('[data-ecra-jogo]').hidden = true;
   $('[data-ecra-lista]').hidden = false;
-  const { estado, dados } = await ler<{ jogos: JogoLista[]; erro?: string }>('/api/admin/mesa');
+  const { estado, dados } = await ler<{ agora?: number; jogos: JogoLista[]; toleranciaMin?: number; erro?: string }>('/api/admin/mesa');
   if (estado !== 200) {
     avisar(dados.erro ?? `Não foi possível ler os jogos (erro ${estado}).`);
     return;
   }
+  if (dados.agora) desvio = dados.agora - Date.now();
+  toleranciaLista = dados.toleranciaMin ?? 10;
   const filhos: HTMLElement[] = [];
   let diaAntes = '';
   for (const j of dados.jogos) {
@@ -895,6 +920,15 @@ async function mostrarLista() {
       const t = document.createElement('span');
       t.className = 'etiqueta-teste';
       t.textContent = 'TESTE';
+      quem.append(t);
+    }
+    const atrasadas = (['casa', 'fora'] as const).filter(
+      (l) => j[`${l}Sigla`] && !j[`${l}Checkin`] && foraDaTolerancia(j.inicio, j.estado, toleranciaLista),
+    );
+    if (atrasadas.length) {
+      const t = document.createElement('span');
+      t.className = 'etiqueta-tolerancia';
+      t.textContent = `Sem check-in: ${atrasadas.map((l) => j[`${l}Sigla`]).join(', ')}`;
       quem.append(t);
     }
     const det = document.createElement('small');

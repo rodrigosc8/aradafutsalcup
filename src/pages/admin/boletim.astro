@@ -1,0 +1,819 @@
+---
+// Boletim de jogo (/admin/boletim/<jogo>): folha A4 para imprimir ou guardar em PDF (impressão do
+// navegador). Receção, mesa e admin (a API recusa os outros; nunca público, sempre no-store).
+// Desenho a partir do modelo da organização (privado/boletim-de-jogo.html), com as fontes e as cores
+// do site. A página é só o esqueleto: os dados vêm de /api/admin/boletim e entram por textContent.
+// - Pré-jogo: dados da receção (jogadores, números, C/GR, treinador, delegado, check-in); o resto em branco.
+// - Final (jogo terminado): resultado ao intervalo e final, prolongamento, penáltis, marcha do
+//   marcador, golos e cartões por jogador e disciplina, a partir do que a mesa registou.
+// Duração, time-outs e desempate vêm da fase do jogo (regulamento, art. 4). Nunca há números de documentos.
+import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url';
+import { torneio } from '../../data/torneio';
+
+const LINHAS_EQUIPA = 12;
+const LINHAS_MARCHA = 13;
+const LINHAS_DISCIPLINA = 6;
+const lados = [
+  { lado: 'casa', letra: 'A', onde: 'Casa' },
+  { lado: 'fora', letra: 'B', onde: 'Fora' },
+];
+---
+
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="preload" href={fonteTitulo} as="font" type="font/woff2" crossorigin />
+    <title>Boletim de jogo · Abílio Pinto Futsal Cup</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <nav class="barra" aria-label="Boletim">
+      <a class="voltar" href="/admin/rececao">‹ Receção</a>
+      <div class="versoes" role="group" aria-label="Versão">
+        <button type="button" data-versao="pre" aria-pressed="false">Pré-jogo</button>
+        <button type="button" data-versao="final" aria-pressed="false">Final</button>
+      </div>
+      <button type="button" class="imprimir" data-imprimir disabled>Imprimir / guardar PDF</button>
+    </nav>
+    <p class="aviso" data-aviso role="alert" hidden></p>
+    <noscript><p class="aviso">Ativa o JavaScript para ver o boletim.</p></noscript>
+
+    <article class="folha" data-folha hidden>
+      <header class="topo">
+        <div class="marca">
+          <span>ABÍLIO PINTO</span><span class="vermelho">FUTSAL CUP</span>
+          <small>{torneio.edicao} · {torneio.subtitulo}</small>
+        </div>
+        <h1>Boletim de jogo <span class="teste" data-teste hidden>· teste</span></h1>
+        <dl class="ficha">
+          <div><dt>Jogo</dt><dd data-jogo></dd></div>
+          <div><dt>Fase</dt><dd data-fase></dd></div>
+          <div><dt>Data</dt><dd data-data></dd></div>
+          <div><dt>Hora</dt><dd data-hora></dd></div>
+          <div class="larga"><dt>Local</dt><dd>{torneio.local}</dd></div>
+          <div class="larga"><dt>Duração</dt><dd data-duracao></dd></div>
+        </dl>
+      </header>
+
+      <section class="placar" aria-label="Resultado">
+        <p class="pl-nome" data-placar-casa></p>
+        <p class="pl-res">
+          <span class="caixa" data-golos-casa></span><span class="traco">–</span><span class="caixa" data-golos-fora></span>
+        </p>
+        <p class="pl-nome dir" data-placar-fora></p>
+      </section>
+
+      <section class="equipas">
+        {
+          lados.map((l) => (
+            <div class="equipa" data-equipa={l.lado}>
+              <div class="eq-cab">
+                <span class="lado">{l.letra}</span>
+                <span class="eq-sigla" data-sigla />
+                <p class="eq-nome">
+                  <strong data-nome />
+                  <span>{l.onde}</span>
+                </p>
+              </div>
+              <table class="jog">
+                <thead>
+                  <tr>
+                    <th scope="col">N.º</th>
+                    <th scope="col" class="nome">Jogador</th>
+                    <th scope="col">C/GR</th>
+                    <th scope="col">Golos</th>
+                    <th scope="col"><span class="cx am" aria-label="Amarelo" /></th>
+                    <th scope="col"><span class="cx ve" aria-label="Vermelho" /></th>
+                  </tr>
+                </thead>
+                <tbody data-linhas>
+                  {Array.from({ length: LINHAS_EQUIPA }, () => (
+                    <tr>
+                      <td class="num" />
+                      <td class="nome" />
+                      <td class="papel" />
+                      <td class="gol">
+                        <span class="cx" />
+                        <span class="cx" />
+                        <span class="cx" />
+                        <span class="cx" />
+                      </td>
+                      <td class="ct">
+                        <span class="cx am" />
+                      </td>
+                      <td class="ct">
+                        <span class="cx ve" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <dl class="staff">
+                <div><dt>Treinador</dt><dd data-treinador><span class="linha" /></dd></div>
+                <div><dt>Delegado</dt><dd data-delegado><span class="linha" /></dd></div>
+                <div><dt>Check-in</dt><dd data-checkin><span class="linha" /></dd></div>
+              </dl>
+              <div class="extras-linha">
+                <div class="to"><span class="lbl">Time-out</span><span data-timeouts /></div>
+                {['1.ª', '2.ª'].map((p) => (
+                  <div class="faltas">
+                    <span class="lbl">Faltas {p} P</span>
+                    {['1', '2', '3', '4', '5'].map((n) => (
+                      <span class="cx f">{n}</span>
+                    ))}
+                    <span class="cx f seis">6+</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        }
+      </section>
+
+      <section class="baixo">
+        <div class="bloco">
+          <h2>Marcha do marcador</h2>
+          <table class="tab marcha">
+            <thead>
+              <tr><th scope="col">#</th><th scope="col">Min.</th><th scope="col">Eq.</th><th scope="col">N.º</th></tr>
+            </thead>
+            <tbody data-marcha>
+              {Array.from({ length: LINHAS_MARCHA }, (_, i) => (
+                <tr><td class="ord">{i + 1}</td><td /><td /><td /></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bloco">
+          <h2>Resultado</h2>
+          <dl class="res">
+            <div><dt>Intervalo</dt><dd><span class="caixa s" data-int-casa /><span>–</span><span class="caixa s" data-int-fora /></dd></div>
+            <div><dt>Final <small>(tempo regulamentar)</small></dt><dd><span class="caixa s" data-reg-casa /><span>–</span><span class="caixa s" data-reg-fora /></dd></div>
+            <div data-linha-prolongamento hidden>
+              <dt>Após prolongamento <small>(2 × 5 min)</small></dt>
+              <dd><span class="caixa s" data-pro-casa /><span>–</span><span class="caixa s" data-pro-fora /></dd>
+            </div>
+          </dl>
+          <div data-bloco-penaltis hidden>
+            <h3>Penáltis <small>(✓ marcado · ✗ falhado)</small></h3>
+            <div class="pen-l"><span class="lbl">A</span><span data-pen-casa /></div>
+            <div class="pen-l"><span class="lbl">B</span><span data-pen-fora /></div>
+          </div>
+          <p class="nota-desempate" data-desempate></p>
+          <p class="vencedor">Vencedor: <span class="linha" data-vencedor /></p>
+
+          <h2 class="obs-t">Equipa de arbitragem</h2>
+          <dl class="arb">
+            <div><dt>1.º Árbitro</dt><dd><span class="linha" /></dd></div>
+            <div><dt>2.º Árbitro</dt><dd><span class="linha" /></dd></div>
+            <div><dt>Mesa</dt><dd><span class="linha" /></dd></div>
+            <div><dt>Receção</dt><dd data-rececao><span class="linha" /></dd></div>
+          </dl>
+        </div>
+
+        <div class="bloco">
+          <h2>Disciplina</h2>
+          <table class="tab">
+            <thead>
+              <tr><th scope="col">Min.</th><th scope="col">Eq.</th><th scope="col">N.º</th><th scope="col">Cartão</th><th scope="col">Motivo</th></tr>
+            </thead>
+            <tbody data-disciplina>
+              {Array.from({ length: LINHAS_DISCIPLINA }, () => (
+                <tr><td /><td /><td /><td /><td /></tr>
+              ))}
+            </tbody>
+          </table>
+          <h2 class="obs-t">Ocorrências</h2>
+          <div class="obs" data-ocorrencias>
+            {Array.from({ length: 9 }, () => <span class="linha" />)}
+          </div>
+        </div>
+      </section>
+
+      <section class="assin" aria-label="Assinaturas">
+        {['1.º Árbitro', '2.º Árbitro', 'Mesa / Cronometrista', 'Delegado ou capitão A', 'Delegado ou capitão B'].map((a) => (
+          <div><span class="linha" /><small>{a}</small></div>
+        ))}
+      </section>
+
+      <footer class="rodape">
+        <span data-versao-texto></span>
+        <span>Arbitragem sem protesto (Regulamento, art. 7) · Cartão vermelho: suspensão no jogo seguinte (art. 8)</span>
+        <span>aradafutsalcup.pt</span>
+      </footer>
+    </article>
+  </body>
+</html>
+
+<script src="../../scripts/boletim.ts"></script>
+
+<style is:global>
+  @font-face {
+    font-family: 'Barlow Condensed';
+    font-weight: 800;
+    font-display: block;
+    src: url('../../../node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2') format('woff2');
+  }
+  @font-face {
+    font-family: 'Inter Variable';
+    font-weight: 100 900;
+    font-display: block;
+    src: url('../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  }
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  :root {
+    /* Cores do site: bordô, creme e tinta escura. */
+    --tinta: #2a1418;
+    --bordo: #7a1e2c;
+    --linha: #b9aeb0;
+    --suave: #6a5d60;
+    --fundo: #f6efe8;
+    --fino: 0.25mm;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --font-body: 'Inter Variable', system-ui, sans-serif;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html {
+    background: var(--fundo);
+  }
+  body {
+    font-family: var(--font-body);
+    color: var(--tinta);
+    font-size: 2.55mm;
+    line-height: 1.25;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
+  /* Barra (só no ecrã) */
+  .barra {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--tinta);
+    color: #fff;
+    font-size: 15px;
+  }
+  .barra a {
+    color: #f3c25c;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .barra button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 2px solid #f3c25c;
+    border-radius: 12px;
+    background: transparent;
+    color: #fff;
+    font: 700 15px/1 var(--font-body);
+    cursor: pointer;
+  }
+  .barra button[aria-pressed='true'],
+  .barra .imprimir {
+    background: #f3c25c;
+    color: var(--tinta);
+  }
+  .barra button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .versoes {
+    display: flex;
+    gap: 6px;
+  }
+  .aviso {
+    max-width: 210mm;
+    margin: 16px auto;
+    padding: 12px 14px;
+    border: 2px solid #c0262f;
+    border-radius: 12px;
+    background: #fff;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  /* Folha A4 */
+  .folha {
+    display: flex;
+    flex-direction: column;
+    gap: 3.2mm;
+    width: 210mm;
+    height: 297mm;
+    margin: 8mm auto;
+    padding: 9mm 10mm 8mm;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 1mm 4mm rgba(42, 20, 24, 0.18);
+  }
+  @media print {
+    html {
+      background: #fff;
+    }
+    .barra,
+    .aviso {
+      display: none !important;
+    }
+    .folha {
+      margin: 0;
+      box-shadow: none;
+    }
+  }
+  h1,
+  h2,
+  h3,
+  .marca,
+  .pl-nome,
+  .lado,
+  .eq-nome strong {
+    font-family: var(--font-display);
+    font-weight: 800;
+  }
+  .topo {
+    display: grid;
+    grid-template-columns: 44mm 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 6mm;
+    row-gap: 2mm;
+    padding-bottom: 2.5mm;
+    border-bottom: 0.6mm solid var(--tinta);
+  }
+  .marca {
+    display: flex;
+    flex-direction: column;
+    grid-row: 1 / 3;
+    font-size: 5.4mm;
+    line-height: 0.95;
+  }
+  .marca .vermelho {
+    color: var(--bordo);
+  }
+  .marca small {
+    margin-top: 1.4mm;
+    color: var(--suave);
+    font: 500 2.2mm/1.25 var(--font-body);
+  }
+  h1 {
+    font-size: 7.2mm;
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: 0.2mm;
+  }
+  h1 .teste {
+    color: var(--bordo);
+  }
+  .ficha {
+    display: grid;
+    grid-template-columns: 12mm 1.3fr 1fr 12mm;
+    gap: 1mm 2mm;
+  }
+  .ficha div {
+    display: flex;
+    flex-direction: column;
+    padding-left: 1.6mm;
+    border-left: var(--fino) solid var(--linha);
+  }
+  .ficha .larga {
+    grid-column: span 2;
+  }
+  dt {
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 600;
+  }
+  dd {
+    font-weight: 600;
+  }
+  .placar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 4mm;
+    align-items: center;
+  }
+  .pl-nome {
+    overflow: hidden;
+    font-size: 5.2mm;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pl-nome.dir {
+    text-align: right;
+  }
+  .pl-res {
+    display: flex;
+    gap: 2mm;
+    align-items: center;
+  }
+  .caixa {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12mm;
+    height: 11mm;
+    border: 0.45mm solid var(--tinta);
+    border-radius: 1mm;
+    font: 800 7mm/1 var(--font-display);
+  }
+  .caixa.s {
+    width: 7mm;
+    height: 6mm;
+    border-width: 0.3mm;
+    font-size: 3.6mm;
+  }
+  .traco {
+    font: 800 6mm/1 var(--font-display);
+  }
+  .equipas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5mm;
+  }
+  .equipa {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6mm;
+    min-width: 0;
+    padding: 2mm 2.2mm 2.2mm;
+    border: 0.3mm solid var(--tinta);
+    border-radius: 1.5mm;
+  }
+  .eq-cab {
+    display: flex;
+    gap: 2mm;
+    align-items: center;
+    min-width: 0;
+  }
+  .lado {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 6mm;
+    height: 6mm;
+    border-radius: 50%;
+    background: var(--tinta);
+    color: #fff;
+    font-size: 3.6mm;
+  }
+  .eq-sigla {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 8mm;
+    height: 8mm;
+    border: 0.3mm solid rgba(0, 0, 0, 0.25);
+    border-radius: 50%;
+    background: var(--cor, var(--bordo));
+    color: var(--cor-texto, #fff);
+    font: 800 2.6mm/1 var(--font-display);
+  }
+  .eq-nome {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .eq-nome strong {
+    overflow: hidden;
+    font-size: 4.4mm;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .eq-nome span {
+    color: var(--suave);
+    font-size: 2mm;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .jog {
+    table-layout: fixed;
+  }
+  .jog th {
+    padding: 0.6mm 0.4mm;
+    border-bottom: 0.3mm solid var(--tinta);
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 700;
+    text-align: center;
+  }
+  .jog th:nth-child(1) {
+    width: 7mm;
+  }
+  .jog th:nth-child(3) {
+    width: 8mm;
+  }
+  .jog th:nth-child(4) {
+    width: 17mm;
+  }
+  .jog th:nth-child(5),
+  .jog th:nth-child(6) {
+    width: 5mm;
+  }
+  .jog th.nome,
+  .jog td.nome {
+    text-align: left;
+  }
+  .jog td {
+    height: 5.6mm;
+    padding: 0 0.6mm;
+    border-bottom: var(--fino) solid var(--linha);
+    text-align: center;
+    vertical-align: middle;
+  }
+  .jog td.num {
+    border-right: var(--fino) solid var(--linha);
+    font-weight: 700;
+  }
+  .jog td.nome {
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .jog td.papel {
+    font-size: 2.1mm;
+    font-weight: 700;
+  }
+  .jog td.gol {
+    white-space: nowrap;
+  }
+  .jog td.gol[data-mais]::after {
+    content: attr(data-mais);
+    font-size: 1.8mm;
+    font-weight: 700;
+  }
+  .cx {
+    position: relative;
+    display: inline-block;
+    width: 3.1mm;
+    height: 3.1mm;
+    margin: 0 0.25mm;
+    border: var(--fino) solid var(--suave);
+    border-radius: 0.5mm;
+    vertical-align: middle;
+  }
+  .cx.x::after {
+    content: '';
+    position: absolute;
+    inset: 0.45mm;
+    border-radius: 0.2mm;
+    background: var(--tinta);
+  }
+  .cx.am {
+    border-color: #b08a00;
+    background: #fff6d0;
+  }
+  .cx.ve {
+    border-color: #a3262e;
+    background: #fde3e3;
+  }
+  .cx.am.x::after {
+    background: #c9a000;
+  }
+  .cx.ve.x::after {
+    background: #c0262f;
+  }
+  .staff {
+    display: flex;
+    flex-direction: column;
+    gap: 1mm;
+  }
+  .staff div,
+  .arb div {
+    display: flex;
+    gap: 1.5mm;
+    align-items: baseline;
+  }
+  .staff div {
+    align-items: flex-end;
+    height: 4.4mm;
+  }
+  .staff dt {
+    min-width: 11mm;
+  }
+  .arb dt {
+    min-width: 14mm;
+  }
+  .staff dd,
+  .arb dd {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+  }
+  .linha {
+    display: inline-block;
+    width: 100%;
+    min-height: 3.2mm;
+    border-bottom: var(--fino) solid var(--tinta);
+  }
+  .extras-linha {
+    display: flex;
+    flex-direction: column;
+    gap: 1mm;
+    padding-top: 1.4mm;
+    border-top: var(--fino) solid var(--linha);
+  }
+  .faltas,
+  .to,
+  .to [data-timeouts] {
+    display: flex;
+    gap: 0.4mm;
+    align-items: center;
+  }
+  .lbl {
+    min-width: 16mm;
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 700;
+  }
+  .cx.f {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-width: 4.4mm;
+    height: 3.6mm;
+    padding: 0 0.6mm;
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 600;
+  }
+  .cx.f.seis {
+    border-style: dashed;
+  }
+  .baixo {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 34mm 1fr 1.25fr;
+    gap: 4mm;
+    min-height: 0;
+  }
+  .bloco {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2mm;
+    min-width: 0;
+  }
+  h2 {
+    padding-bottom: 0.4mm;
+    border-bottom: 0.3mm solid var(--tinta);
+    font-size: 3.4mm;
+    text-transform: uppercase;
+    letter-spacing: 0.15mm;
+  }
+  h3 {
+    margin-top: 1mm;
+    font-size: 2.8mm;
+    text-transform: uppercase;
+  }
+  h2 small,
+  h3 small,
+  dt small {
+    color: var(--suave);
+    font: 500 1.8mm/1 var(--font-body);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .tab th {
+    padding: 0.4mm 0.6mm;
+    border-bottom: var(--fino) solid var(--tinta);
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 700;
+    text-align: left;
+  }
+  .tab td {
+    height: 4.8mm;
+    padding: 0 0.6mm;
+    border-bottom: var(--fino) solid var(--linha);
+    font-weight: 500;
+  }
+  .marcha td.ord {
+    width: 5mm;
+    color: var(--suave);
+  }
+  .res {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2mm;
+  }
+  .res div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .res dd {
+    display: flex;
+    gap: 1mm;
+    align-items: center;
+  }
+  .pen-l {
+    display: flex;
+    gap: 0.6mm;
+    align-items: center;
+    margin-top: 0.6mm;
+  }
+  .pen-l .lbl {
+    min-width: 4mm;
+  }
+  .pen-l [data-pen-casa],
+  .pen-l [data-pen-fora] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6mm;
+  }
+  .cx.p {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.4mm;
+    height: 4.4mm;
+    margin: 0;
+    font-size: 2.6mm;
+    font-weight: 800;
+  }
+  .nota-desempate {
+    color: var(--suave);
+    font-size: 1.9mm;
+  }
+  .vencedor {
+    display: flex;
+    gap: 1.5mm;
+    align-items: baseline;
+    margin-top: 1.4mm;
+    font-size: 2.2mm;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .vencedor .linha {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .obs-t {
+    margin-top: 1.6mm;
+  }
+  .arb {
+    display: flex;
+    flex-direction: column;
+    gap: 1.8mm;
+    margin-top: 0.6mm;
+  }
+  .obs {
+    display: flex;
+    flex-direction: column;
+    gap: 1.4mm;
+  }
+  .obs .linha {
+    min-height: 4.6mm;
+    border-bottom-color: var(--linha);
+  }
+  .assin {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4mm;
+    padding-top: 6mm;
+  }
+  .assin div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8mm;
+  }
+  .assin small {
+    color: var(--suave);
+    font-size: 1.9mm;
+    font-weight: 600;
+  }
+  .rodape {
+    display: flex;
+    justify-content: space-between;
+    gap: 3mm;
+    padding-top: 1.4mm;
+    border-top: var(--fino) solid var(--linha);
+    color: var(--suave);
+    font-size: 1.8mm;
+  }
+</style>

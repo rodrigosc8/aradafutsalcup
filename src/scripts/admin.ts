@@ -14,7 +14,7 @@ interface LinhaRegisto {
   depois: string | null;
 }
 interface Painel {
-  eu: { email: string; perfil: 'admin' | 'mesa' | 'bar' };
+  eu: { email: string; perfil: 'admin' | 'mesa' | 'bar' | 'rececao' };
   fase: Fase;
   previsualizacao: Fase | null;
   previsualizacaoDisponivel: boolean;
@@ -27,7 +27,7 @@ const NOMES: Record<string, string> = {
   torneio: 'Torneio',
   terminado: 'Terminado',
 };
-const PERFIS: Record<string, string> = { admin: 'Administrador', mesa: 'Mesa', bar: 'Bar' };
+const PERFIS: Record<string, string> = { admin: 'Administrador', mesa: 'Mesa', bar: 'Bar', rececao: 'Receção' };
 const ACOES: Record<string, string> = {
   fase: 'Mudou a fase',
   previsualizacao: 'Pré-visualização',
@@ -564,6 +564,7 @@ async function iniciar() {
 
   $('[data-mesa]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'mesa';
   $('[data-bar]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'bar';
+  $('[data-rececao]').hidden = eu.perfil === 'bar';
   if (eu.perfil !== 'admin') return;
   $$('[data-so-admin]').forEach((s) => (s.hidden = false));
   await atualizar().catch((e) => avisar(`Não foi possível ler o estado: ${(e as Error).message}`));
