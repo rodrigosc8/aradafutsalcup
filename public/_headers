@@ -15,3 +15,11 @@
 /_astro/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# Logótipos das equipas e silhueta: cache de um dia.
+/logos/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+/sem-foto.svg
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
