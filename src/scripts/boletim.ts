@@ -120,8 +120,16 @@ function preencher(d: DadosBoletim, final: boolean) {
   const intervalo = soma('primeira');
   const regulamentar = soma('primeira', 'segunda');
   const total = soma('primeira', 'segunda', 'prolongamento');
-  const pen = { casa: [] as boolean[], fora: [] as boolean[] };
-  for (const e of d.eventos) if (e.lado && e.tipo.startsWith('penalti-')) pen[e.lado].push(e.tipo === 'penalti-marcado');
+  // Penáltis: cada tentativa, pela ordem, com o número da camisola de quem bateu.
+  type Tentativa = { marcado: boolean; numero: string };
+  const tent = { casa: [] as Tentativa[], fora: [] as Tentativa[] };
+  for (const e of d.eventos)
+    if (e.lado && e.tipo.startsWith('penalti-'))
+      tent[e.lado].push({ marcado: e.tipo === 'penalti-marcado', numero: e.jogador === null ? '' : num(e.jogador) });
+  const pen = { casa: tent.casa.map((t) => t.marcado), fora: tent.fora.map((t) => t.marcado) };
+  const penMarcados: [number, number] = [pen.casa.filter(Boolean).length, pen.fora.filter(Boolean).length];
+  // "(5–4 g.p.)" no resultado, quando houve penáltis.
+  const gp = final && (pen.casa.length || pen.fora.length) ? `(${penMarcados[0]}–${penMarcados[1]} g.p.)` : '';
   const comProlongamento = r.desempate === 'prolongamento';
 
   // Placar e equipas.
@@ -131,6 +139,8 @@ function preencher(d: DadosBoletim, final: boolean) {
     const nome = x?.equipa?.nome ?? origem ?? 'Por definir';
     $(`[data-placar-${l}]`).textContent = nome;
     $(`[data-golos-${l}]`).textContent = final ? String(total[l === 'casa' ? 0 : 1]) : '';
+    $('[data-gp-topo]').textContent = gp;
+    $('[data-gp-topo]').hidden = !gp;
     const bloco = $(`[data-equipa="${l}"]`);
     $('[data-nome]', bloco).textContent = nome;
     const sigla = $('[data-sigla]', bloco);
@@ -188,10 +198,26 @@ function preencher(d: DadosBoletim, final: boolean) {
   $('[data-linha-prolongamento]').hidden = !comProlongamento;
   par('pro', final && (golos.prolongamento[0] || golos.prolongamento[1] || d.eventos.some((e) => e.periodo === 'prolongamento') || pen.casa.length) ? total : null);
   $('[data-bloco-penaltis]').hidden = !r.desempate;
+  // O "(g.p.)" vai na última linha do resultado: após prolongamento, ou o final se não houver prolongamento.
+  for (const [sel, mostra] of [['[data-gp-reg]', !comProlongamento], ['[data-gp-pro]', comProlongamento]] as const) {
+    $(sel).textContent = mostra ? gp : '';
+    $(sel).hidden = !(mostra && gp);
+  }
   for (const l of ['casa', 'fora'] as const) {
-    const tentativas = final ? pen[l] : [];
-    const n = Math.max(5, pen.casa.length, pen.fora.length);
-    $(`[data-pen-${l}]`).replaceChildren(...Array.from({ length: n }, (_, i) => caixa(tentativas[i] === undefined ? '' : tentativas[i] ? '✓' : '✗')));
+    const tentativas = final ? tent[l] : [];
+    const n = Math.max(5, tent.casa.length, tent.fora.length);
+    $(`[data-pen-${l}]`).replaceChildren(
+      ...Array.from({ length: n }, (_, i) => {
+        const t = tentativas[i];
+        const el = document.createElement('span');
+        el.className = 'pen-t';
+        const numero = document.createElement('span');
+        numero.className = 'pen-n';
+        numero.textContent = t?.numero ?? '';
+        el.append(caixa(t === undefined ? '' : t.marcado ? '✓' : '✗'), numero);
+        return el;
+      }),
+    );
   }
   $('[data-desempate]').textContent =
     r.desempate === 'prolongamento'
@@ -202,7 +228,7 @@ function preencher(d: DadosBoletim, final: boolean) {
   const v = $('[data-vencedor]');
   v.textContent = '';
   if (final && j.estado === 'terminado') {
-    const marcados = [pen.casa.filter(Boolean).length, pen.fora.filter(Boolean).length];
+    const marcados = penMarcados;
     const quem: Lado | null =
       total[0] !== total[1] ? (total[0] > total[1] ? 'casa' : 'fora') : marcados[0] !== marcados[1] ? (marcados[0] > marcados[1] ? 'casa' : 'fora') : null;
     v.textContent = quem ? (d[quem]?.equipa?.nome ?? '') : 'Empate';
