@@ -101,6 +101,8 @@ export interface JogadorPublico {
   equipa: number;
   nome: string;
   numero: number | null;
+  /** Identificador da foto (/media/<foto>-96.webp); null sem foto ou sem autorização de imagem. */
+  foto: string | null;
   golos: number;
   amarelos: number;
   vermelhos: number;
@@ -165,7 +167,7 @@ export async function lerTorneioCompleto(
        WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
     ),
-    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, nome_curto, numero FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
+    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, nome_curto, numero, CASE WHEN autoriza_imagem = 1 THEN foto END AS foto FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
     // Taça da Cerveja: soma por equipa (as anulações são linhas negativas).
     env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),

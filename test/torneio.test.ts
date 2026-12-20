@@ -82,7 +82,7 @@ describe('GET /api/torneio', () => {
     expect(texto).not.toContain('Javalis'); // equipa dos dados de teste
     const r = JSON.parse(texto) as Resposta;
     expect(r.equipas).toHaveLength(13);
-    expect(Object.keys(r.jogadores![0]).sort()).toEqual(['amarelos', 'equipa', 'golos', 'id', 'nome', 'numero', 'vermelhos']);
+    expect(Object.keys(r.jogadores![0]).sort()).toEqual(['amarelos', 'equipa', 'foto', 'golos', 'id', 'nome', 'numero', 'vermelhos']);
   });
 
   it('resultado e classificação a partir dos acontecimentos (autogolo e anulações incluídos)', async () => {

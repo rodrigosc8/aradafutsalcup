@@ -14,6 +14,8 @@
       "/*",
       "!/_astro/*",
       "!/patrocinadores/*",
+      "!/logos/*",
+      "!/sem-foto.svg",
       "!/favicon.svg",
       "!/og.png",
       "!/regulamento.pdf"
@@ -28,6 +30,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Fotos dos jogadores (privado: só o Worker as lê, em /media/). O bucket tem de existir antes do deploy.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "aradafutsalcup-media" }],
   // Direto (WebSocket com hibernação). SQLite: disponível no plano gratuito.
   "durable_objects": {
     "bindings": [{ "name": "AO_VIVO", "class_name": "AoVivo" }]

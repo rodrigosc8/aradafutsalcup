@@ -53,3 +53,21 @@ export const NOMES_FASE: Record<string, string> = {
 
 /** "Grupo A", "Quartos de final", "Final"… */
 export const faseDoJogo = (j: { grupo: string | null; fase: string }) => (j.grupo ? `Grupo ${j.grupo}` : (NOMES_FASE[j.fase] ?? j.fase));
+
+/**
+ * Quanto falta para o jogo (hora de Lisboa): "Hoje às 19:30 · daqui a 2 h 15 min", "Amanhã às 19:30",
+ * "Daqui a 3 dias"; à hora (e sem a mesa ter começado), "Começa dentro de momentos". Sem hora marcada, só o dia.
+ */
+export function contagem(iso: string, agora: Date): string {
+  const p = partesLisboa(iso);
+  const h = partesLisboa(agora.toISOString());
+  const dias = Math.round((Date.UTC(p.ano, p.mes - 1, p.dia) - Date.UTC(h.ano, h.mes - 1, h.dia)) / 86_400_000);
+  const as = semHora(iso) ? '' : ` às ${dois(p.hora)}:${dois(p.minuto)}`;
+  if (dias > 1) return `Daqui a ${dias} dias`;
+  if (dias === 1) return `Amanhã${as}`;
+  if (semHora(iso)) return dias === 0 ? 'Hoje, hora a confirmar' : '';
+  const min = Math.ceil((Date.parse(iso) - agora.getTime()) / 60_000);
+  if (min <= 0) return 'Começa dentro de momentos';
+  const falta = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  return `Hoje${as} · daqui a ${falta}`;
+}

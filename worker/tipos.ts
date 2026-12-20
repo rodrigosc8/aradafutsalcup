@@ -16,6 +16,8 @@ export interface Env {
   DB: D1Database;
   /** Durable Object do direto (um só, com o nome 'torneio'). */
   AO_VIVO: DurableObjectNamespace<AoVivo>;
+  /** Fotos dos jogadores (bucket R2 privado); sem ele, /media dá 404 e o site mostra a silhueta. */
+  MEDIA?: R2Bucket;
   /** Domínio da equipa no Cloudflare Access, ex.: https://equipa.cloudflareaccess.com (vars). */
   ACCESS_TEAM_DOMAIN?: string;
   /** "Application Audience (AUD) Tag" da aplicação do Access (vars). */

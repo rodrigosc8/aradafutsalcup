@@ -14,6 +14,7 @@ import { autenticar } from './acesso';
 import { api } from './api';
 import { faseAtual } from './fase';
 import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsualizacao';
+import { media, PREFIXO_MEDIA } from './media';
 import { eVersaoInterna, PREFIXO_VERSOES } from './caminhos';
 import { paginaDinamica, rotaDinamica } from './paginas';
 import { erro, paginaSimples } from './respostas';
@@ -122,6 +123,14 @@ export default {
       } catch (e) {
         console.error('admin', e);
         return paginaSimples(500, 'Erro', 'Tenta outra vez dentro de momentos.');
+      }
+    }
+    if (pathname.startsWith(PREFIXO_MEDIA)) {
+      try {
+        return await media(pedido, env, ctx);
+      } catch (e) {
+        console.error('media', e);
+        return erro(500, 'Erro interno.');
       }
     }
     try {
