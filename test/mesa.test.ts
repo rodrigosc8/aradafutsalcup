@@ -57,10 +57,10 @@ describe('Relógio (transições)', () => {
     r = (transicao(r, 'intervalo', T0, 'prolongamento', false) as { relogio: Relogio }).relogio;
     r = (transicao(r, 'segunda', T0, 'prolongamento', false) as { relogio: Relogio }).relogio;
     expect(transicao(r, 'prolongamento', T0, null, false)).toHaveProperty('erro');
-    // Quartos, meias (e 3.º lugar por omissão): direto a penáltis, sem prolongamento.
+    // Quartos e meias: direto a penáltis, sem prolongamento.
     expect(transicao(r, 'prolongamento', T0, 'penaltis', false)).toHaveProperty('erro');
     expect((transicao(r, 'penaltis', T0, 'penaltis', false) as { relogio: Relogio }).relogio.periodo).toBe('penaltis');
-    // Final: penáltis só depois do prolongamento.
+    // Final e 3.º/4.º lugar: penáltis só depois do prolongamento.
     expect(transicao(r, 'penaltis', T0, 'prolongamento', false)).toHaveProperty('erro');
     r = (transicao(r, 'prolongamento', T0 + 60000, 'prolongamento', false) as { relogio: Relogio }).relogio;
     expect((transicao(r, 'penaltis', T0 + 120000, 'prolongamento', false) as { relogio: Relogio }).relogio.periodo).toBe('penaltis');

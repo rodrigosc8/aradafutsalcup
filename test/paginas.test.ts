@@ -256,7 +256,7 @@ describe('Fase torneio', () => {
     const meia = await pedir('/jogos/meia-1');
     expect(meia.status).toBe(200);
     const html = await meia.text();
-    expect(titulo(html)).toBe('Meia 1: Vencedor Q1 × Vencedor Q4 · Abílio Pinto Futsal Cup');
+    expect(titulo(html)).toBe('Meia 1: Vencedor Q1 × Vencedor Q2 · Abílio Pinto Futsal Cup');
     expect(meta(html, 'og:description')).toBe('Dom 27 dez, hora a confirmar · Meias-finais (Meia 1) · Pavilhão de Arada');
     for (const c of ['/jogos/q1', '/jogos/q4', '/jogos/meia-2', '/jogos/3-lugar', '/jogos/final']) expect((await pedir(c)).status, c).toBe(200);
     const ics = await (await pedir('/api/calendario/final.ics')).text();

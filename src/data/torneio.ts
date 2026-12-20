@@ -170,9 +170,9 @@ export const torneio = {
   // Com `false`, o quadro das finais mostra "Proposta de cruzamentos, a confirmar pela organização."
   quadroFinalConfirmado: false,
 
-  // Esqueleto da fase final (/grupos#finais).
-  // TODO: confirmar os cruzamentos dos quartos-de-final com a organização: o regulamento
-  // só diz que passam os 2 primeiros de cada grupo, não diz quem joga com quem.
+  // Esqueleto da fase final (/grupos#finais) do site de antes do sorteio (formato inicial, 4 grupos).
+  // No site do torneio, os cruzamentos oficiais vêm da regra das eliminatórias
+  // (worker/eliminatorias-base.ts, PROPOSTA), publicada no admin.
   quadroFinal: [
     {
       fase: 'Quartos-de-final',

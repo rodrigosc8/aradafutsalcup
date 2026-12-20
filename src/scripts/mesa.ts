@@ -51,7 +51,7 @@ interface DadosJogo {
     fora: number | null;
     casaOrigem: string | null;
     foraOrigem: string | null;
-    /** Empate no fim do tempo: null (grupos), penáltis diretos, ou prolongamento e penáltis (final). */
+    /** Empate no fim do tempo: null (grupos), penáltis diretos, ou prolongamento e penáltis (final e 3.º/4.º). */
     desempate: ModoDesempate | null;
   };
   equipas: Equipa[];
@@ -402,7 +402,7 @@ function desenhar() {
     if (r.periodo !== 'penaltis') rel(corre ? 'pausar' : 'retomar', corre ? 'Pausar' : 'Retomar', corre ? 'botao secundario' : 'botao primario');
     if (r.periodo === 'primeira') rel('intervalo', 'Intervalo');
     // Eliminatórias, só com o jogo empatado: quartos, meias (e 3.º lugar por omissão) vão direto a
-    // penáltis; a final tem prolongamento (2×5 min) e só depois penáltis.
+    // penáltis; a final e o 3.º/4.º têm prolongamento (2×5 min) e só depois penáltis.
     const [g1, g2] = golos(v);
     const empatado = g1 === g2;
     const modo = j.desempate ?? null;

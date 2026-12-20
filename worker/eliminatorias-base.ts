@@ -42,19 +42,20 @@ export interface Regra {
 
 /**
  * Como se desempata um jogo empatado no fim do tempo: o que a regra disser para a fase; sem regra,
- * a final tem prolongamento (2×5 min) e as outras vão direto a penáltis. null na fase de grupos.
+ * a final e o 3.º/4.º lugar têm prolongamento (2×5 min) e as outras vão direto a penáltis
+ * (regulamento, art. 4). null na fase de grupos.
  */
 export function modoDesempate(r: Regra | null, fase: string): ModoDesempate | null {
   if (!(FASES_ELIMINATORIAS as readonly string[]).includes(fase)) return null;
-  return r?.desempate?.[fase as (typeof FASES_ELIMINATORIAS)[number]] ?? (fase === 'final' ? 'prolongamento' : 'penaltis');
+  return r?.desempate?.[fase as (typeof FASES_ELIMINATORIAS)[number]] ?? (fase === 'final' || fase === 'terceiro' ? 'prolongamento' : 'penaltis');
 }
 
 /** Sem hora ("AAAA-MM-DD"): o jogo tem dia mas a hora ainda está por confirmar. */
 export const semHora = (inicio: string) => inicio.length === 10;
 
 /**
- * Proposta da comissão (20/12), ainda por aprovar: é o rascunho enquanto o admin não guardar outro.
- * Domingo, 27: hora por confirmar.
+ * Cruzamentos oficiais (20/12): é o rascunho enquanto o admin não guardar outro; quem publica é o
+ * admin. As horas dos quartos (sábado, 26) são provisórias; domingo, 27: hora por confirmar.
  */
 export const PROPOSTA: Regra = {
   versao: 1,
@@ -62,18 +63,18 @@ export const PROPOSTA: Regra = {
   apurados: { A: 3, B: 2, C: 2 },
   repescagem: { grupos: ['B', 'C'], posicao: 3, quantos: 1 },
   jogos: [
-    { ref: 'Q1', fase: 'quartos', inicio: '2026-12-26T19:00:00Z', casa: { grupo: 'A', posicao: 1 }, fora: { melhor: 1 } },
-    { ref: 'Q2', fase: 'quartos', inicio: '2026-12-26T20:00:00Z', casa: { grupo: 'B', posicao: 1 }, fora: { grupo: 'A', posicao: 3 } },
-    { ref: 'Q3', fase: 'quartos', inicio: '2026-12-26T21:00:00Z', casa: { grupo: 'C', posicao: 1 }, fora: { grupo: 'A', posicao: 2 } },
-    { ref: 'Q4', fase: 'quartos', inicio: '2026-12-26T22:00:00Z', casa: { grupo: 'B', posicao: 2 }, fora: { grupo: 'C', posicao: 2 } },
-    { ref: 'M1', fase: 'meias', inicio: '2026-12-27', casa: { vencedor: 'Q1' }, fora: { vencedor: 'Q4' } },
-    { ref: 'M2', fase: 'meias', inicio: '2026-12-27', casa: { vencedor: 'Q2' }, fora: { vencedor: 'Q3' } },
+    { ref: 'Q1', fase: 'quartos', inicio: '2026-12-26T19:00:00Z', casa: { grupo: 'B', posicao: 1 }, fora: { grupo: 'C', posicao: 2 } },
+    { ref: 'Q2', fase: 'quartos', inicio: '2026-12-26T20:00:00Z', casa: { grupo: 'A', posicao: 1 }, fora: { melhor: 1 } },
+    { ref: 'Q3', fase: 'quartos', inicio: '2026-12-26T21:00:00Z', casa: { grupo: 'C', posicao: 1 }, fora: { grupo: 'A', posicao: 3 } },
+    { ref: 'Q4', fase: 'quartos', inicio: '2026-12-26T22:00:00Z', casa: { grupo: 'A', posicao: 2 }, fora: { grupo: 'B', posicao: 2 } },
+    { ref: 'M1', fase: 'meias', inicio: '2026-12-27', casa: { vencedor: 'Q1' }, fora: { vencedor: 'Q2' } },
+    { ref: 'M2', fase: 'meias', inicio: '2026-12-27', casa: { vencedor: 'Q3' }, fora: { vencedor: 'Q4' } },
     { ref: 'T', fase: 'terceiro', inicio: '2026-12-27', casa: { vencido: 'M1' }, fora: { vencido: 'M2' } },
     { ref: 'F', fase: 'final', inicio: '2026-12-27', casa: { vencedor: 'M1' }, fora: { vencedor: 'M2' } },
   ],
-  // Regulamento: quartos e meias vão direto a penáltis; a final tem prolongamento de 2×5 min e depois
-  // penáltis. O 3.º/4.º lugar está por confirmar pela comissão (penáltis diretos por omissão).
-  desempate: { quartos: 'penaltis', meias: 'penaltis', terceiro: 'penaltis', final: 'prolongamento' },
+  // Regulamento (art. 4): quartos e meias vão direto a penáltis; a final e o 3.º/4.º lugar têm
+  // prolongamento de 2×5 min e depois penáltis.
+  desempate: { quartos: 'penaltis', meias: 'penaltis', terceiro: 'prolongamento', final: 'prolongamento' },
 };
 
 const chaveLugar = (l: Lugar) =>

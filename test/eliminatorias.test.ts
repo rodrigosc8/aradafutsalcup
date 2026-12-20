@@ -4,7 +4,7 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PROPOSTA, verificarRegra, type Regra } from '../worker/eliminatorias';
+import { modoDesempate, PROPOSTA, verificarRegra, type Regra } from '../worker/eliminatorias';
 import { preencherEliminatorias } from '../worker/eliminatorias-admin';
 import { darPerfil, escrever, jwt, pedir, simularAccess } from './ajuda';
 import { MIGRACOES_DE_DADOS } from './preparar';
@@ -75,7 +75,7 @@ const ultimaAuditoria = async (acao: string) =>
 describe('Regra das eliminatórias (configuração)', () => {
   const grupos = new Map([['A', 5], ['B', 4], ['C', 4]]);
 
-  it('a proposta da comissão é coerente: 8 apurados, cada lugar uma vez', () => {
+  it('os cruzamentos oficiais são coerentes: 8 apurados, cada lugar uma vez', () => {
     expect(verificarRegra(PROPOSTA, grupos)).toBeNull();
   });
 
@@ -114,8 +114,14 @@ describe('Regra das eliminatórias (configuração)', () => {
     expect((await ultimaAuditoria('eliminatorias/publicar'))!.email).toBe('admin@exemplo.pt');
     const l = await lugares();
     expect(Object.keys(l).sort()).toEqual(['F', 'M1', 'M2', 'Q1', 'Q2', 'Q3', 'Q4', 'T']);
-    expect(l.Q1).toMatchObject({ casa_id: null, fora_id: null, casa_origem: '1.º Grupo A', fora_origem: 'Melhor 3.º (B/C)', inicio: '2026-12-26T19:00:00Z' });
-    expect(l.M1).toMatchObject({ casa_origem: 'Vencedor Q1', fora_origem: 'Vencedor Q4', inicio: '2026-12-27' });
+    // Cruzamentos oficiais (20/12) e horas provisórias de sábado, 26.
+    expect(l.Q1).toMatchObject({ casa_id: null, fora_id: null, casa_origem: '1.º Grupo B', fora_origem: '2.º Grupo C', inicio: '2026-12-26T19:00:00Z' });
+    expect(l.Q2).toMatchObject({ casa_origem: '1.º Grupo A', fora_origem: 'Melhor 3.º (B/C)', inicio: '2026-12-26T20:00:00Z' });
+    expect(l.Q3).toMatchObject({ casa_origem: '1.º Grupo C', fora_origem: '3.º Grupo A', inicio: '2026-12-26T21:00:00Z' });
+    expect(l.Q4).toMatchObject({ casa_origem: '2.º Grupo A', fora_origem: '2.º Grupo B', inicio: '2026-12-26T22:00:00Z' });
+    expect(l.M1).toMatchObject({ casa_origem: 'Vencedor Q1', fora_origem: 'Vencedor Q2', inicio: '2026-12-27' });
+    expect(l.M2).toMatchObject({ casa_origem: 'Vencedor Q3', fora_origem: 'Vencedor Q4' });
+    expect(l.F).toMatchObject({ casa_origem: 'Vencedor Meia 1', fora_origem: 'Vencedor Meia 2' });
     expect(l.T).toMatchObject({ casa_origem: 'Vencido Meia 1', fora_origem: 'Vencido Meia 2' });
     await caches.default.delete('https://aradafutsalcup.pt/api/torneio');
     const r2 = (await (await pedir('/api/torneio')).json()) as { eliminatorias: { provisorio: boolean; jogos: { nome: string }[] }; jogos: unknown[] };
@@ -149,36 +155,36 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     await preencherEliminatorias(env, 'teste');
     let l = await lugares();
     // Grupos A e B terminados: os lugares deles já têm equipa; o do grupo C e o melhor 3.º ainda não.
-    expect(l.Q1).toMatchObject({ casa_id: await id('A1'), fora_id: null, fora_origem: 'Melhor 3.º (B/C)' });
-    expect(l.Q2).toMatchObject({ casa_id: await id('B1'), fora_id: await id('A3') });
-    expect(l.Q3).toMatchObject({ casa_id: null, fora_id: await id('A2'), casa_origem: '1.º Grupo C' });
-    expect(l.Q4).toMatchObject({ casa_id: await id('B2'), fora_id: null });
+    expect(l.Q1).toMatchObject({ casa_id: await id('B1'), fora_id: null, fora_origem: '2.º Grupo C' });
+    expect(l.Q2).toMatchObject({ casa_id: await id('A1'), fora_id: null, fora_origem: 'Melhor 3.º (B/C)' });
+    expect(l.Q3).toMatchObject({ casa_id: null, fora_id: await id('A3'), casa_origem: '1.º Grupo C' });
+    expect(l.Q4).toMatchObject({ casa_id: await id('A2'), fora_id: await id('B2') });
 
     // C3 ganha ao C4 por 3–0 (o B3 ganhou ao B4 por 2–0): melhor diferença de golos, é o melhor 3.º.
     await jogarGrupo('C', (c, f) => (c === 'C3' && f === 'C4' ? [3, 0] : c === 'C4' && f === 'C3' ? [0, 3] : null));
     await preencherEliminatorias(env, 'teste');
     l = await lugares();
-    expect(l.Q1.fora_id).toBe(await id('C3'));
+    expect(l.Q1.fora_id).toBe(await id('C2'));
+    expect(l.Q2.fora_id).toBe(await id('C3'));
     expect(l.Q3.casa_id).toBe(await id('C1'));
-    expect(l.Q4.fora_id).toBe(await id('C2'));
     const auditoria = await ultimaAuditoria('eliminatorias/preencher');
     expect(auditoria!.email).toBe('teste');
 
-    // Quartos: Q1 empata 1–1 e o C3 ganha nos penáltis; os outros ganha a equipa da casa.
+    // Quartos: Q2 empata 1–1 e o C3 ganha nos penáltis; os outros ganha a equipa da casa.
     const q = async (ref: string) => (await env.DB.prepare('SELECT id, casa_id, fora_id FROM jogos WHERE ref = ?1 AND teste = 0').bind(ref).first<{ id: number; casa_id: number; fora_id: number }>())!;
-    const q1 = await q('Q1');
-    await resultado(q1.id, q1.casa_id, q1.fora_id, 1, 1, [
-      { tipo: 'penalti-marcado', equipa: q1.fora_id },
-      { tipo: 'penalti-falhado', equipa: q1.casa_id },
+    const q2 = await q('Q2');
+    await resultado(q2.id, q2.casa_id, q2.fora_id, 1, 1, [
+      { tipo: 'penalti-marcado', equipa: q2.fora_id },
+      { tipo: 'penalti-falhado', equipa: q2.casa_id },
     ]);
-    for (const ref of ['Q2', 'Q3', 'Q4']) {
+    for (const ref of ['Q1', 'Q3', 'Q4']) {
       const j = await q(ref);
       await resultado(j.id, j.casa_id, j.fora_id, 2, 1);
     }
     await preencherEliminatorias(env, 'teste');
     l = await lugares();
-    expect(l.M1).toMatchObject({ casa_id: await id('C3'), fora_id: await id('B2') });
-    expect(l.M2).toMatchObject({ casa_id: await id('B1'), fora_id: await id('C1') });
+    expect(l.M1).toMatchObject({ casa_id: await id('B1'), fora_id: await id('C3') });
+    expect(l.M2).toMatchObject({ casa_id: await id('C1'), fora_id: await id('A2') });
     expect(l.F.casa_id).toBeNull();
 
     for (const ref of ['M1', 'M2']) {
@@ -187,8 +193,8 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     }
     await preencherEliminatorias(env, 'teste');
     l = await lugares();
-    expect(l.F).toMatchObject({ casa_id: await id('B2'), fora_id: await id('C1') });
-    expect(l.T).toMatchObject({ casa_id: await id('C3'), fora_id: await id('B1') });
+    expect(l.F).toMatchObject({ casa_id: await id('C3'), fora_id: await id('A2') });
+    expect(l.T).toMatchObject({ casa_id: await id('B1'), fora_id: await id('C1') });
   });
 
   it('o fim do último jogo de um grupo, na mesa, preenche os lugares logo (com auditoria "automático")', async () => {
@@ -208,13 +214,13 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     const [gc, gf] = porForca(ultimo!.c, ultimo!.f)!;
     for (let i = 0; i < gc; i++) expect((await escrever('/api/admin/eventos', { jogo_id: ultimo!.id, tipo: 'golo-sem-marcador', equipa_id: ultimo!.casa_id, jogador_id: null, minuto: 5 }, mesa)).status).toBe(201);
     for (let i = 0; i < gf; i++) expect((await escrever('/api/admin/eventos', { jogo_id: ultimo!.id, tipo: 'golo-sem-marcador', equipa_id: ultimo!.fora_id, jogador_id: null, minuto: 5 }, mesa)).status).toBe(201);
-    expect((await lugares()).Q2.casa_id).toBeNull();
+    expect((await lugares()).Q1.casa_id).toBeNull();
     expect((await escrever('/api/admin/relogio', { jogo_id: ultimo!.id, acao: 'intervalo' }, mesa)).status).toBe(200);
     expect((await escrever('/api/admin/relogio', { jogo_id: ultimo!.id, acao: 'segunda' }, mesa)).status).toBe(200);
     expect((await escrever('/api/admin/relogio', { jogo_id: ultimo!.id, acao: 'terminar' }, mesa)).status).toBe(200);
     const l = await lugares();
-    expect(l.Q2.casa_id).toBe(await id('B1'));
-    expect(l.Q4.casa_id).toBe(await id('B2'));
+    expect(l.Q1.casa_id).toBe(await id('B1'));
+    expect(l.Q4.fora_id).toBe(await id('B2'));
     expect((await ultimaAuditoria('eliminatorias/preencher'))!.email).toBe('automático');
   });
 
@@ -226,8 +232,8 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     await jogarGrupo('B', (c, f) => tabela[`${c}-${f}`] ?? (tabela[`${f}-${c}`] ? ([...tabela[`${f}-${c}`]].reverse() as [number, number]) : null));
     await preencherEliminatorias(env, 'teste');
     const l = await lugares();
-    expect(l.Q2.casa_id).toBe(await id('B2'));
-    expect(l.Q4.casa_id).toBe(await id('B1'));
+    expect(l.Q1.casa_id).toBe(await id('B2'));
+    expect(l.Q4.fora_id).toBe(await id('B1'));
   });
 
   it('3.º de B e 3.º de C empatados: fair-play desempata; empate total espera pelo sorteio do admin', async () => {
@@ -236,7 +242,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     await jogarGrupo('C');
     // Os dois 3.º com os mesmos pontos, diferença de golos, golos marcados e sofridos.
     await preencherEliminatorias(env, 'teste');
-    expect((await lugares()).Q1.fora_id).toBeNull();
+    expect((await lugares()).Q2.fora_id).toBeNull();
     const painel = (await (await pedir('/api/admin/eliminatorias', { headers: { 'Cf-Access-Jwt-Assertion': await jwt({ email: 'admin@exemplo.pt' }) } })).json()) as {
       pendentes: { chave: string; equipas: { id: number }[]; contaParaApuramento: boolean }[];
     };
@@ -248,7 +254,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     expect((await escrever('/api/admin/sorteio', { chave: 'repescagem', ordem: [await id('C3'), await id('B4')] })).status).toBe(409);
     expect((await escrever('/api/admin/sorteio', { chave: 'repescagem', ordem: [await id('C3'), await id('B3')] }, { email: 'mesa@exemplo.pt' })).status).toBe(403);
     expect((await escrever('/api/admin/sorteio', { chave: 'repescagem', ordem: [await id('C3'), await id('B3')] })).status).toBe(200);
-    expect((await lugares()).Q1.fora_id).toBe(await id('C3'));
+    expect((await lugares()).Q2.fora_id).toBe(await id('C3'));
     const a = await ultimaAuditoria('sorteio');
     expect(a!.email).toBe('admin@exemplo.pt');
     expect(JSON.parse(a!.depois)).toMatchObject({ chave: 'repescagem', ordem: [await id('C3'), await id('B3')] });
@@ -261,7 +267,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     await jogarGrupo('B', porForca, { B3: 2 });
     await jogarGrupo('C', porForca, { C3: 1 });
     await preencherEliminatorias(env, 'teste');
-    expect((await lugares()).Q1.fora_id).toBe(await id('C3'));
+    expect((await lugares()).Q2.fora_id).toBe(await id('C3'));
   });
 
   it('empate total dentro de um grupo: o lugar espera pelo sorteio; o admin escolhe e fica na auditoria', async () => {
@@ -271,7 +277,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     await preencherEliminatorias(env, 'teste');
     let l = await lugares();
     expect(l.Q3.casa_id).toBeNull();
-    expect(l.Q4.fora_id).toBeNull();
+    expect(l.Q1.fora_id).toBeNull();
     await env.DB.prepare("UPDATE config SET valor = 'torneio' WHERE chave = 'fase'").run();
     const publico = (await (await pedir('/api/torneio')).json()) as { grupos: { grupo: string; linhas: { porSortear?: boolean }[] }[] };
     expect(publico.grupos.find((g) => g.grupo === 'C')!.linhas[0].porSortear).toBe(true);
@@ -279,7 +285,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     expect((await escrever('/api/admin/sorteio', { chave: 'C', ordem: [await id('C2'), await id('C1')] })).status).toBe(200);
     l = await lugares();
     expect(l.Q3.casa_id).toBe(await id('C2'));
-    expect(l.Q4.fora_id).toBe(await id('C1'));
+    expect(l.Q1.fora_id).toBe(await id('C1'));
     expect(JSON.parse((await ultimaAuditoria('sorteio'))!.depois)).toMatchObject({ chave: 'C', ordem: [await id('C2'), await id('C1')] });
   });
 
@@ -325,7 +331,7 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     expect((await evento(q2.id, 'penalti-falhado', q2.fora_id)).status).toBe(201);
     expect((await relogio(q2.id, 'terminar')).status).toBe(200);
     // O vencedor nos penáltis segue no quadro; o site mostra 1–1 e os penáltis.
-    expect((await lugares()).M2.casa_id).toBe(q2.casa_id);
+    expect((await lugares()).M1.fora_id).toBe(q2.casa_id);
     await env.DB.prepare("UPDATE config SET valor = 'torneio' WHERE chave = 'fase'").run();
     const r = (await (await pedir('/api/torneio')).json()) as { jogos: { ref: string; golos: number[]; penaltis: number[] }[] };
     expect(r.jogos.find((j) => j.ref === 'Q2')).toMatchObject({ golos: [1, 1], penaltis: [1, 0] });
@@ -341,15 +347,40 @@ describe('Apuramento e quadro (resultados a fingir)', () => {
     expect((await relogio(f.id, 'penaltis')).status).toBe(200);
   });
 
-  it('o desempate do 3.º/4.º lugar é configurável (penáltis diretos por omissão)', async () => {
-    const r = structuredClone(PROPOSTA) as Regra;
-    r.desempate = { ...r.desempate, terceiro: 'prolongamento' };
+  it('o 3.º/4.º lugar tem prolongamento por omissão, como a final (regulamento, art. 4)', () => {
+    expect(modoDesempate(null, 'terceiro')).toBe('prolongamento');
+    expect(modoDesempate(null, 'final')).toBe('prolongamento');
+    expect(modoDesempate(null, 'quartos')).toBe('penaltis');
+    expect(modoDesempate(null, 'meias')).toBe('penaltis');
+    expect(modoDesempate(null, 'grupos')).toBeNull();
+    // Uma regra guardada antes, sem o 3.º lugar no desempate, também fica com prolongamento.
+    expect(modoDesempate({ ...PROPOSTA, desempate: { final: 'prolongamento' } }, 'terceiro')).toBe('prolongamento');
+    expect(PROPOSTA.desempate).toEqual({ quartos: 'penaltis', meias: 'penaltis', terceiro: 'prolongamento', final: 'prolongamento' });
+  });
+
+  const jogoT = async (r: Regra) => {
     expect((await publicar(r)).status).toBe(200);
     const t = (await env.DB.prepare("SELECT id FROM jogos WHERE ref = 'T' AND teste = 0").first<{ id: number }>())!.id;
     await env.DB.prepare('UPDATE jogos SET casa_id = ?1, fora_id = ?2 WHERE id = ?3').bind(await id('A1'), await id('B1'), t).run();
     const mesa = { email: 'mesa@exemplo.pt' };
     for (const a of ['comecar', 'intervalo', 'segunda']) expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: a }, mesa)).status).toBe(200);
-    expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: 'penaltis' }, mesa)).status).toBe(409);
-    expect((await escrever('/api/admin/relogio', { jogo_id: t, acao: 'prolongamento' }, mesa)).status).toBe(200);
+    return (acao: string) => escrever('/api/admin/relogio', { jogo_id: t, acao }, mesa);
+  };
+
+  it('na mesa, o 3.º/4.º lugar empatado vai a prolongamento e só depois a penáltis', async () => {
+    const relogio = await jogoT(PROPOSTA);
+    const fim = await relogio('terminar');
+    expect(((await fim.json()) as { erro: string }).erro).toMatch(/prolongamento \(2×5 min\)/);
+    expect((await relogio('penaltis')).status).toBe(409);
+    expect((await relogio('prolongamento')).status).toBe(200);
+    expect((await relogio('penaltis')).status).toBe(200);
+  });
+
+  it('o desempate do 3.º/4.º lugar continua configurável no admin (penáltis diretos)', async () => {
+    const r = structuredClone(PROPOSTA) as Regra;
+    r.desempate = { ...r.desempate, terceiro: 'penaltis' };
+    const relogio = await jogoT(r);
+    expect((await relogio('prolongamento')).status).toBe(409);
+    expect((await relogio('penaltis')).status).toBe(200);
   });
 });
