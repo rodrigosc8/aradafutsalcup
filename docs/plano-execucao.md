@@ -25,6 +25,8 @@ Esta secção serve para uma sessão nova continuar sem perder nada. O resto do 
 | (dados, por script revisto) | Nomes curtos dos 150 (`privado/nomes-curtos.sql`), uma correção como edição do admin (jogador 133) e `autoriza_imagem = 1` nos 150 | `00000052-00000002-00005146-7d74f9d57ef0bfe7ed354af4407d1a21` |
 | 0012_fotos | Formato e unicidade do identificador da foto (a coluna já existia) | `0000009f-00000000-00005146-3f4ed21e0b9b78a6faa27349ab135011` |
 | (dados, por script revisto) | Fotos de 70 jogadores (`privado/fotos-jogadores.sql`) | `0000009f-00000004-00005147-76272d4a1931b047a9ae0cfb422a8e48` |
+| 0013_rececao | Perfil `rececao` (permissões recriadas com as mesmas 3 linhas), C e GR na ficha, tabela `rececao`, parte do jogo nos acontecimentos | `0000013c-00000000-00005147-3f1602991cbf78a49274ceed6bf69fb4` |
+| (dados) | Permissão da conta da receção (perfil `rececao`) | `0000013d-00000000-00005147-3d6e6f87c5e3868e4e0a2583b2822bea` |
 
 Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a correspondência exata com cada migração não é garantida. Voltar atrás (só com autorização do Rodrigo): `npx wrangler d1 time-travel restore torneio --bookmark=<bookmark>`.
 
