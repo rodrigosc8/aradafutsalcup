@@ -31,5 +31,9 @@ export const ligacaoJogadores = { texto: 'Equipas', href: '/equipas' };
 /** Os grupos vêm dos dados (/api/torneio); nada aqui. */
 export const GRUPOS: string[] = [];
 
-/** Aviso no topo do regulamento: em atualização enquanto a comissão não manda o texto novo. */
-export { default as AvisoRegulamento } from './components/AvisoRegulamento.astro';
+/** Formato do regulamento final (20/12): equipas por grupo. Os totais calculam-se a partir daqui. */
+export const formato = {
+  grupos: { A: 5, B: 4, C: 4 } as Record<string, number>,
+  qualificacao:
+    'Qualificam-se para a fase seguinte (Quartos-de-Final) apenas os 2 primeiros classificados de cada grupo, o terceiro do grupo de 5 equipas e o melhor terceiro dos grupos de 4 equipas.',
+};

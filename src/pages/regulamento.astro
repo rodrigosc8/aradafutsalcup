@@ -1,24 +1,33 @@
 ---
 // Regulamento: transcrição de public/regulamento.pdf ("Regulamento Oficial do Torneio de Futsal
-// de Natal de Arada", 3 páginas). Todo o conteúdo vem do PDF: os resumos, a tabela de duração,
-// os passos de desempate e os prémios só reorganizam o texto, não acrescentam regras.
-// Se o PDF mudar, atualizar também esta página.
-// Alterações decididas pela organização depois do PDF (o PDF ainda não as tem): o prazo de
-// inscrição e o sorteio vêm de torneio.fimInscricoes e torneio.sorteio, o 3.º lugar é 180 €, os
-// tempos cronometrados da fase de grupos e da final/3.º lugar e a duração dos quartos (2 × 20)
-// foram atualizados e a secção
-// "Taça da Cerveja" é um regulamento à parte. O formulário de inscrição vem de torneio.linkInscricao.
+// de Natal de Arada", versão final de 20/12, 5 páginas). Todo o conteúdo vem do PDF: os resumos,
+// a tabela de duração, os passos de desempate e os prémios só reorganizam o texto, não acrescentam
+// regras. Se o PDF mudar, atualizar também esta página.
+// O número de equipas e de grupos vem de `formato` (fonte.ts de cada build): nunca à mão.
+// O prazo de inscrição vem de torneio.fimInscricoes; o formulário, de torneio.linkInscricao.
 import Pagina from '../layouts/Pagina.astro';
 import Botao from '../components/Botao.astro';
 import PilulaLink from '../components/PilulaLink.astro';
 import { torneio } from '../data/torneio';
-import { diaDaSemanaLongo, diaDoMes, diaMesCurto, horaCurta } from '../scripts/datas';
+import { diaDoMes, diaMesCurto } from '../scripts/datas';
 import { atributosInscricao, inscricao, ligacoes } from '../data/ligacoes';
-import { AvisoRegulamento } from '../data/fonte';
+import { formato } from '../data/fonte';
 
-const { sorteio } = torneio;
 const [diaFim, mesFim] = diaMesCurto(torneio.fimInscricoes).split(' ');
-const [diaSorteio, mesSorteio] = diaMesCurto(sorteio.data).split(' ');
+
+// "13 equipas", "3 grupos", "o Grupo A com 5 equipas e os Grupos B e C com 4 equipas cada".
+const tamanhos = Object.entries(formato.grupos);
+const nEquipas = tamanhos.reduce((s, [, n]) => s + n, 0);
+const nGrupos = tamanhos.length;
+const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}` : xs[0]);
+const porTamanho = [...new Set(tamanhos.map(([, n]) => n))].sort((a, b) => b - a).map((n) => ({ n, grupos: tamanhos.filter(([, m]) => m === n).map(([g]) => g) }));
+const textoGrupos = porTamanho
+  .map(({ n, grupos }) =>
+    grupos.length === 1 ? `o Grupo ${grupos[0]} com ${n} equipas` : `os Grupos ${lista(grupos)} com ${n} equipas cada`,
+  )
+  .join(' e ');
+const resumoGrupos =
+  porTamanho.length === 1 ? `de ${porTamanho[0].n} equipas` : porTamanho.map(({ n, grupos }) => `${lista(grupos)} com ${n}`).join(', ');
 
 const seccoes = [
   { id: 'disposicoes-gerais', titulo: 'Disposições gerais' },
@@ -32,6 +41,7 @@ const seccoes = [
   { id: 'material', titulo: 'Material' },
   { id: 'premios', titulo: 'Prémios' },
   { id: 'taca-da-cerveja', titulo: 'Taça da Cerveja' },
+  { id: 'imagem-dados', titulo: 'Direitos de imagem e proteção de dados' },
   { id: 'casos-omissos', titulo: 'Casos omissos' },
 ];
 const n = (id: string) => seccoes.findIndex((s) => s.id === id) + 1;
@@ -40,13 +50,12 @@ const t = (id: string) => seccoes.find((s) => s.id === id)!.titulo;
 // Em resumo (tudo do PDF)
 const resumo = [
   { valor: '5', unidade: 'dias', texto: '21, 22, 23, 26 e 27 de dezembro', secao: 'formato' },
-  { valor: '16', unidade: 'equipas', texto: '4 grupos de 4 equipas', secao: 'formato' },
+  { valor: String(nEquipas), unidade: 'equipas', texto: `${nGrupos} grupos: ${resumoGrupos}`, secao: 'formato' },
   { valor: '12', unidade: 'jogadores', texto: 'no máximo, por equipa', secao: 'equipas' },
   { valor: '2 × 15', unidade: 'min', texto: 'cada jogo da fase de grupos', secao: 'duracao' },
   { valor: '3 · 1 · 0', unidade: 'pontos', texto: 'vitória, empate e derrota', secao: 'pontuacao' },
   { valor: '450 €', unidade: '', texto: 'para o 1.º lugar', secao: 'premios' },
   { valor: diaFim, unidade: mesFim, texto: 'último dia de inscrições', secao: 'inscricoes' },
-  { valor: diaSorteio, unidade: mesSorteio, texto: `sorteio dos grupos, às ${horaCurta(sorteio.data)}`, secao: 'formato' },
   { valor: '10', unidade: 'min', texto: 'de tolerância para o início dos jogos', secao: 'conduta' },
   { valor: 'Taça da Cerveja', unidade: '', texto: '1 cerveja = 1 ponto', secao: 'taca-da-cerveja', quebra: true },
 ];
@@ -57,7 +66,7 @@ const duracoes = [
   {
     fase: 'Fase de Grupos',
     partes: '2 × 15 min',
-    tempo: 'Último minuto da 2.ª parte cronometrado',
+    tempo: 'Tempo corrido; último minuto da 2.ª parte cronometrado',
     timeout: '1 por jogo, por equipa',
   },
   {
@@ -98,9 +107,8 @@ const premios = [
 
 <Pagina
   titulo="Regulamento"
-  frase="Regulamento Oficial do Torneio de Futsal de Natal de Arada, organizado por secções e com as alterações mais recentes."
+  frase="Regulamento Oficial do Torneio de Futsal de Natal de Arada (versão final), organizado por secções."
 >
-  {AvisoRegulamento && <AvisoRegulamento slot="aviso" />}
   <Botao slot="acao" variante="secundario" icone="transferir" href={torneio.regulamentoPdf} download>
     Descarregar o regulamento (PDF)
   </Botao>
@@ -142,7 +150,7 @@ const premios = [
         </ol>
       </nav>
       <div class="lateral-pdf so-computador">
-        <p>PDF original, com 3 páginas. Ainda não inclui as alterações mais recentes.</p>
+        <p>PDF oficial, com 5 páginas.</p>
         <Botao variante="secundario" icone="transferir" href={torneio.regulamentoPdf} download largo>Descarregar PDF</Botao>
       </div>
     </aside>
@@ -200,17 +208,13 @@ const premios = [
         </ol>
         <ul class="lista">
           <li>O Torneio será realizado entre os dias 21, 22, 23, 26 e 27 de dezembro.</li>
-          <li>Participarão 16 equipas, distribuídas por 4 grupos de 4 equipas.</li>
-          <li>
-            O sorteio dos grupos realiza-se a {diaDoMes(sorteio.data)} ({diaDaSemanaLongo(sorteio.data).toLowerCase()}), às{' '}
-            {horaCurta(sorteio.data)}, no {sorteio.local}. O calendário dos jogos é divulgado nessa noite.
-          </li>
+          <li>Participarão {nEquipas} equipas, distribuídas por {nGrupos} grupos: {textoGrupos}.</li>
           <li>
             A estrutura competitiva compreende: Fase de Grupos, Quartos-de-Final, Meias-Finais e Finais (3.º/4.º e 1.º/2.º
             lugar).
           </li>
-          {/* TODO: o PDF não define os cruzamentos dos quartos-de-final (quem joga com quem). */}
-          <li>Qualificam-se para a fase seguinte (Quartos-de-Final) apenas os 2 primeiros classificados de cada grupo.</li>
+          <li>{formato.qualificacao}</li>
+          <li>A estrutura da competição poderá ser alterada devido à quantidade de inscritos.</li>
         </ul>
       </section>
 
@@ -251,12 +255,11 @@ const premios = [
             <p class="caixa-t">Quartos-de-Final e Meias-Finais</p>
             <p>Em caso de empate, a decisão será feita através de pontapés da marca de grande penalidade.</p>
           </div>
-          {/* TODO: o PDF fala só da Final; confirmar se o jogo do 3.º/4.º lugar também tem prolongamento. */}
           <div class="caixa">
-            <p class="caixa-t">Final</p>
+            <p class="caixa-t">Final e 3.º/4.º Lugar</p>
             <p>
-              Em caso de empate, haverá um Prolongamento de 2 partes de 5 minutos. Se o empate persistir, recorrer-se-á
-              aos pontapés da marca de grande penalidade.
+              Em caso de empate, haverá um Prolongamento de 2 partes de 5 minutos, sendo o último minuto da segunda
+              parte cronometrado. Se o empate persistir, recorrer-se-á aos pontapés da marca de grande penalidade.
             </p>
           </div>
         </div>
@@ -270,7 +273,6 @@ const premios = [
           <ul class="lista">
             <li>Cada equipa pode inscrever um máximo de 12 jogadores.</li>
             <li>As funções de Treinador e Delegado são opcionais.</li>
-            <li>É permitida a acumulação da função de Treinador com a de Jogador.</li>
             <li>Apenas os jogadores devidamente inscritos poderão participar nos jogos.</li>
             <li>É obrigatório o uso de equipamento numerado.</li>
           </ul>
@@ -319,7 +321,7 @@ const premios = [
           </li>
           <li>
             <span class="cartao-cor vermelho" aria-hidden="true"></span>
-            <span><strong>Cartão Vermelho</strong>Expulsão imediata e suspensão por 1 jogo.</span>
+            <span><strong>Cartão Vermelho</strong>Expulsão e suspensão por 1 jogo.</span>
           </li>
           <li>
             <span class="cartao-cor vermelho" aria-hidden="true"></span>
@@ -362,6 +364,7 @@ const premios = [
         <h3>Prémios individuais</h3>
         <ul class="individuais">
           <li>Melhor Jogador</li>
+          <li>Melhor Marcador</li>
           <li>Melhor Guarda-Redes</li>
           <li>Prémio Fair-Play</li>
         </ul>
@@ -410,6 +413,30 @@ const premios = [
       </section>
 
       {/* 12 */}
+      <section class="seccao" id="imagem-dados" aria-labelledby="t-imagem-dados">
+        <h2 id="t-imagem-dados"><span class="num">{n('imagem-dados')}</span>{t('imagem-dados')}</h2>
+        <ul class="lista">
+          <li>
+            A Organização reserva-se o direito de captar imagens (fotografia e vídeo) durante o decorrer do Torneio,
+            destinadas exclusivamente à divulgação, promoção e arquivo histórico do evento nas suas plataformas digitais e
+            redes sociais.
+          </li>
+          <li>
+            A formalização da inscrição pressupõe o conhecimento e a aceitação da captação e divulgação dessas imagens em
+            contexto desportivo e de evento público.
+          </li>
+          <li>
+            Caso algum participante não autorize a utilização da sua imagem em planos individuais ou publicações
+            promocionais específicas, deverá comunicá-lo formalmente à Organização por escrito até ao início da competição.
+          </li>
+          <li>
+            Os dados pessoais recolhidos (Nome e Número de Cartão de Cidadão) destinam-se única e exclusivamente à ativação
+            do Seguro Desportivo e à gestão administrativa do Torneio, sendo eliminados após a conclusão do mesmo.
+          </li>
+        </ul>
+      </section>
+
+      {/* 13 */}
       <section class="seccao" id="casos-omissos" aria-labelledby="t-casos-omissos">
         <h2 id="t-casos-omissos"><span class="num">{n('casos-omissos')}</span>{t('casos-omissos')}</h2>
         <ul class="lista">
@@ -480,6 +507,10 @@ const premios = [
     margin: 14px 0 0;
     padding: 0;
     list-style: none;
+  }
+  /* Número ímpar de cartões, em 2 colunas: o último ocupa a linha toda. */
+  .resumo li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .resumo li {
     display: flex;
@@ -1026,7 +1057,10 @@ const premios = [
 
   @media (min-width: 720px) {
     .resumo ul {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .resumo li:last-child:nth-child(odd) {
+      grid-column: auto;
     }
     .fases {
       grid-template-columns: repeat(4, minmax(0, 1fr));

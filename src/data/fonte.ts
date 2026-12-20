@@ -42,8 +42,12 @@ export const jogadoresDe = (idEquipa: string) => jogadores.filter((j) => j.equip
 /** Ligação para os jogadores na navegação e no rodapé (no site do torneio: "Equipas"). */
 export const ligacaoJogadores = { texto: 'Jogadores', href: '/cromos' };
 
-/** Aviso no topo do regulamento (só no site do torneio; aqui não há). */
-export const AvisoRegulamento: null = null;
 
 /** Os 4 grupos, mesmo antes do sorteio (os nomes dos grupos são reais). */
 export const GRUPOS = ['A', 'B', 'C', 'D'] as const;
+
+/** Formato do torneio no regulamento (antes do sorteio: o formato inicial, de 4 equipas por grupo). */
+export const formato = {
+  grupos: Object.fromEntries(GRUPOS.map((g) => [g, 4])) as Record<string, number>,
+  qualificacao: 'Qualificam-se para a fase seguinte (Quartos-de-Final) apenas os 2 primeiros classificados de cada grupo.',
+};
