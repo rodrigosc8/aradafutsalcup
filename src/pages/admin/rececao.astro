@@ -60,8 +60,12 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
             <h2>Jogadores que vão a jogo</h2>
             <p class="contador" data-contador></p>
           </div>
-          <p class="nota">Toca no jogador para o pôr na ficha. Número da camisola neste jogo, capitão (C) e guarda-redes (GR).</p>
+          <p class="nota">
+            Toca no jogador para o pôr na ficha. Número da camisola neste jogo, capitão (C) e guarda-redes (GR). Ao
+            guardar, o número passa a ser o do jogador no plantel (jogos seguintes e site).
+          </p>
           <ul class="jogadores" data-jogadores></ul>
+          <p class="aviso-repetidos" data-repetidos role="alert" hidden></p>
         </div>
 
         <div class="bloco">
@@ -533,6 +537,19 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     font-weight: 800;
     font-size: 1.1rem;
     text-align: center;
+  }
+  .numero.repetido {
+    border-color: var(--vermelho);
+    background: #3a1216;
+    color: #ffb4b4;
+  }
+  .aviso-repetidos {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    border: 2px solid var(--vermelho);
+    border-radius: 10px;
+    color: #ffb4b4;
+    font-weight: 700;
   }
   .papel {
     min-height: 48px;

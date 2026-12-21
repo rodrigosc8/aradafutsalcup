@@ -123,6 +123,7 @@ const CONSULTA_MS = 15_000;
 const FASES: Record<string, string> = { quartos: 'Quartos-de-final', meias: 'Meia-final', terceiro: '3.º e 4.º lugar', final: 'Final' };
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
 const HORA = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit' });
 const DIA = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'short' });
 const hora = (iso: string) => HORA.format(new Date(iso));
@@ -569,6 +570,7 @@ function desenharEquipa() {
       num.maxLength = 2;
       num.autocomplete = 'off';
       num.setAttribute('aria-label', `Número de ${p.nome}`);
+      num.dataset.jogador = String(p.id);
       num.value = linha?.numero != null ? String(linha.numero) : '';
       num.disabled = !linha || terminado;
       num.addEventListener('input', () => {
@@ -577,6 +579,7 @@ function desenharEquipa() {
         if (!l) return;
         l.numero = num.value === '' ? null : Number(num.value);
         r.sujo = true;
+        marcarRepetidos(r);
         desenharEstadoGravar();
       });
 
@@ -609,6 +612,27 @@ function desenharEquipa() {
     lista.replaceChildren(li);
   }
   desenharResto(r, terminado);
+  marcarRepetidos(r);
+}
+
+/** Números repetidos na ficha: os campos ficam assinalados e "Guardar" fica bloqueado até se corrigir. */
+function marcarRepetidos(r: Rascunho): number[] {
+  const conta = new Map<number, number>();
+  for (const l of r.linhas.values()) if (l.numero !== null) conta.set(l.numero, (conta.get(l.numero) ?? 0) + 1);
+  const repetidos = [...conta].filter(([, n]) => n > 1).map(([x]) => x).sort((a, b) => a - b);
+  for (const input of $$<HTMLInputElement>('[data-jogadores] input.numero')) {
+    const l = r.linhas.get(Number(input.dataset.jogador));
+    const mau = !!l && l.numero !== null && repetidos.includes(l.numero);
+    input.classList.toggle('repetido', mau);
+    if (mau) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+  const aviso = $('[data-repetidos]');
+  aviso.hidden = !repetidos.length;
+  aviso.textContent = repetidos.length
+    ? `${repetidos.length === 1 ? 'O número' : 'Os números'} ${repetidos.join(', ')} ${repetidos.length === 1 ? 'está repetido' : 'estão repetidos'}: muda um deles antes de guardar.`
+    : '';
+  return repetidos;
 }
 
 function desenharResto(r: Rascunho, terminado: boolean) {
@@ -650,9 +674,8 @@ function guardar() {
   const linhas = [...r.linhas.values()];
   if (!linhas.length) return mostrarErro('Escolhe pelo menos um jogador.');
   if (linhas.length > MAX_JOGADORES) return mostrarErro(`No máximo ${MAX_JOGADORES} jogadores vão a jogo.`);
-  const numeros = linhas.map((l) => l.numero).filter((x): x is number => x !== null);
-  const repetido = numeros.find((x, i) => numeros.indexOf(x) !== i);
-  if (repetido !== undefined) return mostrarErro(`O número ${repetido} está repetido.`);
+  const repetidos = marcarRepetidos(r);
+  if (repetidos.length) return mostrarErro(`Dois jogadores não podem ter o mesmo número (${repetidos.join(', ')}). Muda um deles antes de guardar.`);
   const limpar = (t: string) => t.trim().replace(/\s+/g, ' ').slice(0, 80) || null;
   mostrarErro(null);
   r.sujo = false;

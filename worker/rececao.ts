@@ -13,7 +13,7 @@
 // - treinador, delegado, pessoas extra e hora do check-in só no admin e no boletim (nunca no site
 //   público); na auditoria ficam só ids, números e se há treinador/delegado (nunca os nomes).
 import * as v from 'valibot';
-import type { ResultadoEscrita } from './escrita';
+import { declaracaoAuditoria, type ResultadoEscrita } from './escrita';
 import { inserirFicha, lerFichasCompletas, suspensosDoJogo, validarFicha } from './fichas';
 import { comNomesCurtos } from './nomes';
 import { agoraIso } from './respostas';
@@ -185,13 +185,14 @@ export async function mudarRececao(env: Env, u: Utilizador, d: DadosRececao): Pr
 
   if (d.jogadores.filter((l) => l.capitao).length > 1) return recusa(400, 'Só pode haver um capitão por equipa.');
   const [plantelR, fichaR] = await env.DB.batch([
-    env.DB.prepare('SELECT id FROM jogadores WHERE equipa_id = ?1').bind(d.equipa_id),
+    env.DB.prepare('SELECT id, numero FROM jogadores WHERE equipa_id = ?1').bind(d.equipa_id),
     env.DB.prepare('SELECT jogador_id AS id, numero, capitao, guarda_redes AS gr FROM fichas WHERE jogo_id = ?1 AND equipa_id = ?2 ORDER BY numero IS NULL, numero, jogador_id').bind(
       jogo.id,
       d.equipa_id,
     ),
   ]);
-  const plantel = new Set((plantelR.results as { id: number }[]).map((p) => p.id));
+  const plantelLinhas = plantelR.results as { id: number; numero: number | null }[];
+  const plantel = new Set(plantelLinhas.map((p) => p.id));
   const suspensos = new Set(await suspensosDoJogo(env, jogo));
   const invalida = validarFicha(d.jogadores, plantel, suspensos, new Set(d.confirmar_suspensos));
   if (invalida) return invalida;
@@ -203,6 +204,28 @@ export async function mudarRececao(env: Env, u: Utilizador, d: DadosRececao): Pr
   const resumo = (r: { treinador: string | null; delegado: string | null; extras: number } | null) =>
     r ? { treinador: r.treinador !== null, delegado: r.delegado !== null, extras: r.extras } : undefined;
   const confirmados = linhas.filter((l) => l.suspenso).map((l) => l.id);
+
+  // O número da ficha passa a ser o do plantel (jogos seguintes e site). Quem ficar com o mesmo número
+  // no plantel sem estar nesta ficha com outro número perde-o (fica sem número até ao seu check-in).
+  const novo = new Map(d.jogadores.filter((l) => l.numero !== null).map((l) => [l.id, l.numero as number]));
+  const usados = new Set(novo.values());
+  const numeros = plantelLinhas
+    .map((p) => ({ id: p.id, antes: p.numero, depois: novo.has(p.id) ? novo.get(p.id)! : p.numero !== null && usados.has(p.numero) ? null : p.numero }))
+    .filter((m) => m.antes !== m.depois)
+    .sort((a, b) => a.id - b.id);
+  const declaracoesNumeros = numeros.length
+    ? [
+        env.DB.prepare(
+          `UPDATE jogadores SET numero = json_extract(m.value, '$.depois')
+           FROM json_each(?1) AS m WHERE jogadores.id = json_extract(m.value, '$.id') AND jogadores.equipa_id = ?2`,
+        ).bind(JSON.stringify(numeros), d.equipa_id),
+        declaracaoAuditoria(env, u.email, {
+          acao: 'jogadores/numero',
+          antes: { ...base, numeros: numeros.map((m) => ({ id: m.id, numero: m.antes })) },
+          depois: { ...base, numeros: numeros.map((m) => ({ id: m.id, numero: m.depois })) },
+        }),
+      ]
+    : [];
   return {
     estado: 201,
     corpo: { guardada: linhas.length },
@@ -215,6 +238,7 @@ export async function mudarRececao(env: Env, u: Utilizador, d: DadosRececao): Pr
          ON CONFLICT (jogo_id, equipa_id) DO UPDATE SET treinador = excluded.treinador, delegado = excluded.delegado,
            extras = excluded.extras, atualizado_em = excluded.atualizado_em, atualizado_por = excluded.atualizado_por`,
       ).bind(jogo.id, d.equipa_id, d.treinador, d.delegado, d.extras, agora, u.email, jogo.teste),
+      ...declaracoesNumeros,
     ],
     registo: {
       acao: 'rececao/guardar',

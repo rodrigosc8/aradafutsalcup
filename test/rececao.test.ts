@@ -5,6 +5,7 @@ import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enviarPedidos, semSessao } from '../src/scripts/fila';
+import { esquecerFase } from '../worker/fase';
 import { ORIGEM, darPerfil, escrever, jwt, pedir, simularAccess } from './ajuda';
 import { MIGRACOES_DE_DADOS } from './preparar';
 
@@ -350,5 +351,68 @@ describe('Receção: jogos do dia', () => {
     expect(((await (await ler('/api/admin/rececao?dia=2026-12-24')).json()) as { dia: string }).dia).not.toBe('2026-12-24');
     expect((await ler('/api/admin/rececao?dia=xx')).status).toBe(200);
     expect((await ler('/api/admin/rececao?jogo=abc')).status).toBe(400);
+  });
+});
+
+describe('Receção: o número da ficha passa a ser o do plantel', () => {
+  const plantel = async () =>
+    Object.fromEntries(
+      (await env.DB.prepare('SELECT id, numero FROM jogadores WHERE equipa_id = ?1').bind(c.casa).all<{ id: number; numero: number | null }>()).results.map((r) => [r.id, r.numero]),
+    );
+
+  it('número novo ou mudado fica no plantel (jogos seguintes e site), com registo no histórico', async () => {
+    // Antes: c.j[i] tem o n.º i + 1. O c.j[3] ainda não tem número no plantel (primeiro número).
+    await env.DB.prepare('UPDATE jogadores SET numero = NULL WHERE id = ?1').bind(c.j[3]).run();
+    const r = await ficha([linha(c.j[0], 10, { capitao: true }), linha(c.j[1], 2), linha(c.j[2], null), linha(c.j[3], 44)]);
+    expect(r.status).toBe(201);
+    const p = await plantel();
+    expect(p[c.j[0]]).toBe(10); // mudou (era 1)
+    expect(p[c.j[1]]).toBe(2); // igual
+    expect(p[c.j[2]]).toBe(3); // sem número na ficha: fica o do plantel
+    expect(p[c.j[3]]).toBe(44); // primeiro número
+    expect(p[c.j[9]]).toBeNull(); // tinha o 10 e não está nesta ficha: fica sem número até ao seu check-in
+    // O adversário não muda.
+    expect((await env.DB.prepare('SELECT numero FROM jogadores WHERE id = ?1').bind(c.adversario).first<{ numero: number }>())!.numero).toBe(9);
+    // Histórico: uma linha "jogadores/numero", só com ids e números (nunca nomes).
+    const h = await auditoria('jogadores/numero');
+    expect(h).toHaveLength(1);
+    const antes = JSON.parse(h[0].antes!) as { numeros: { id: number; numero: number | null }[] };
+    const depois = JSON.parse(h[0].depois!) as { numeros: { id: number; numero: number | null }[] };
+    expect(depois).toMatchObject({ jogo_id: c.jogo, equipa_id: c.casa });
+    expect(antes.numeros).toEqual([
+      { id: c.j[0], numero: 1 },
+      { id: c.j[3], numero: null },
+      { id: c.j[9], numero: 10 },
+    ]);
+    expect(depois.numeros).toEqual([
+      { id: c.j[0], numero: 10 },
+      { id: c.j[3], numero: 44 },
+      { id: c.j[9], numero: null },
+    ]);
+    expect(`${h[0].antes}${h[0].depois}`).not.toMatch(/Jogador|Casa/);
+    // Aparece no site (plantel público) e na mesa.
+    await env.DB.prepare("UPDATE config SET valor = 'torneio' WHERE chave = 'fase'").run();
+    esquecerFase();
+    const pub = (await (await pedir(`/api/torneio?n=${Date.now()}`)).json()) as { jogadores: { id: number; numero: number | null }[] };
+    expect(pub.jogadores.find((j) => j.id === c.j[0])?.numero).toBe(10);
+    expect(pub.jogadores.find((j) => j.id === c.j[9])?.numero).toBeNull();
+    const mesa = (await (await ler(`/api/admin/mesa?jogo=${c.jogo}`, MESA)).json()) as { jogadores: { id: number; numero: number | null }[] };
+    expect(mesa.jogadores.find((j) => j.id === c.j[3])?.numero).toBe(44);
+    // Guardar outra vez com os mesmos números: nada muda no plantel nem no histórico dos números.
+    expect((await ficha([linha(c.j[0], 10, { capitao: true }), linha(c.j[1], 2), linha(c.j[2], null), linha(c.j[3], 44)])).status).toBe(201);
+    expect(await auditoria('jogadores/numero')).toHaveLength(1);
+  });
+
+  it('dois jogadores com o mesmo número na mesma ficha: recusado, nada fica gravado', async () => {
+    const antes = await plantel();
+    const r = await ficha([linha(c.j[0], 7), linha(c.j[1], 7), linha(c.j[2], 8)]);
+    expect(r.status).toBe(400);
+    expect((await r.json<{ erro: string }>()).erro).toMatch(/7/);
+    expect(await plantel()).toEqual(antes);
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM fichas WHERE jogo_id = ?1').bind(c.jogo).first<{ n: number }>())!.n).toBe(0);
+    expect(await auditoria('jogadores/numero')).toHaveLength(0);
+    expect(await auditoria('rececao/guardar')).toHaveLength(0);
+    // Pela mesa também não.
+    expect((await escrever('/api/admin/ficha', { jogo_id: c.jogo, equipa_id: c.casa, jogadores: [{ id: c.j[0], numero: 5 }, { id: c.j[1], numero: 5 }] }, MESA)).status).toBe(400);
   });
 });
