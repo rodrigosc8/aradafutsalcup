@@ -9,6 +9,7 @@ import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { caminhoJogo } from '../../worker/enderecos';
 import {
+  avisoTolerancia,
   duracaoParte,
   minutoMostrado,
   mmss,
@@ -402,7 +403,7 @@ function desenhar() {
   // Receção: sem check-in 10 min depois da hora do jogo (regulamento, art. 8).
   const tol = servidor.toleranciaMin ?? 10;
   const semCheckin = [casa, fora].filter(
-    (e) => e && !servidor!.checkin?.find((c) => c.equipa === e.id)?.checkin && foraDaTolerancia(j.inicio, v.estado, tol),
+    (e) => e && !servidor!.checkin?.find((c) => c.equipa === e.id)?.checkin && avisoTolerancia(j.inicio, v.estado, v.relogio, agoraServidor(), tol),
   );
   const aTol = $('[data-tolerancia]');
   aTol.hidden = !semCheckin.length;
@@ -968,7 +969,7 @@ function abrirFim() {
 
 /** Passou a tolerância (minutos depois da hora do jogo) e o jogo ainda não começou? */
 function foraDaTolerancia(inicio: string, estado: Estado, tolerancia: number) {
-  return estado === 'agendado' && inicio.length > 10 && agoraServidor() > Date.parse(inicio) + tolerancia * 60_000;
+  return avisoTolerancia(inicio, estado, null, agoraServidor(), tolerancia);
 }
 
 let eu: { email: string; perfil: string } | null = null;

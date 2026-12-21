@@ -4,7 +4,7 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { duracaoParte, minutoMostrado, mmss, tempoDaParte, transicao, type Acerto, type Relogio } from '../worker/relogio';
+import { avisoTolerancia, duracaoParte, minutoMostrado, mmss, tempoDaParte, transicao, type Acerto, type Relogio } from '../worker/relogio';
 import { darPerfil, escrever, pedir, simularAccess } from './ajuda';
 import { MIGRACOES_DE_DADOS } from './preparar';
 
@@ -172,5 +172,19 @@ describe('Acertar tempo no servidor', () => {
     for (const acao of ['intervalo', 'segunda']) expect((await escrever('/api/admin/relogio', { jogo_id: g01, acao }, MESA)).status).toBe(200);
     expect((await escrever('/api/admin/relogio', { ...corpo, quando: Date.now() - 1_000 }, MESA)).status).toBe(409);
     expect(await relogio()).toMatchObject({ periodo: 'segunda' });
+  });
+});
+
+describe('Aviso de tolerância na mesa', () => {
+  const inicio = '2026-12-21T19:00:00Z';
+  const hora = Date.parse(inicio);
+  it('aparece só com o jogo por começar, depois da tolerância', () => {
+    expect(avisoTolerancia(inicio, 'agendado', null, hora + 9 * MIN, 10)).toBe(false);
+    expect(avisoTolerancia(inicio, 'agendado', null, hora + 11 * MIN, 10)).toBe(true);
+  });
+  it('desaparece quando o jogo começa: a decorrer, intervalo ou terminado (e com o Começar ainda na fila)', () => {
+    const r = passo(null, 'comecar', hora + 12 * MIN);
+    for (const estado of ['a-decorrer', 'intervalo', 'terminado']) expect(avisoTolerancia(inicio, estado, r, hora + 13 * MIN, 10)).toBe(false);
+    expect(avisoTolerancia(inicio, 'agendado', r, hora + 13 * MIN, 10)).toBe(false);
   });
 });

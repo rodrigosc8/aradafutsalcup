@@ -101,6 +101,17 @@ export function lerRelogio(texto: string | null): Relogio | null {
   }
 }
 
+/**
+ * Aviso de tolerância na mesa (regulamento, art. 8): passou a hora do jogo + tolerância e o jogo
+ * ainda não começou. Desaparece mal o jogo começa (a decorrer, intervalo ou terminado), também
+ * quando o "Começar" ainda está na fila (o relógio já existe). A receção tem o seu próprio aviso.
+ */
+export function avisoTolerancia(inicio: string, estado: string, relogio: Relogio | null, agora: number, toleranciaMin: number): boolean {
+  if (estado !== 'agendado' || relogio) return false;
+  const t = Date.parse(inicio);
+  return inicio.length > 10 && Number.isFinite(t) && agora > t + toleranciaMin * 60_000;
+}
+
 /** Minuto de jogo (0 a 120) num dado momento. */
 export function minutoDe(r: Relogio | null, agora: number): number | null {
   if (!r) return null;
