@@ -62,6 +62,8 @@ export const esquemaRececao = v.union([
     delegado: nome,
     extras: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_EXTRAS, `No máximo ${MAX_EXTRAS} pessoas extra.`)),
     confirmar_suspensos: v.optional(v.pipe(v.array(id), v.maxLength(MAX_JOGADORES)), []),
+    /** Jogadores fora desta ficha que perdem o número no plantel (a receção confirmou "Continuar"). */
+    confirmar_numeros: v.optional(v.pipe(v.array(id), v.maxLength(30)), []),
   }),
 ]);
 export type DadosRececao = v.InferOutput<typeof esquemaRececao>;
@@ -205,14 +207,27 @@ export async function mudarRececao(env: Env, u: Utilizador, d: DadosRececao): Pr
     r ? { treinador: r.treinador !== null, delegado: r.delegado !== null, extras: r.extras } : undefined;
   const confirmados = linhas.filter((l) => l.suspenso).map((l) => l.id);
 
-  // O número da ficha passa a ser o do plantel (jogos seguintes e site). Quem ficar com o mesmo número
-  // no plantel sem estar nesta ficha com outro número perde-o (fica sem número até ao seu check-in).
+  // O número da ficha passa a ser o do plantel (jogos seguintes e site). Quem tem esse número no plantel
+  // e não fica nesta ficha com outro perde-o, mas só se a receção o confirmou (senão, 409 e nada muda).
   const novo = new Map(d.jogadores.filter((l) => l.numero !== null).map((l) => [l.id, l.numero as number]));
   const usados = new Set(novo.values());
   const numeros = plantelLinhas
     .map((p) => ({ id: p.id, antes: p.numero, depois: novo.has(p.id) ? novo.get(p.id)! : p.numero !== null && usados.has(p.numero) ? null : p.numero }))
     .filter((m) => m.antes !== m.depois)
     .sort((a, b) => a.id - b.id);
+  const perdem = numeros.filter((m) => m.depois === null);
+  const confirmadosNumeros = new Set(d.confirmar_numeros);
+  const porConfirmar = perdem.filter((m) => !confirmadosNumeros.has(m.id));
+  if (porConfirmar.length) {
+    return {
+      estado: 409,
+      corpo: {
+        erro: `${porConfirmar.map((m) => `O n.º ${m.antes}`).join(', ')} já ${porConfirmar.length === 1 ? 'é' : 'são'} de outro jogador no plantel: confirma para ele ficar sem número.`,
+        conflitos: porConfirmar.map((m) => ({ id: m.id, numero: m.antes })),
+      },
+      declaracoes: [],
+    };
+  }
   const declaracoesNumeros = numeros.length
     ? [
         env.DB.prepare(

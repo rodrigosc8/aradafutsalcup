@@ -49,7 +49,7 @@ beforeEach(async () => {
   const g = (await env.DB.prepare("SELECT id, casa_id, fora_id FROM jogos WHERE ref = 'G01' AND teste = 0").first<{ id: number; casa_id: number; fora_id: number }>())!;
   await env.DB.batch([
     ...Array.from({ length: 13 }, (_, i) =>
-      env.DB.prepare('INSERT INTO jogadores (ref, equipa_id, nome, numero) VALUES (?1, ?2, ?3, ?4)').bind(`RX${String(i).padStart(2, '0')}`, g.casa_id, `Jogador Casa ${i + 1}`, i + 1),
+      env.DB.prepare('INSERT INTO jogadores (ref, equipa_id, nome, numero) VALUES (?1, ?2, ?3, ?4)').bind(`RX${String(i).padStart(2, '0')}`, g.casa_id, `Jogador Casa ${i + 1}`, 61 + i),
     ),
     env.DB.prepare("INSERT INTO jogadores (ref, equipa_id, nome, numero) VALUES ('RY1', ?1, 'Adversário Um', 9)").bind(g.fora_id),
   ]);
@@ -153,7 +153,8 @@ describe('Receção: ficha, treinador, delegado e pessoas extra', () => {
     expect(((await r13.json()) as { erro: string }).erro).toMatch(/12 jogadores/);
     expect((await ficha([])).status).toBe(400);
 
-    const um = [linha(c.j[0], 7)];
+    // O c.j[0] já tem o 1 (da ficha de 12): sem tirar números a ninguém.
+    const um = [linha(c.j[0], 1)];
     expect((await ficha(um, { treinador: 'a'.repeat(80) })).status).toBe(201);
     expect((await ficha(um, { treinador: 'a'.repeat(81) })).status).toBe(400);
     expect((await ficha(um, { delegado: 'b'.repeat(81) })).status).toBe(400);
@@ -355,6 +356,10 @@ describe('Receção: jogos do dia', () => {
 });
 
 describe('Receção: o número da ficha passa a ser o do plantel', () => {
+  // Aqui o c.j[i] tem o n.º i + 1 no plantel (na preparação geral têm 61 e seguintes, para não chocarem).
+  beforeEach(async () => {
+    await env.DB.batch(c.j.map((id, i) => env.DB.prepare('UPDATE jogadores SET numero = ?1 WHERE id = ?2').bind(i + 1, id)));
+  });
   const plantel = async () =>
     Object.fromEntries(
       (await env.DB.prepare('SELECT id, numero FROM jogadores WHERE equipa_id = ?1').bind(c.casa).all<{ id: number; numero: number | null }>()).results.map((r) => [r.id, r.numero]),
@@ -363,7 +368,8 @@ describe('Receção: o número da ficha passa a ser o do plantel', () => {
   it('número novo ou mudado fica no plantel (jogos seguintes e site), com registo no histórico', async () => {
     // Antes: c.j[i] tem o n.º i + 1. O c.j[3] ainda não tem número no plantel (primeiro número).
     await env.DB.prepare('UPDATE jogadores SET numero = NULL WHERE id = ?1').bind(c.j[3]).run();
-    const r = await ficha([linha(c.j[0], 10, { capitao: true }), linha(c.j[1], 2), linha(c.j[2], null), linha(c.j[3], 44)]);
+    // O 10 é do c.j[9] no plantel (fora desta ficha): só com "Continuar" (confirmar_numeros).
+    const r = await ficha([linha(c.j[0], 10, { capitao: true }), linha(c.j[1], 2), linha(c.j[2], null), linha(c.j[3], 44)], { confirmar_numeros: [c.j[9]] });
     expect(r.status).toBe(201);
     const p = await plantel();
     expect(p[c.j[0]]).toBe(10); // mudou (era 1)
@@ -401,6 +407,37 @@ describe('Receção: o número da ficha passa a ser o do plantel', () => {
     // Guardar outra vez com os mesmos números: nada muda no plantel nem no histórico dos números.
     expect((await ficha([linha(c.j[0], 10, { capitao: true }), linha(c.j[1], 2), linha(c.j[2], null), linha(c.j[3], 44)])).status).toBe(201);
     expect(await auditoria('jogadores/numero')).toHaveLength(1);
+  });
+
+  it('número que já é de outro jogador no plantel: sem "Continuar", 409 e nada muda; com "Continuar", ele fica sem número', async () => {
+    const antes = await plantel();
+    // c.j[0] passa a usar o 5, que é do c.j[4] (fora da ficha). Sem confirmação: recusado.
+    const sem = await ficha([linha(c.j[0], 5), linha(c.j[1], 2)]);
+    expect(sem.status).toBe(409);
+    const corpo = await sem.json<{ erro: string; conflitos: { id: number; numero: number }[] }>();
+    expect(corpo.conflitos).toEqual([{ id: c.j[4], numero: 5 }]);
+    expect(corpo.erro).toMatch(/n\.º 5/);
+    expect(await plantel()).toEqual(antes);
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM fichas WHERE jogo_id = ?1').bind(c.jogo).first<{ n: number }>())!.n).toBe(0);
+    expect(await auditoria('jogadores/numero')).toHaveLength(0);
+    expect(await auditoria('rececao/guardar')).toHaveLength(0);
+    // Confirmar outro jogador não serve.
+    expect((await ficha([linha(c.j[0], 5), linha(c.j[1], 2)], { confirmar_numeros: [c.j[6]] })).status).toBe(409);
+    expect(await plantel()).toEqual(antes);
+    // "Continuar": guarda, o c.j[4] fica sem número, e fica no histórico.
+    const com = await ficha([linha(c.j[0], 5), linha(c.j[1], 2)], { confirmar_numeros: [c.j[4]] });
+    expect(com.status).toBe(201);
+    const p = await plantel();
+    expect(p[c.j[0]]).toBe(5);
+    expect(p[c.j[4]]).toBeNull();
+    const h = await auditoria('jogadores/numero');
+    expect(h).toHaveLength(1);
+    expect(JSON.parse(h[0].depois!).numeros).toEqual([
+      { id: c.j[0], numero: 5 },
+      { id: c.j[4], numero: null },
+    ]);
+    // Um jogador na ficha sem número, com o mesmo número no plantel, também conta (e também pede confirmação).
+    expect((await ficha([linha(c.j[0], 2), linha(c.j[1], null)])).status).toBe(409);
   });
 
   it('dois jogadores com o mesmo número na mesma ficha: recusado, nada fica gravado', async () => {

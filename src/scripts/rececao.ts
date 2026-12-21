@@ -94,6 +94,8 @@ interface CorpoGuardar {
   delegado: string | null;
   extras: number;
   confirmar_suspensos: number[];
+  /** Jogadores fora da ficha que perdem o número no plantel ("Continuar" no aviso). */
+  confirmar_numeros?: number[];
 }
 interface CorpoCheckin {
   jogo_id: number;
@@ -678,16 +680,48 @@ function guardar() {
   if (repetidos.length) return mostrarErro(`Dois jogadores não podem ter o mesmo número (${repetidos.join(', ')}). Muda um deles antes de guardar.`);
   const limpar = (t: string) => t.trim().replace(/\s+/g, ' ').slice(0, 80) || null;
   mostrarErro(null);
-  r.sujo = false;
-  juntar({
-    jogo_id: servidor.jogo.id,
-    equipa_id: equipaSel,
-    jogadores: linhas,
-    treinador: limpar(r.treinador),
-    delegado: limpar(r.delegado),
-    extras: r.extras,
-    confirmar_suspensos: [...r.confirmados].filter((x) => r.linhas.has(x)),
-  });
+  const equipa = equipaSel;
+  const jogo = servidor.jogo.id;
+  const enviar = (confirmar_numeros: number[]) => {
+    r.sujo = false;
+    juntar({
+      jogo_id: jogo,
+      equipa_id: equipa,
+      jogadores: linhas,
+      treinador: limpar(r.treinador),
+      delegado: limpar(r.delegado),
+      extras: r.extras,
+      confirmar_suspensos: [...r.confirmados].filter((x) => r.linhas.has(x)),
+      ...(confirmar_numeros.length ? { confirmar_numeros } : {}),
+    });
+  };
+  const conflitos = numerosDeOutros(equipa, linhas);
+  if (!conflitos.length) return enviar([]);
+  // O número já é de outro jogador no plantel (que não fica nesta ficha com outro): só com "Continuar".
+  const dlg = $<HTMLDialogElement>('[data-confirmar-numeros]');
+  $('[data-confirmar-numeros-texto]').replaceChildren(
+    ...conflitos.map((c) =>
+      Object.assign(document.createElement('li'), {
+        textContent: `O n.º ${c.numero} é do ${c.nome} no plantel. Se continuares, ele fica sem número.`,
+      }),
+    ),
+  );
+  aConfirmarNumeros = () => enviar(conflitos.map((c) => c.id));
+  dlg.showModal();
+}
+
+/** Guardar à espera de "Continuar" (aviso dos números já usados no plantel). */
+let aConfirmarNumeros: (() => void) | null = null;
+
+/** Jogadores da equipa que perdem o número no plantel se esta ficha for guardada. */
+function numerosDeOutros(equipa: number, linhas: Linha[]): { id: number; numero: number; nome: string }[] {
+  if (!servidor) return [];
+  const novos = new Map(linhas.filter((l) => l.numero !== null).map((l) => [l.id, l.numero as number]));
+  const usados = new Set(novos.values());
+  return servidor.jogadores
+    .filter((p) => p.equipa === equipa && p.numero !== null && usados.has(p.numero) && !novos.has(p.id))
+    .map((p) => ({ id: p.id, numero: p.numero as number, nome: p.nome }))
+    .sort((a, b) => a.numero - b.numero);
 }
 
 async function voltouSessao() {
@@ -721,6 +755,18 @@ async function iniciar() {
   $('[data-voltar]').addEventListener('click', () => void mostrarLista());
   $('[data-checkin]').addEventListener('click', fazerCheckin);
   $('[data-guardar]').addEventListener('click', guardar);
+  const dlg = $<HTMLDialogElement>('[data-confirmar-numeros]');
+  $('[data-confirmar-continuar]').addEventListener('click', () => {
+    const f = aConfirmarNumeros;
+    aConfirmarNumeros = null;
+    dlg.close();
+    f?.();
+  });
+  $('[data-confirmar-cancelar]').addEventListener('click', () => dlg.close());
+  // Fechar (Cancelar, Esc): nada é guardado; as alterações continuam por guardar.
+  dlg.addEventListener('close', () => {
+    aConfirmarNumeros = null;
+  });
   for (const [sel, campo] of [['[data-treinador]', 'treinador'], ['[data-delegado]', 'delegado']] as const) {
     $<HTMLInputElement>(sel).addEventListener('input', (e) => {
       if (equipaSel === null) return;

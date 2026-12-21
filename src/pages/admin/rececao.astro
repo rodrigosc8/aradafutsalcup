@@ -91,6 +91,15 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         <p class="aviso" data-erro role="alert" hidden></p>
       </section>
 
+      <dialog class="confirmar-numeros" data-confirmar-numeros aria-labelledby="t-confirmar-numeros">
+        <h2 id="t-confirmar-numeros">Número já usado no plantel</h2>
+        <ul data-confirmar-numeros-texto></ul>
+        <div class="botoes-confirmar">
+          <button type="button" class="botao secundario" data-confirmar-cancelar>Cancelar</button>
+          <button type="button" class="botao primario" data-confirmar-continuar>Continuar</button>
+        </div>
+      </dialog>
+
       <div class="rodape-fixo">
         <p class="estado-gravar" data-estado-gravar></p>
         <button type="button" class="botao primario" data-guardar>Guardar</button>
@@ -172,6 +181,34 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
     border-radius: 12px;
     background: #3a0d12;
     font-weight: 600;
+  }
+  .confirmar-numeros {
+    width: min(100% - 32px, 460px);
+    padding: 18px;
+    border: 2px solid var(--dourado);
+    border-radius: 16px;
+    background: #1f0d10;
+    color: inherit;
+  }
+  .confirmar-numeros::backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+  .confirmar-numeros h2 {
+    margin: 0 0 10px;
+    font-size: 1.1rem;
+  }
+  .confirmar-numeros ul {
+    margin: 0 0 16px;
+    padding-left: 18px;
+    line-height: 1.45;
+  }
+  .confirmar-numeros li + li {
+    margin-top: 8px;
+  }
+  .botoes-confirmar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
   .aviso.ok {
     border-color: var(--verde);
