@@ -12,8 +12,9 @@
 //   GET  /api/admin/auditoria?antes=ID    admin: registo de alterações (paginado)
 //   POST /api/admin/fase                  admin: muda a fase (com confirmação)
 //   POST /api/admin/previsualizacao       admin: "ver como" (cookie assinado) ou parar
-//   POST /api/admin/teste/carregar        admin, só em 'pre-sorteio'
-//   POST /api/admin/teste/apagar          admin, só em 'pre-sorteio'
+//   POST /api/admin/teste/carregar        admin: exemplo só em 'pre-sorteio'; jogo a fingir também em 'torneio'
+//                                         (nunca com um jogo real a decorrer)
+//   POST /api/admin/teste/apagar          admin, em qualquer fase
 //   GET  /api/admin/mesa[?jogo=ID]        mesa e admin: lista de jogos, ou o jogo com plantéis e acontecimentos
 //   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
@@ -334,15 +335,14 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
           esquecerFase();
           const antes = await faseAtual(env);
           if (fase === antes) return { estado: 200, corpo: { fase, mudou: false }, declaracoes: [] };
-          if (antes === 'pre-sorteio' && fase !== 'pre-sorteio') {
-            const t = await contarTeste(env);
-            if (t.total > 0) {
-              return {
-                estado: 409,
-                corpo: { erro: 'Há dados de teste carregados. Apaga-os antes de sair de "Antes do sorteio".' },
-                declaracoes: [],
-              };
-            }
+          // Com dados de teste carregados não se muda de fase (em nenhuma): apagam-se primeiro.
+          const t = await contarTeste(env);
+          if (t.total > 0) {
+            return {
+              estado: 409,
+              corpo: { erro: 'Há dados de teste carregados. Apaga-os antes de mudar de fase.' },
+              declaracoes: [],
+            };
           }
           esquecerFase();
           return {
@@ -391,12 +391,30 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
           const conjunto = d.conjunto ?? 'exemplo';
           esquecerFase();
           const fase = await faseAtual(env);
-          if (fase !== 'pre-sorteio') {
-            return {
-              estado: 409,
-              corpo: { erro: 'Os dados de teste só se carregam e apagam em "Antes do sorteio".' },
-              declaracoes: [],
-            };
+          if (carregar) {
+            const permitido = fase === 'pre-sorteio' || (conjunto === 'jogo' && fase === 'torneio');
+            if (!permitido) {
+              return {
+                estado: 409,
+                corpo: {
+                  erro:
+                    conjunto === 'jogo'
+                      ? 'O jogo a fingir só se carrega em "Antes do sorteio" ou em "Torneio".'
+                      : 'O exemplo completo só se carrega em "Antes do sorteio".',
+                },
+                declaracoes: [],
+              };
+            }
+            const real = await env.DB.prepare(
+              "SELECT ref FROM jogos WHERE teste = 0 AND estado IN ('a-decorrer', 'intervalo') LIMIT 1",
+            ).first<{ ref: string | null }>();
+            if (real) {
+              return {
+                estado: 409,
+                corpo: { erro: `Há um jogo real a decorrer (${real.ref ?? 'sem referência'}): os dados de teste carregam-se depois.` },
+                declaracoes: [],
+              };
+            }
           }
           const antes = await contarTeste(env);
           if (carregar && antes.total > 0) {

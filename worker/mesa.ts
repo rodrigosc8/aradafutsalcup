@@ -3,7 +3,7 @@ import { comNomesCurtos } from './nomes';
 //   sem ?jogo  lista dos jogos (com os de teste, marcados), para escolher
 //   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados), suspensos, fichas
 //              e a hora do check-in de cada equipa (aviso de tolerância, regulamento art. 8)
-// Os dados de teste só existem em "Antes do sorteio" (não se troca de fase com eles carregados).
+// Os dados de teste (exemplo em "Antes do sorteio"; jogo a fingir também em "Torneio") vêm primeiro, marcados.
 import { lerFichas, suspensosDoJogo } from './fichas';
 import { desempateDoJogo, lerRelogio } from './relogio';
 import { lerRececao, TOLERANCIA_MIN } from './rececao';

@@ -209,6 +209,10 @@ describe('Ficha de jogo', () => {
 });
 
 describe('Ficha de jogo nos dados de teste', () => {
+  // Os dados de teste não se carregam com um jogo real a decorrer: o G01 da preparação volta a "agendado".
+  beforeEach(async () => {
+    await env.DB.prepare("UPDATE jogos SET estado = 'agendado' WHERE id = ?1").bind(c.jogo).run();
+  });
   it('as fichas de teste contam nos dados de teste e apagam-se com eles', async () => {
     // Base sem os dados reais (só o esquema) para o jogo a fingir.
     expect((await escrever('/api/admin/teste/carregar', { conjunto: 'jogo' })).status).toBe(200);

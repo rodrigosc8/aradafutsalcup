@@ -43,7 +43,7 @@ export interface LinhaFicha {
 
 /**
  * Suspensos num jogo: jogadores com vermelho (direto ou 2.º amarelo, não anulado) no jogo anterior da
- * mesma equipa (o último que começou antes deste).
+ * mesma equipa (o último que começou antes deste). Jogos reais só contam para jogos reais (e os de teste para os de teste).
  */
 export async function suspensosDoJogo(env: Env, jogo: { id: number; inicio: string; casa: number | null; fora: number | null }): Promise<number[]> {
   const r = await env.DB.prepare(
@@ -53,6 +53,7 @@ export async function suspensosDoJogo(env: Env, jogo: { id: number; inicio: stri
        AND e.jogo_id IN (
          SELECT (SELECT p.id FROM jogos p
                  WHERE (p.casa_id = t.equipa OR p.fora_id = t.equipa) AND p.inicio < ?2 AND p.id <> ?1
+                   AND p.teste = (SELECT teste FROM jogos WHERE id = ?1)
                  ORDER BY p.inicio DESC LIMIT 1)
          FROM (SELECT ?3 AS equipa UNION ALL SELECT ?4) t)`,
   )

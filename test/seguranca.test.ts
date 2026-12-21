@@ -239,10 +239,11 @@ describe('Dados de teste', () => {
     expect((await escrever('/api/admin/fase', { fase: 'torneio', confirmar: 'torneio' })).status).toBe(200);
   });
 
-  it('só se carregam e apagam em "Antes do sorteio"', async () => {
+  it('fora de "Antes do sorteio" e de "Torneio" não se carregam; apagar funciona sempre', async () => {
     expect((await escrever('/api/admin/fase', { fase: 'terminado', confirmar: 'terminado' })).status).toBe(200);
     expect((await escrever('/api/admin/teste/carregar', {})).status).toBe(409);
-    expect((await escrever('/api/admin/teste/apagar', {})).status).toBe(409);
+    expect((await escrever('/api/admin/teste/carregar', { conjunto: 'jogo' })).status).toBe(409);
+    expect((await escrever('/api/admin/teste/apagar', {})).status).toBe(200);
     expect(await contar('equipas')).toBe(0);
   });
 
