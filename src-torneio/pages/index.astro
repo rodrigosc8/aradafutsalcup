@@ -62,7 +62,7 @@ import { torneio } from '../../src/data/torneio';
 
 <script>
   import { aoMudarLigacao, aoReceber, porId, type Dados, type Jogo } from '../scripts/dados';
-  import { aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir, marcarDireto, notaDireto } from '../scripts/ui';
+  import { ligarJogador, aDecorrer, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, hrefJogo, mostrarErro, nomeEquipa, nomeFinal, substituir, marcarDireto, notaDireto } from '../scripts/ui';
   import { desenharCartao } from '../scripts/cartao';
   import { linhasTaca } from '../scripts/taca';
 
@@ -173,7 +173,7 @@ import { torneio } from '../../src/data/torneio';
             nome.textContent = j.nome;
             const equipa = document.createElement('span');
             equipa.append(nomeEquipa(equipas.get(j.equipa), equipas.get(j.equipa)?.nome ?? ''), j.numero !== null ? ` · n.º ${j.numero}` : '');
-            quem.append(nome, equipa);
+            quem.append(ligarJogador(nome, j), equipa);
             const golos = document.createElement('span');
             golos.className = 'golos';
             golos.textContent = String(j.golos);

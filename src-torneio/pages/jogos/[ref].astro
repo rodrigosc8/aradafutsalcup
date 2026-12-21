@@ -122,7 +122,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, versaoDados, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
-  import { tituloGrupo, aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, formaRecente, hrefJogo, largarMinuto, marcarContagem, marcarMinuto, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
+  import { ligarJogador, tituloGrupo, aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, formaRecente, hrefJogo, largarMinuto, marcarContagem, marcarMinuto, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
   import { foto } from '../../scripts/fotos';
   import { forma, NOME_LETRA, proximoJogo } from '../../../worker/equipa-dados';
   import { desenharCartao } from '../../scripts/cartao';
@@ -218,7 +218,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     const textos = elemento('span', 'textos');
     const d = elemento('span', 'detalhe');
     d.append(detalhe);
-    textos.append(elemento('strong', '', nome), d);
+    textos.append(ligarJogador(elemento('strong', '', nome), p), d);
     li.append(foto(p, 44), textos);
     if (valor) li.append(valor);
     return li;
@@ -377,7 +377,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
                 const nome = document.createElement('span');
                 nome.textContent = p.nome;
                 nome.className = 'nome-jogador';
-                li.append(n, foto(p, 40), nome);
+                li.append(n, foto(p, 40), ligarJogador(nome, p));
                 if (p.golos) {
                   const g = elemento('span', 'golos-jogador', String(p.golos));
                   g.title = 'Golos no torneio';
@@ -430,7 +430,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
           if (p) li.querySelector('.cara')!.append(foto(p, 40));
           li.querySelector('.marca')!.className = `marca ${a.segundoAmarelo ? 'segundo-amarelo' : MARCA[a.tipo]}`;
           li.querySelector('.tipo')!.textContent = a.segundoAmarelo ? '2.º amarelo · expulsão' : TIPOS[a.tipo];
-          li.querySelector('.quem')!.textContent = quem(a, d, equipas);
+          const q = li.querySelector('.quem')!;
+          q.textContent = quem(a, d, equipas);
+          if (p) q.replaceChildren(ligarJogador(document.createTextNode(q.textContent), p));
           return [...separador, li];
         })
       : [Object.assign(document.createElement('li'), { className: 'vazio', textContent: 'Ainda sem golos nem cartões.' })];

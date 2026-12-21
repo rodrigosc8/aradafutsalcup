@@ -232,10 +232,20 @@ const { titulo, frase, description, atual, inicio = false, faixa = false, semDad
     gap: 4px;
   }
   /* Nome de equipa com link para a página dela: o mesmo aspeto do texto, sublinhado ao passar. */
-  :global(.ligacao-equipa) {
+  :global(.ligacao-equipa),
+  :global(.ligacao-jogador) {
     color: inherit;
     text-decoration: none;
   }
+  /* Cartão do plantel inteiro como link: mantém a coluna (foto, nome, números). */
+  :global(.jogador > .ligacao-jogador) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  :global(.ligacao-jogador:hover .nome-jogador),
+  :global(.ligacao-jogador:hover:not(:has(.nome-jogador))),
   :global(.ligacao-equipa:hover) {
     text-decoration: underline;
     text-underline-offset: 3px;

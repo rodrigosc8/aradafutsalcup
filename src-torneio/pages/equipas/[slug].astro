@@ -55,7 +55,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
-  import { tituloGrupo, aDecorrer, formaRecente, marcarContagem, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
+  import { ligarJogador, tituloGrupo, aDecorrer, formaRecente, marcarContagem, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
 
   import { linhasTaca } from '../../scripts/taca';
   import { foto } from '../../scripts/fotos';
@@ -229,7 +229,11 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     dado(j.golos, 'golo', 'golos');
     dado(j.amarelos, 'cartão amarelo', 'cartões amarelos', 'quadrado-cartao');
     dado(j.vermelhos, 'cartão vermelho', 'cartões vermelhos', 'quadrado-cartao vermelho');
-    li.append(caixa, elemento('strong', 'nome-jogador', j.nome), dados);
+    // O nome já está no link: a foto fica sem texto alternativo (não se repete no leitor de ecrã).
+    caixa.querySelector('img')?.setAttribute('alt', '');
+    const ligacao = ligarJogador(document.createDocumentFragment(), j);
+    ligacao.append(caixa, elemento('strong', 'nome-jogador', j.nome), dados);
+    li.append(ligacao);
     return li;
   }
 

@@ -57,7 +57,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa } from '../../scripts/dados';
-  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
+  import { ligarJogador, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
   import { foto } from '../../scripts/fotos';
   import { formaNoGrupo, jogosDoGrupo, jornadas, letraDeCaminho, numerosGrupo, selos } from '../../../worker/grupo-dados';
 
@@ -219,7 +219,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         const nome = el('strong', 'nome-jogador', j.nome);
         const equipa = el('span');
         equipa.append(nomeEquipa(equipas.get(j.equipa)), j.numero !== null ? ` · n.º ${j.numero}` : '');
-        quem.append(nome, equipa);
+        quem.append(ligarJogador(nome, j), equipa);
         const golos = el('span', 'golos', String(j.golos));
         golos.setAttribute('aria-label', `${j.golos} golo${j.golos > 1 ? 's' : ''}`);
         li.append(foto(j, 48, 'foto-marcador'), quem, golos);

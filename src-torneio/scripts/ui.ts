@@ -1,5 +1,6 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
 import { enderecoGrupo } from '../../worker/grupo-dados';
+import { enderecoJogador } from '../../worker/jogador-dados';
 import { minutoMostrado } from '../../worker/relogio-base';
 import { enderecoEquipa, enderecoJogo } from '../../worker/enderecos';
 import { NOME_LETRA, type Letra } from '../../worker/equipa-dados';
@@ -69,6 +70,16 @@ export const hrefJogo = (j: Pick<Jogo, 'id' | 'ref'>) => (j.ref ? enderecoJogo(j
 export const hrefEquipa = (e: Pick<Equipa, 'slug'> | undefined) => (e?.slug ? enderecoEquipa(e.slug) : null);
 
 /** Título com "Grupo X" a ligar à página do grupo (ex.: "Classificação do " + link). */
+/** Liga um nome de jogador à sua página (/jogadores/<id>); sem jogador, devolve o próprio nome. */
+export function ligarJogador<T extends Node>(nome: T, p: { id: number } | undefined): T | HTMLAnchorElement {
+  if (!p) return nome;
+  const a = document.createElement('a');
+  a.className = 'ligacao-jogador';
+  a.href = enderecoJogador(p.id);
+  a.append(nome);
+  return a;
+}
+
 export function tituloGrupo(el: Element | null, grupo: string, antes = '') {
   if (!el) return;
   const a = document.createElement('a');
