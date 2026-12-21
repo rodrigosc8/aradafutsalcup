@@ -126,6 +126,27 @@ describe('Rota /jogadores/<id>', () => {
     expect(d.suspensoProximo).toBe(proximo!.n > 0);
   });
 
+  it('jogos sem ficha com golo ou cartão também contam (com semFicha); só ficha sem golos também', async () => {
+    const p = await umJogador();
+    const outro = (await env.DB.prepare('SELECT id FROM jogos WHERE (casa_id = ?1 OR fora_id = ?1) AND teste = 0 AND id <> ?2 ORDER BY inicio LIMIT 1')
+      .bind(p.equipa, p.jogo)
+      .first<{ id: number }>())!;
+    // Ficha no 1.º jogo, sem golos; golo no outro jogo, sem ficha (antes do check-in).
+    await env.DB.prepare("INSERT INTO fichas (jogo_id, equipa_id, jogador_id, numero, criado_em, criado_por) VALUES (?1, ?2, ?3, 9, 'x', 'mesa')")
+      .bind(p.jogo, p.equipa, p.id)
+      .run();
+    await env.DB.prepare("INSERT INTO eventos (jogo_id, tipo, equipa_id, jogador_id, minuto, criado_em, criado_por) VALUES (?1, 'golo', ?2, ?3, 5, 'x', 'mesa')")
+      .bind(outro.id, p.equipa, p.id)
+      .run();
+    await limparCache(p.id);
+    const d = (await (await pedir(`/api/jogador/${p.id}`)).json()) as DadosJogador;
+    expect(d.jogos).toEqual([
+      { jogo: p.jogo, numero: 9 },
+      { jogo: outro.id, numero: null, semFicha: true },
+    ]);
+    expect(totaisJogador(d)).toMatchObject({ jogos: 2, golos: 1 });
+  });
+
   it('não expõe o nome completo, posição de outra pessoa nem dados da receção', async () => {
     const p = await umJogador();
     await limparCache(p.id);

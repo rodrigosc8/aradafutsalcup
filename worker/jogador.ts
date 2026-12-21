@@ -26,8 +26,13 @@ export async function lerJogador(env: Env, dados: DadosTorneio, id: number): Pro
     env.DB.prepare('SELECT DISTINCT jogo_id AS jogo FROM fichas WHERE equipa_id = ?1').bind(p.equipa),
   ]);
   const inicio = new Map(dados.jogos.map((j) => [j.id, j.inicio]));
-  const jogos = (fi.results as { jogo: number; numero: number | null }[])
-    .filter((f) => visiveis.has(f.jogo))
+  const fichas: DadosJogador['jogos'] = (fi.results as { jogo: number; numero: number | null }[]).filter((f) => visiveis.has(f.jogo));
+  const naFicha = new Set(fichas.map((f) => f.jogo));
+  // Jogos sem ficha (antes do check-in) em que teve golo ou cartão também contam.
+  const semFicha = [...new Set((ev.results as { jogo: number }[]).map((e) => e.jogo))]
+    .filter((j) => visiveis.has(j) && !naFicha.has(j))
+    .map((jogo) => ({ jogo, numero: null, semFicha: true as const }));
+  const jogos = [...fichas, ...semFicha]
     .sort((a, b) => (inicio.get(a.jogo) ?? '').localeCompare(inicio.get(b.jogo) ?? '') || a.jogo - b.jogo);
   const acontecimentos = (ev.results as { jogo: number; tipo: AcontecimentoJogador['tipo']; minuto: number | null; s: number }[])
     .filter((e) => visiveis.has(e.jogo))

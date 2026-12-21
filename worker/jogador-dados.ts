@@ -18,8 +18,8 @@ export interface DadosJogador {
   suspensoProximo: boolean;
   /** Jogos da equipa com ficha de jogo (0: as presenças ainda não contam). */
   fichasEquipa: number;
-  /** Jogos em que esteve na ficha, com o número desse jogo. */
-  jogos: { jogo: number; numero: number | null }[];
+  /** Jogos em que esteve na ficha ou teve golo/cartão (os sem ficha com `semFicha`), por ordem. */
+  jogos: { jogo: number; numero: number | null; semFicha?: true }[];
   acontecimentos: AcontecimentoJogador[];
 }
 

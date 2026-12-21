@@ -2,7 +2,7 @@
 // Página de um jogador (/jogadores/<id>, sem o nome no endereço; noindex). Um modelo para todos: o
 // Worker confirma que o jogador é público (senão 404) e põe o título e as meta (nome curto e equipa).
 // Dados: /api/torneio (nome curto, número, foto, equipa) e /api/jogador/<id> (posição, suspensão,
-// fichas e golos/cartões com minutos). Só aparecem os jogos em que esteve na ficha de jogo.
+// fichas e golos/cartões com minutos). Jogos: os da ficha e os sem ficha com golo ou cartão.
 import Torneio from '../../layouts/Torneio.astro';
 import PilulaLink from '../../../src/components/PilulaLink.astro';
 
@@ -18,7 +18,7 @@ export function getStaticPaths() {
   </div>
 
   <dl class="numeros" data-numeros aria-label="Números do jogador">
-    <div><dt>Jogos na ficha</dt><dd data-n="jogos">–</dd></div>
+    <div><dt>Jogos</dt><dd data-n="jogos">–</dd></div>
     <div><dt>Golos</dt><dd data-n="golos">–</dd></div>
     <div><dt>Amarelos</dt><dd data-n="amarelos">–</dd></div>
     <div><dt>Vermelhos</dt><dd data-n="vermelhos">–</dd></div>
@@ -103,16 +103,10 @@ export function getStaticPaths() {
     const t = totaisJogador(extra);
     for (const k of ['jogos', 'golos', 'amarelos', 'vermelhos'] as const) document.querySelector(`[data-n="${k}"]`)!.textContent = String(t[k]);
 
-    // Golos ou cartões em jogos sem ficha (antes do check-in): contam nos totais, mas não aparecem na lista.
-    const naFicha = new Set(extra.jogos.map((f) => f.jogo));
-    const foraDaLista = extra.acontecimentos.some((a) => !naFicha.has(a.jogo));
-    const notas = [
-      extra.fichasEquipa === 0 ? 'As presenças contam a partir do check-in.' : !extra.jogos.length ? 'Ainda não esteve em nenhuma ficha de jogo.' : '',
-      foraDaLista ? 'Os golos e cartões de cima incluem jogos sem ficha de jogo.' : '',
-    ].filter(Boolean);
     const nota = document.querySelector<HTMLElement>('[data-nota]')!;
-    nota.hidden = !notas.length;
-    nota.textContent = notas.join(' ');
+    const textoNota = extra.fichasEquipa === 0 ? 'As presenças contam a partir do check-in.' : !extra.jogos.length ? 'Ainda não esteve em nenhum jogo.' : '';
+    nota.hidden = !textoNota;
+    nota.textContent = textoNota;
 
     const jogos = porId(d.jogos);
     lista.removeAttribute('aria-busy');
@@ -126,6 +120,7 @@ export function getStaticPaths() {
         const a = el('a');
         a.href = hrefJogo(j);
         const quando = el('span', 'quando', diaCurto(j.inicio));
+        if (f.semFicha) quando.append(el('span', 'sem-ficha', 'sem ficha'));
         const contra = el('span', 'contra');
         const advE = adv !== null ? equipas.get(adv) : undefined;
         contra.append(el('span', 'vs', 'vs '), el('strong', '', advE?.nome ?? '?'));
@@ -180,14 +175,13 @@ export function getStaticPaths() {
     min-width: 96px;
     min-height: 96px;
   }
-  /* Por cima do fundo da foto (como o selo "Melhor marcador" do plantel): aparece sem empurrar a página. */
+  /* Ao lado da foto, alinhado com o fundo dela: nunca tapa o nome e não empurra a página quando aparece. */
   .foto-topo {
-    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
   }
   .suspenso {
-    position: absolute;
-    bottom: 6px;
-    left: 0;
     margin: 0;
     white-space: nowrap;
     padding: 4px 10px;
@@ -279,6 +273,12 @@ export function getStaticPaths() {
   .jogos-jogador :global(.quando) {
     grid-area: quando;
     font-size: 13px;
+    color: var(--texto-2);
+  }
+  .jogos-jogador :global(.sem-ficha) {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
     color: var(--texto-2);
   }
   .jogos-jogador :global(.contra) {
