@@ -370,6 +370,27 @@ O sorteio já foi feito, por isso a prioridade passa para o site do torneio e pa
 
 **Segunda, 21:** primeiro jogo, às 19h30.
 
+**Ponto da situação — segunda, 21/12, 18:20**
+
+Em produção (todos os pushes antes das 18:30; depois disso nada até ao fim dos jogos de hoje):
+
+- 15:57 — Fase 1: Taça da Cerveja passa a Taça do Bar (`/taca-da-cerveja` com 301), páginas Contactos, Patrocinar, Privacidade e Acessibilidade na fase torneio, relógio da mesa ao segundo e "Acertar tempo".
+- 16:06 — Bloco 1: o aviso de tolerância desaparece na mesa quando o jogo começa (receção igual).
+- 16:41 — Bloco 2: páginas dos grupos (`/grupos/a`, `/b`, `/c`), com jogos por dia ("J1" em cada jogo), números com o jogo a decorrer (golos e cartões contam da mesma maneira; nota "Inclui o jogo a decorrer.") e cartões por jogo no `/api/torneio`.
+- 17:56 — Bloco 3: páginas dos jogadores (`/jogadores/<id>`, noindex, só nome curto) e `/api/jogador/<id>`; links a partir do plantel, ficha, cronologia e marcadores.
+- 18:14 — Ajuste do bloco 3: "Jogos" conta os jogos com ficha ou com golo/cartão (os sem ficha com a etiqueta "sem ficha"); selo "Suspenso no próximo jogo" ao lado da foto, sem tapar o nome.
+
+Verificado em cada push: produção com 0 dados de teste e nenhum jogo a decorrer; 218 testes; tipos e build; capturas a 390 e 1440 sem erros de consola nem de CSP; Lighthouse em telemóvel; verificação do costume em produção ("TUDO BEM"). A procura de links partidos passou na versão local (0 partidos); a de produção ficou interrompida a pedido do Rodrigo.
+
+Eliminatórias: os 8 jogos publicados às 10:31 aparecem bem em `/grupos` e `/jogos` (o quadro vazio era só da cópia local da D1).
+
+Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
+
+- [ ] Confirmar o nome do #23 (id 93): Nelson da Silva ou "Nelson Pinto".
+- [ ] O `regulamento.pdf` ainda diz "Taça da Cerveja".
+- [ ] Procura de links partidos em produção (as páginas dos jogadores incluídas).
+- [ ] "Ver como" e formação da mesa e do bar: ver as tarefas acima.
+
 ## Prioridades
 
 Se o tempo apertar, corta-se de baixo para cima. As do grupo "Tem de ter" são as que tornam o torneio possível no site.
