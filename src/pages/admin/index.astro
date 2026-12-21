@@ -36,6 +36,11 @@ const fases = [
 
     <noscript><p class="aviso">Ativa o JavaScript para usar o admin.</p></noscript>
     <p class="aviso" data-aviso role="alert" hidden></p>
+    <p class="aviso teste" data-aviso-teste role="status" hidden>
+      <strong>Há dados de teste carregados</strong> (<span data-aviso-teste-contagem></span>). Só aparecem na
+      pré-visualização, na receção, na mesa e no bar, marcados "TESTE". Apaga-os no fim do ensaio:{' '}
+      <a href="#t-teste">Dados de teste</a>.
+    </p>
 
     <section class="cartao" data-bar hidden aria-labelledby="t-bar">
       <h2 id="t-bar">Bar · Taça da Cerveja</h2>
@@ -73,7 +78,7 @@ const fases = [
         }
       </fieldset>
       <p class="nota" data-nota-teste hidden>
-        Há dados de teste carregados: apaga-os antes de sair de "Antes do sorteio".
+        Há dados de teste carregados: apaga-os antes de mudar de fase.
       </p>
       <button type="button" class="botao primario" data-mudar-fase disabled>Mudar fase</button>
       <div class="confirmar" data-confirmar-fase hidden>
@@ -104,9 +109,10 @@ const fases = [
     <section class="cartao" data-so-admin hidden aria-labelledby="t-teste">
       <h2 id="t-teste">Dados de teste</h2>
       <p class="nota">
-        Equipas, jogadores e jogos inventados, para rever o site em pré-visualização. Só funcionam em "Antes do
-        sorteio" e ficam marcados como teste. O jogo a fingir (2 equipas, 1 jogo daqui a 5 minutos) serve para
-        experimentar a mesa do jogo.
+        Equipas, jogadores e jogos inventados, marcados como teste: nunca aparecem no site público, só na
+        pré-visualização. O jogo a fingir (2 equipas, 1 jogo daqui a 5 minutos) serve para ensaiar a receção, a mesa
+        e o bar; carrega-se em "Antes do sorteio" e em "Torneio", mas não com um jogo real a decorrer. O exemplo
+        completo só em "Antes do sorteio".
       </p>
       <p class="agora" data-teste-contagem>…</p>
       <div class="botoes">
@@ -315,6 +321,15 @@ const fases = [
     background: #fbe9e7;
     border: 1px solid #e3a59b;
     color: #6d1a12;
+  }
+  .aviso.teste {
+    background: #fff4d6;
+    border-color: #e0b44a;
+    color: #5a3d00;
+  }
+  .aviso.teste a {
+    color: inherit;
+    font-weight: 700;
   }
   .aviso.ok {
     background: #e8f3ea;

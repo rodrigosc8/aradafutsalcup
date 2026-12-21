@@ -297,7 +297,7 @@ async function desenharLista() {
   const filhos: HTMLElement[] = d.jogos.map((j) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'jogo';
+    b.className = j.teste ? 'jogo teste' : 'jogo';
     const topo = document.createElement('span');
     topo.className = 'jogo-topo';
     const h = document.createElement('span');
@@ -341,7 +341,14 @@ async function desenharLista() {
     b.addEventListener('click', () => void abrirJogo(j.id));
     return b;
   });
-  if (!filhos.length) {
+  // Jogos a fingir (dados de teste) à parte, por cima dos jogos reais do dia.
+  const titulo = (t: string) => Object.assign(document.createElement('h2'), { className: 'separador-jogos', textContent: t });
+  const nTeste = d.jogos.filter((j) => j.teste).length;
+  if (nTeste) {
+    filhos.splice(nTeste, 0, titulo('Jogos reais'));
+    filhos.unshift(titulo('Jogos a fingir (teste)'));
+  }
+  if (filhos.length === nTeste + (nTeste ? 2 : 0)) {
     const p = document.createElement('p');
     p.className = 'vazio';
     p.textContent = 'Não há jogos neste dia.';

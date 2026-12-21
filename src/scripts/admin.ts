@@ -18,7 +18,7 @@ interface Painel {
   fase: Fase;
   previsualizacao: Fase | null;
   previsualizacaoDisponivel: boolean;
-  teste: { equipas: number; jogadores: number; jogos: number; eventos: number; total: number };
+  teste: { equipas: number; jogadores: number; jogos: number; eventos: number; cervejas: number; fichas: number; rececao: number; total: number };
   auditoria: LinhaRegisto[];
 }
 
@@ -177,19 +177,30 @@ function mostrar(p: Painel) {
   const comTeste = p.teste.total > 0;
   $$<HTMLInputElement>('input[name="fase"]').forEach((r) => {
     r.checked = r.value === (faseEscolhida ?? p.fase);
-    r.disabled = r.value === p.fase || (comTeste && p.fase === 'pre-sorteio');
+    r.disabled = r.value === p.fase || comTeste;
   });
-  $('[data-nota-teste]').hidden = !(comTeste && p.fase === 'pre-sorteio');
+  $('[data-nota-teste]').hidden = !comTeste;
   $<HTMLButtonElement>('[data-mudar-fase]').disabled = !faseEscolhida || faseEscolhida === p.fase;
 
   const t = p.teste;
-  $('[data-teste-contagem]').textContent = comTeste
-    ? `Carregados: ${t.equipas} equipas, ${t.jogadores} jogadores, ${t.jogos} jogos, ${t.eventos} golos.`
-    : 'Não há dados de teste carregados.';
-  const podeTeste = p.fase === 'pre-sorteio';
-  $<HTMLButtonElement>('[data-teste-carregar]').disabled = !podeTeste || comTeste;
-  $<HTMLButtonElement>('[data-teste-jogo]').disabled = !podeTeste || comTeste;
-  $<HTMLButtonElement>('[data-teste-apagar]').disabled = !podeTeste || !comTeste;
+  const pl = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+  const contagem = [
+    pl(t.equipas, 'equipa', 'equipas'),
+    pl(t.jogadores, 'jogador', 'jogadores'),
+    pl(t.jogos, 'jogo', 'jogos'),
+    pl(t.eventos, 'acontecimento', 'acontecimentos'),
+    pl(t.fichas, 'linha de ficha', 'linhas de ficha'),
+    pl(t.rececao, 'check-in', 'check-ins'),
+    pl(t.cervejas, 'registo de cervejas', 'registos de cervejas'),
+  ].join(', ');
+  $('[data-teste-contagem]').textContent = comTeste ? `Carregados: ${contagem}.` : 'Não há dados de teste carregados.';
+  $('[data-aviso-teste]').hidden = !comTeste;
+  $('[data-aviso-teste-contagem]').textContent = contagem;
+  // O exemplo completo só em "Antes do sorteio"; o jogo a fingir também em "Torneio" (o servidor recusa
+  // se houver um jogo real a decorrer). Apagar, sempre.
+  $<HTMLButtonElement>('[data-teste-carregar]').disabled = p.fase !== 'pre-sorteio' || comTeste;
+  $<HTMLButtonElement>('[data-teste-jogo]').disabled = !(p.fase === 'pre-sorteio' || p.fase === 'torneio') || comTeste;
+  $<HTMLButtonElement>('[data-teste-apagar]').disabled = !comTeste;
   mostrarRegisto(p.auditoria, false);
 }
 
