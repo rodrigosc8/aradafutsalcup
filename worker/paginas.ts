@@ -13,14 +13,15 @@ import { minutosDoJogo, torneio } from '../src/data/torneio';
 import { caminhoJogo, enderecoEquipa, enderecoJogo, RE_JOGO, slugValido } from './enderecos';
 import { nomeJogo } from './eliminatorias';
 import { enderecoGrupo, letraDeCaminho } from './grupo-dados';
+import { enderecoJogador, RE_ID_JOGADOR } from './jogador-dados';
 import { faseDoJogo, partesLisboa, quandoCurto, semHora } from './textos-jogo';
 import { lerTorneioCompleto, type DadosTorneio, type EquipaPublica, type JogoPublico } from './torneio';
 import type { Env, Fase } from './tipos';
 
 const ORIGEM = 'https://aradafutsalcup.pt';
-const MODELOS = { equipa: '/v/torneio/equipas/modelo/', jogo: '/v/torneio/jogos/modelo/', grupo: '/v/torneio/grupos/modelo/' } as const;
+const MODELOS = { equipa: '/v/torneio/equipas/modelo/', jogo: '/v/torneio/jogos/modelo/', grupo: '/v/torneio/grupos/modelo/', jogador: '/v/torneio/jogadores/modelo/' } as const;
 
-export type Rota = { tipo: 'equipa'; chave: string } | { tipo: 'jogo'; chave: string } | { tipo: 'grupo'; chave: string };
+export type Rota = { tipo: 'equipa'; chave: string } | { tipo: 'jogo'; chave: string } | { tipo: 'grupo'; chave: string } | { tipo: 'jogador'; chave: string };
 
 /**
  * /equipas/<x> ou /jogos/<x> (com ou sem barra final). Devolve a rota se o formato for válido,
@@ -28,10 +29,11 @@ export type Rota = { tipo: 'equipa'; chave: string } | { tipo: 'jogo'; chave: st
  * O caminho chega como veio no pedido (codificado): "%", maiúsculas, pontos ou barras a mais não passam.
  */
 export function rotaDinamica(pathname: string): Rota | 'invalida' | null {
-  const m = /^\/(equipas|jogos|grupos)\/(.+)$/.exec(pathname);
+  const m = /^\/(equipas|jogos|grupos|jogadores)\/(.+)$/.exec(pathname);
   if (!m) return null;
   const chave = m[2].endsWith('/') ? m[2].slice(0, -1) : m[2];
   if (m[1] === 'equipas') return slugValido(chave) ? { tipo: 'equipa', chave } : 'invalida';
+  if (m[1] === 'jogadores') return RE_ID_JOGADOR.test(chave) ? { tipo: 'jogador', chave } : 'invalida';
   if (m[1] === 'grupos') return letraDeCaminho(chave) ? { tipo: 'grupo', chave } : 'invalida';
   return RE_JOGO.test(chave) ? { tipo: 'jogo', chave } : 'invalida';
 }
@@ -88,6 +90,15 @@ export function textosEquipa(d: DadosTorneio, e: EquipaPublica): { titulo: strin
   return { titulo: `${e.nome} · ${torneio.nome}`, descricao: partes.join(' · ') };
 }
 
+/** Só o nome curto e a equipa (nunca o nome completo). */
+export function textosJogador(d: DadosTorneio, p: DadosTorneio['jogadores'][number]): { titulo: string; descricao: string } {
+  const e = d.equipas.find((x) => x.id === p.equipa);
+  return {
+    titulo: `${p.nome}${e ? ` · ${e.nome}` : ''} · ${torneio.nome}`,
+    descricao: `${p.nome}${e ? ` (${e.nome})` : ''}: jogos, golos e cartões no torneio.`,
+  };
+}
+
 export function textosGrupo(d: DadosTorneio, grupo: string): { titulo: string; descricao: string } {
   const nomes = d.equipas.filter((e) => e.grupo === grupo).map((e) => e.nome).sort((a, b) => a.localeCompare(b, 'pt'));
   const lista = nomes.join(', ').replace(/, ([^,]*)$/, ' e $1');
@@ -117,7 +128,14 @@ export async function naoExiste(pedido: Request, env: Env, fase: Fase = 'pre-sor
 export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionContext, fase: Fase, previsualizacao: boolean, rota: Rota | 'invalida'): Promise<Response> {
   if (fase === 'pre-sorteio' || rota === 'invalida') return naoExiste(pedido, env, fase);
   const url = new URL(pedido.url);
-  const endereco = rota.tipo === 'equipa' ? enderecoEquipa(rota.chave) : rota.tipo === 'grupo' ? enderecoGrupo(rota.chave) : enderecoJogo(rota.chave);
+  const endereco =
+    rota.tipo === 'equipa'
+      ? enderecoEquipa(rota.chave)
+      : rota.tipo === 'grupo'
+        ? enderecoGrupo(rota.chave)
+        : rota.tipo === 'jogador'
+          ? enderecoJogador(rota.chave)
+          : enderecoJogo(rota.chave);
   // A chave da cache é o endereço canónico (sem barra final nem parâmetros).
   const chaveCache = new Request(new URL(endereco, url.origin).toString(), { method: 'GET' });
   if (!previsualizacao) {
@@ -131,6 +149,10 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
     const e = encontrarEquipa(lidos.dados, rota.chave);
     if (!e) return naoExiste(pedido, env, fase);
     textos = textosEquipa(lidos.dados, e);
+  } else if (rota.tipo === 'jogador') {
+    const p = lidos.dados.jogadores.find((x) => x.id === Number(rota.chave));
+    if (!p) return naoExiste(pedido, env, fase);
+    textos = textosJogador(lidos.dados, p);
   } else if (rota.tipo === 'grupo') {
     const g = lidos.dados.grupos.find((x) => x.grupo === letraDeCaminho(rota.chave));
     if (!g) return naoExiste(pedido, env, fase);
