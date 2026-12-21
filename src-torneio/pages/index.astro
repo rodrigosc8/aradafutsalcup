@@ -121,7 +121,7 @@ import { torneio } from '../../src/data/torneio';
       d.grupos.map((g) => {
         const c = clonar<HTMLElement>('modelo-cartao-grupo');
         const a = c.querySelector('h3 a')!;
-        a.setAttribute('href', `/grupos#grupo-${g.grupo.toLowerCase()}`);
+        a.setAttribute('href', `/grupos/${g.grupo.toLowerCase()}`);
         // "Grupo X" é o primeiro texto do link (a seguir vem o texto só para leitores de ecrã).
         const t = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
         if (t) t.textContent = `Grupo ${g.grupo}`;

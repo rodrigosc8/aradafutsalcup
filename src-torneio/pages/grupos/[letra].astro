@@ -1,0 +1,607 @@
+---
+// Página de um grupo (/grupos/<letra>). Um só modelo para todos, como as equipas e os jogos: o Worker
+// confirma que o grupo existe (senão 404), põe o título e as meta de partilha e serve-o; o resto vem
+// de /api/torneio e atualiza em direto. Pela ordem do telemóvel: classificação (com setas em direto,
+// selos Apurado/Eliminado só quando é certo e a forma), jogos por jornada, marcadores e números.
+import Torneio from '../../layouts/Torneio.astro';
+import LinhaJogo from '../../../src/components/LinhaJogo.astro';
+import TabelaGrupo from '../../../src/components/TabelaGrupo.astro';
+import PilulaLink from '../../../src/components/PilulaLink.astro';
+import EmblemaEquipa from '../../../src/components/EmblemaEquipa.astro';
+
+export function getStaticPaths() {
+  return [{ params: { letra: 'modelo' } }];
+}
+const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitorias: 0, empates: 0, derrotas: 0, golosMarcados: 0, golosSofridos: 0, pontos: 0 }];
+---
+
+<Torneio titulo="Grupo" frase=" " atual="grupos">
+  <ul class="equipas-grupo" data-equipas aria-label="Equipas do grupo"></ul>
+
+  <div class="grelha">
+    <section class="bloco classificacao" aria-labelledby="titulo-classificacao">
+      <h2 class="titulo-seccao" id="titulo-classificacao">Classificação</h2>
+      <div class="tabela" data-tabela aria-busy="true"><div class="esqueleto"></div></div>
+      <ul class="legenda" data-legenda>
+        <li><span class="ponto apurado" aria-hidden="true"></span><span data-legenda-apurados>Apurados</span></li>
+        <li data-legenda-rep-item><span class="ponto pode-passar" aria-hidden="true"></span><span data-legenda-repescagem></span></li>
+        <li data-legenda-selos><span class="selo apurado">Apurado</span><span class="selo eliminado">Eliminado</span> só quando já é certo pelos pontos</li>
+      </ul>
+      <h3 class="subtitulo">Forma</h3>
+      <ul class="formas" data-formas aria-busy="true"></ul>
+    </section>
+
+    <section class="bloco jogos" aria-labelledby="titulo-jogos">
+      <h2 class="titulo-seccao" id="titulo-jogos">Jogos</h2>
+      <div data-jornadas aria-busy="true"></div>
+    </section>
+
+    <section class="bloco marcadores" aria-labelledby="titulo-marcadores">
+      <h2 class="titulo-seccao" id="titulo-marcadores">Marcadores</h2>
+      <ol class="lista-marcadores" data-marcadores aria-busy="true"></ol>
+    </section>
+
+    <section class="bloco numeros-bloco" aria-labelledby="titulo-numeros">
+      <h2 class="titulo-seccao" id="titulo-numeros">Números</h2>
+      <dl class="numeros" data-numeros></dl>
+    </section>
+  </div>
+
+  <p class="voltar"><PilulaLink href="/grupos">Todos os grupos</PilulaLink></p>
+
+  <template id="modelo-emblema"><EmblemaEquipa sigla="" neutro tamanho={40} anel={0} /></template>
+  <template id="modelo-grupo"><TabelaGrupo grupo="X" linhas={modelo} apurados={0} /></template>
+  <template id="modelo-jogo"><li><LinhaJogo hora="00:00" casa="—" fora="—" href="/jogos" etiqueta="J1" emblemaCasa={{ sigla: '', cor: 'var(--linha)' }} emblemaFora={{ sigla: '', cor: 'var(--linha)' }} /></li></template>
+</Torneio>
+
+<script>
+  import { aoReceber, porId, type Dados, type Equipa } from '../../scripts/dados';
+  import { caberNome, caberNomesAoRedimensionar, clonar, diaLongo, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
+  import { foto } from '../../scripts/fotos';
+  import { formaNoGrupo, jornadas, letraDeCaminho, numerosGrupo, selos } from '../../../worker/grupo-dados';
+
+  const letra = letraDeCaminho(location.pathname.split('/')[2]?.replace(/\/$/, '') ?? '') ?? '?';
+  const titulo = document.querySelector('[data-titulo]')!;
+  const frase = document.querySelector('[data-frase]')!;
+  titulo.textContent = `Grupo ${letra}`;
+  const caixaTabela = document.querySelector<HTMLElement>('[data-tabela]')!;
+
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', texto = '') => {
+    const e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto) e.textContent = texto;
+    return e;
+  };
+  const lista = (xs: string[]) => xs.join(', ').replace(/, ([^,]*)$/, ' e $1');
+  const PARA_A_FASE: Record<string, string> = { oitavos: 'os oitavos', quartos: 'os quartos', meias: 'as meias-finais', final: 'a final' };
+
+  function desenharTopo(d: Dados, equipas: Equipa[]) {
+    const j = jornadas(d.jogos, letra);
+    const partes = [`${equipas.length} equipas`];
+    if (j.lista.length) partes.push(`${j.jogadas} ${j.jogadas === 1 ? 'jornada jogada' : 'jornadas jogadas'}`, `${j.porJogar} por jogar`);
+    frase.textContent = partes.join(' · ');
+    document.querySelector('[data-equipas]')!.replaceChildren(
+      ...equipas.map((e) => {
+        const li = el('li');
+        const a = el('a');
+        a.href = hrefEquipa(e) ?? '/equipas';
+        const em = clonar<HTMLElement>('modelo-emblema');
+        emblema(em.classList.contains('emblema') ? em : em.querySelector('.emblema'), e, 40);
+        a.append(em, el('span', 'nome-curto', e.nome));
+        li.append(a);
+        return li;
+      }),
+    );
+  }
+
+  function desenharTabela(d: Dados, equipas: Map<number, Equipa>) {
+    const g = d.grupos.find((x) => x.grupo === letra)!;
+    const marcas = selos(g, d.jogos);
+    const s = clonar<HTMLElement>('modelo-grupo');
+    s.removeAttribute('id');
+    s.removeAttribute('aria-labelledby');
+    s.querySelector('h2')?.remove();
+    const caption = s.querySelector('caption');
+    if (caption) caption.textContent = `Classificação do Grupo ${letra}`;
+    const corpo = s.querySelector('tbody')!;
+    const modeloLinha = corpo.querySelector('tr')!;
+    const emJogo = new Set(g.emJogo ?? []);
+    corpo.replaceChildren(
+      ...(g.provisoria ?? g.linhas).map((l, i) => {
+        const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+        const e = equipas.get(l.equipa);
+        tr.classList.toggle('apurado', g.apurados !== null && i < g.apurados && l.jogos > 0);
+        tr.classList.toggle('pode-passar', g.repescagem !== null && i === g.repescagem - 1 && l.jogos > 0);
+        tr.classList.remove('vago');
+        const celulas = tr.querySelectorAll('td');
+        celulas[0].textContent = String(i + 1);
+        const nome = tr.querySelector('.equipa');
+        emblema(nome?.querySelector('.emblema') ?? null, e);
+        nomeFinal(nome, e, `${e?.nome ?? '?'}${l.porSortear ? ' *' : ''}`);
+        const dg = l.golosMarcados - l.golosSofridos;
+        [l.jogos, l.vitorias, l.empates, l.derrotas, l.golosMarcados, l.golosSofridos, dg > 0 ? `+${dg}` : dg, l.pontos].forEach((v, k) => {
+          if (celulas[k + 2]) celulas[k + 2].textContent = String(v);
+        });
+        marcarDireto(tr, l, emJogo);
+        const selo = marcas.get(l.equipa);
+        if (selo && nome) {
+          const s = el('span', `selo ${selo}`, selo === 'apurado' ? 'Apurado' : 'Eliminado');
+          nome.append(s);
+        }
+        return tr;
+      }),
+    );
+    substituir(caixaTabela, [s]);
+    notaDireto(document.getElementById('titulo-classificacao'), !!g.provisoria);
+
+    // Legenda: quem passa (com a regra publicada) e os selos.
+    const legenda = document.querySelector<HTMLElement>('[data-legenda]')!;
+    const elim = d.eliminatorias;
+    legenda.hidden = !elim || g.apurados === null;
+    if (elim) {
+      legenda.querySelector('[data-legenda-apurados]')!.textContent =
+        `${g.apurados === 1 ? 'O 1.º passa' : `Os ${g.apurados} primeiros passam`} ${elim.jogos[0] ? `para ${PARA_A_FASE[elim.jogos[0].fase] ?? 'as eliminatórias'}` : 'às eliminatórias'}`;
+      const rp = elim.repescagem;
+      const temRep = !!rp && g.repescagem !== null;
+      legenda.querySelector<HTMLElement>('[data-legenda-rep-item]')!.hidden = !temRep;
+      if (temRep) legenda.querySelector('[data-legenda-repescagem]')!.textContent = `O ${rp!.posicao}.º ainda pode passar como melhor ${rp!.posicao}.º (grupos ${lista(rp!.grupos)})`;
+    }
+
+    // Forma de cada equipa (jogos do grupo), pela ordem da tabela.
+    document.querySelector('[data-formas]')!.replaceChildren(
+      ...g.linhas.map((l) => {
+        const li = el('li');
+        const e = equipas.get(l.equipa);
+        const f = formaNoGrupo(d.jogos, letra, l.equipa);
+        li.append(el('span', 'quem-forma'), f.length ? formaRecente(f) : el('span', 'sem-forma', 'Ainda sem jogos'));
+        li.querySelector('.quem-forma')!.append(nomeEquipa(e));
+        return li;
+      }),
+    );
+  }
+
+  function desenharJogos(d: Dados, equipas: Map<number, Equipa>) {
+    const porId2 = new Map(d.jogos.map((j) => [j.id, j]));
+    const js = jornadas(d.jogos, letra);
+    const caixa = document.querySelector<HTMLElement>('[data-jornadas]')!;
+    caixa.removeAttribute('aria-busy');
+    caixa.replaceChildren(
+      ...js.lista.map((jr) => {
+        const sec = el('section', 'jornada');
+        const jogos = jr.jogos.map((id) => porId2.get(id)!);
+        const h = el('h3', 'subtitulo', jr.jornada ? `${jr.jornada}.ª jornada` : 'Jogos');
+        const dias = new Set(jogos.map((j) => j.inicio.slice(0, 10)));
+        if (dias.size === 1) h.append(' ', el('span', 'dia', diaLongo(`${[...dias][0]}T12:00:00Z`)));
+        const ul = el('ul', 'lista-jogos');
+        ul.append(...jogos.map((j) => linhaJogo(j, equipas, `J${jr.jornada}`)));
+        sec.append(h, ul);
+        return sec;
+      }),
+    );
+    caixa.querySelectorAll<HTMLElement>('.g-nome').forEach((n) => caberNome(n, 2, 11));
+  }
+
+  function desenharMarcadores(d: Dados, equipas: Map<number, Equipa>, ids: Set<number>) {
+    const ol = document.querySelector<HTMLElement>('[data-marcadores]')!;
+    ol.removeAttribute('aria-busy');
+    const top = d.jogadores
+      .filter((j) => ids.has(j.equipa) && j.golos > 0)
+      .sort((a, b) => b.golos - a.golos || a.nome.localeCompare(b.nome, 'pt'))
+      .slice(0, 10);
+    if (!top.length) {
+      ol.replaceChildren(el('li', 'vazio', 'Ainda sem golos neste grupo.'));
+      return;
+    }
+    ol.replaceChildren(
+      ...top.map((j) => {
+        const li = el('li');
+        const quem = el('span', 'quem');
+        const nome = el('strong', 'nome-jogador', j.nome);
+        const equipa = el('span');
+        equipa.append(nomeEquipa(equipas.get(j.equipa)), j.numero !== null ? ` · n.º ${j.numero}` : '');
+        quem.append(nome, equipa);
+        const golos = el('span', 'golos', String(j.golos));
+        golos.setAttribute('aria-label', `${j.golos} golo${j.golos > 1 ? 's' : ''}`);
+        li.append(foto(j, 48, 'foto-marcador'), quem, golos);
+        return li;
+      }),
+    );
+  }
+
+  function desenharNumeros(d: Dados, equipas: Map<number, Equipa>, ids: Set<number>) {
+    const g = d.grupos.find((x) => x.grupo === letra)!;
+    const n = numerosGrupo(g, d.jogos);
+    const jog = d.jogadores.filter((j) => ids.has(j.equipa));
+    const amarelos = jog.reduce((s, j) => s + j.amarelos, 0);
+    const vermelhos = jog.reduce((s, j) => s + j.vermelhos, 0);
+    const nomes = (xs: number[]) => {
+      const s = el('span', 'equipas-numero');
+      xs.forEach((id, i) => {
+        if (i) s.append(', ');
+        s.append(nomeEquipa(equipas.get(id)));
+      });
+      return s;
+    };
+    const factos: [string, string | Node, boolean?][] = [
+      ['Golos', String(n.golos)],
+      ['Média por jogo', n.media === null ? '–' : n.media.toLocaleString('pt-PT', { maximumFractionDigits: 1 })],
+      ['Amarelos', String(amarelos)],
+      ['Vermelhos', String(vermelhos)],
+    ];
+    if (n.maiorVitoria) {
+      const j = n.maiorVitoria;
+      const a = el('a', 'ligacao-numero');
+      a.href = hrefJogo(j);
+      a.append(nomeEquipa(equipas.get(j.casa!)), ` ${j.golos![0]}–${j.golos![1]} `, nomeEquipa(equipas.get(j.fora!)));
+      a.querySelectorAll('a').forEach((x) => x.replaceWith(...x.childNodes));
+      factos.push(['Maior vitória', a, true]);
+    } else factos.push(['Maior vitória', '–', true]);
+    factos.push(
+      [`Mais golos marcados${n.maisMarcados.equipas.length ? ` (${n.maisMarcados.golos})` : ''}`, n.maisMarcados.equipas.length ? nomes(n.maisMarcados.equipas) : '–', true],
+      [`Menos golos sofridos${n.menosSofridos.equipas.length ? ` (${n.menosSofridos.golos})` : ''}`, n.menosSofridos.equipas.length ? nomes(n.menosSofridos.equipas) : '–', true],
+    );
+    document.querySelector('[data-numeros]')!.replaceChildren(
+      ...factos.map(([nome, valor, largo]) => {
+        const div = el('div', largo ? 'largo' : '');
+        const dd = el('dd');
+        dd.append(valor);
+        div.append(el('dt', '', nome), dd);
+        return div;
+      }),
+    );
+  }
+
+  caberNomesAoRedimensionar('[data-jornadas] .g-nome', 2, 11);
+
+  aoReceber(
+    (d) => {
+      const g = d.grupos.find((x) => x.grupo === letra);
+      if (!g) {
+        mostrarErro(caixaTabela);
+        return;
+      }
+      const equipas = porId(d.equipas);
+      const doGrupo = d.equipas.filter((e) => e.grupo === letra).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+      const ids = new Set(doGrupo.map((e) => e.id));
+      desenharTopo(d, doGrupo);
+      desenharTabela(d, equipas);
+      desenharJogos(d, equipas);
+      desenharMarcadores(d, equipas, ids);
+      desenharNumeros(d, equipas, ids);
+    },
+    () => mostrarErro(caixaTabela),
+  );
+</script>
+
+<style>
+  /* Uma só linha (desliza para o lado no telemóvel): a altura é sempre a mesma, a página não salta. */
+  .equipas-grupo {
+    display: flex;
+    gap: 10px;
+    min-height: 58px;
+    margin: 20px -20px 0;
+    padding: 0 20px 2px;
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: none;
+  }
+  .equipas-grupo :global(li) {
+    flex: none;
+  }
+  .equipas-grupo :global(a) {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 4px 14px 4px 4px;
+    border: 1px solid var(--linha);
+    border-radius: 999px;
+    background: var(--branco);
+    color: inherit;
+    font-weight: 600;
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .equipas-grupo :global(a:hover .nome-curto) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .grelha {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 32px;
+  }
+  .bloco {
+    margin-top: 40px;
+  }
+  .esqueleto {
+    height: 318px;
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    background: var(--branco);
+  }
+  .subtitulo,
+  .jogos :global(.subtitulo) {
+    margin: 24px 0 10px;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 22px;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .jogos :global(.subtitulo .dia) {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: 14px;
+    text-transform: none;
+    color: var(--texto-2);
+  }
+  .jogos :global(.jornada:first-child .subtitulo) {
+    margin-top: 0;
+  }
+  .jogos :global(.lista-jogos),
+  .formas {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .jogos :global(.lista-jogos) {
+    display: grid;
+    gap: 8px;
+  }
+  .formas {
+    min-height: 186px;
+    padding: 4px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  .formas :global(li) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+  .formas :global(li + li) {
+    border-top: 1px solid var(--linha);
+  }
+  .formas :global(.quem-forma) {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .formas :global(.sem-forma) {
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .legenda {
+    display: flex;
+    min-height: 48px;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .legenda[hidden],
+  .legenda li[hidden] {
+    display: none;
+  }
+  .legenda li {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ponto {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .ponto.apurado {
+    background: var(--bordo);
+  }
+  .ponto.pode-passar {
+    background: var(--dourado);
+  }
+  .classificacao :global(tr.pode-passar .pos) {
+    color: var(--dourado);
+  }
+  :global(.selo) {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 11px;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    vertical-align: 1px;
+    white-space: nowrap;
+  }
+  :global(.selo.apurado) {
+    background: #2f6b45;
+    color: #fff;
+  }
+  :global(.selo.eliminado) {
+    background: var(--texto-2);
+    color: #fff;
+  }
+  .legenda :global(.selo) {
+    margin: 0;
+  }
+  .lista-marcadores {
+    margin: 0;
+    padding: 4px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+    list-style: none;
+  }
+  .lista-marcadores :global(li) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 64px;
+    padding: 8px 0;
+  }
+  .lista-marcadores :global(li + li) {
+    border-top: 1px solid var(--linha);
+  }
+  .lista-marcadores :global(li.vazio) {
+    display: block;
+    min-height: 0;
+    padding: 14px 0;
+    color: var(--texto-2);
+  }
+  .lista-marcadores :global(.foto-marcador) {
+    display: block;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--creme, #f3ece6);
+  }
+  .lista-marcadores :global(.foto-marcador img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .lista-marcadores :global(.quem) {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .lista-marcadores :global(.quem strong) {
+    font-size: 16px;
+    color: var(--texto);
+  }
+  .lista-marcadores :global(.golos) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    color: var(--bordo);
+  }
+  .numeros {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--linha);
+  }
+  .numeros :global(div) {
+    padding: 12px 16px;
+    background: var(--branco);
+  }
+  .numeros :global(div.largo) {
+    grid-column: 1 / -1;
+  }
+  .numeros :global(dt) {
+    font-size: 13px;
+    color: var(--texto-2);
+  }
+  .numeros :global(dd) {
+    margin: 4px 0 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 26px;
+    line-height: 1.1;
+    color: var(--bordo);
+  }
+  .numeros :global(div.largo dd) {
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--texto);
+  }
+  .numeros :global(.ligacao-numero) {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+  .voltar {
+    margin: 40px 0 0;
+  }
+  /* Nomes até duas linhas, só a quebrar entre palavras (como no quadro de /grupos). */
+  .jogos :global(.g-nome) {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.2;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .jogos :global(.g-casa .g-nome) {
+    text-align: right;
+  }
+  @media (max-width: 1023.98px) {
+    .jogos :global(.grelha) {
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+    .jogos :global(:is(.g-casa, .g-fora)) {
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+    .jogos :global(.grelha .emblema) {
+      display: inline-flex;
+      order: -1;
+    }
+    .jogos :global(.g-casa .g-nome),
+    .jogos :global(.g-fora .g-nome) {
+      align-self: stretch;
+      font-size: 13px;
+      text-align: center;
+    }
+  }
+  /* Telemóvel: só #, Equipa, J, DG e Pts, como em /grupos. */
+  @media (max-width: 599.98px) {
+    .classificacao :global(table) {
+      min-width: 0;
+    }
+    .classificacao :global(:is(th, td):nth-child(n + 4):nth-child(-n + 8)) {
+      display: none;
+    }
+    .classificacao :global(.equipa) {
+      white-space: normal;
+    }
+    .classificacao :global(.num) {
+      width: 40px;
+    }
+  }
+  /* Computador: classificação e jogos à esquerda; marcadores e números à direita. */
+  @media (min-width: 1024px) {
+    .grelha {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      grid-template-areas:
+        'classificacao marcadores'
+        'jogos numeros';
+      align-items: start;
+    }
+    .classificacao {
+      grid-area: classificacao;
+    }
+    .jogos {
+      grid-area: jogos;
+    }
+    .marcadores {
+      grid-area: marcadores;
+    }
+    .numeros-bloco {
+      grid-area: numeros;
+    }
+  }
+</style>

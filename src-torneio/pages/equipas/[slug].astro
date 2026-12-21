@@ -55,7 +55,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, formaRecente, marcarContagem, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
+  import { tituloGrupo, aDecorrer, formaRecente, marcarContagem, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, etiquetaJogo, horaLisboa, hrefJogo, linhaJogo, marcarMinuto, mostrarErro, nomeFinal, nomeLado, penaltisTexto, substituir, marcarDireto, notaDireto } from '../../scripts/ui';
 
   import { linhasTaca } from '../../scripts/taca';
   import { foto } from '../../scripts/fotos';
@@ -143,7 +143,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     s.removeAttribute('aria-labelledby');
     const h = s.querySelector('h2')!;
     h.remove();
-    document.getElementById('titulo-grupo')!.textContent = `Grupo ${g.grupo}`;
+    tituloGrupo(document.getElementById('titulo-grupo'), g.grupo);
     const caption = s.querySelector('caption');
     if (caption) caption.textContent = `Classificação do Grupo ${g.grupo}`;
     const corpo = s.querySelector('tbody')!;

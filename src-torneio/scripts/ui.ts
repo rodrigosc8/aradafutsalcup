@@ -1,4 +1,5 @@
 // Ajudas de desenho no browser: só textContent, classes e atributos (nunca innerHTML).
+import { enderecoGrupo } from '../../worker/grupo-dados';
 import { minutoMostrado } from '../../worker/relogio-base';
 import { enderecoEquipa, enderecoJogo } from '../../worker/enderecos';
 import { NOME_LETRA, type Letra } from '../../worker/equipa-dados';
@@ -66,6 +67,16 @@ export function textoFinal(el: Element | null, valor: string) {
 export const hrefJogo = (j: Pick<Jogo, 'id' | 'ref'>) => (j.ref ? enderecoJogo(j.ref) : `/jogos#jogo-${j.id}`);
 /** Endereço da página de uma equipa, ou null se não tiver. */
 export const hrefEquipa = (e: Pick<Equipa, 'slug'> | undefined) => (e?.slug ? enderecoEquipa(e.slug) : null);
+
+/** Título com "Grupo X" a ligar à página do grupo (ex.: "Classificação do " + link). */
+export function tituloGrupo(el: Element | null, grupo: string, antes = '') {
+  if (!el) return;
+  const a = document.createElement('a');
+  a.className = 'ligacao-equipa';
+  a.href = enderecoGrupo(grupo);
+  a.textContent = `Grupo ${grupo}`;
+  el.replaceChildren(...(antes ? [antes] : []), a);
+}
 
 /** Nome de equipa com link para a página dela (ou só o texto, se não tiver página). */
 export function nomeEquipa(e: Equipa | undefined, texto = e?.nome ?? '?'): Node {

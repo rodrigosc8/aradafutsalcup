@@ -43,7 +43,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Eliminatorias, type Equipa, type Linha } from '../scripts/dados';
-  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, marcarDireto, mostrarErro, nomeFinal, notaDireto, substituir } from '../scripts/ui';
+  import { tituloGrupo, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, marcarDireto, mostrarErro, nomeFinal, notaDireto, substituir } from '../scripts/ui';
 
   const contentor = document.querySelector('[data-grupos]')!;
   const frase = document.querySelector('[data-frase]');
@@ -103,6 +103,13 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       }),
     );
     notaDireto(h, direto.provisoria);
+    return s;
+  }
+
+  /** Tabela de um grupo, com o título a ligar à página do grupo. */
+  function tabelaGrupo(grupo: string, ...resto: Parameters<typeof tabela> extends [string, string, ...infer R] ? R : never) {
+    const s = tabela(`grupo-${grupo.toLowerCase()}`, `Grupo ${grupo}`, ...resto);
+    tituloGrupo(s.querySelector('h2'), grupo);
     return s;
   }
 
@@ -191,9 +198,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     (d) => {
       const equipas = porId(d.equipas);
       const tabelas = d.grupos.map((g) =>
-        tabela(
-          `grupo-${g.grupo.toLowerCase()}`,
-          `Grupo ${g.grupo}`,
+        tabelaGrupo(
+          g.grupo,
           g.provisoria ?? g.linhas,
           equipas,
           (i) => g.apurados !== null && i < g.apurados,

@@ -122,7 +122,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, versaoDados, type Dados, type Equipa, type Jogador, type Jogo } from '../../scripts/dados';
-  import { aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, formaRecente, hrefJogo, largarMinuto, marcarContagem, marcarMinuto, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
+  import { tituloGrupo, aDecorrer, caberNomesAoRedimensionar, clonar, etiquetaJogo, formaRecente, hrefJogo, largarMinuto, marcarContagem, marcarMinuto, nomeEquipa, nomeLado, mostrarErro, placar, penaltisTexto, emblema, marcarDireto, nomeFinal, notaDireto } from '../../scripts/ui';
   import { foto } from '../../scripts/fotos';
   import { forma, NOME_LETRA, proximoJogo } from '../../../worker/equipa-dados';
   import { desenharCartao } from '../../scripts/cartao';
@@ -488,7 +488,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     bloco.hidden = !g;
     if (!g) return;
     const titulo = document.getElementById('titulo-classificacao')!;
-    titulo.textContent = `Classificação do Grupo ${g.grupo}`;
+    tituloGrupo(titulo, g.grupo, 'Classificação do ');
     const s = clonar<HTMLElement>('modelo-grupo');
     s.removeAttribute('id');
     s.removeAttribute('aria-labelledby');
