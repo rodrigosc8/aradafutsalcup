@@ -113,5 +113,16 @@ describe('Contas do grupo', () => {
     expect(n).toMatchObject({ jogos: 3, golos: 11, maisMarcados: { equipas: [1], golos: 6 }, menosSofridos: { equipas: [1], golos: 1 } });
     expect(n.media).toBeCloseTo(11 / 3);
     expect(n.maiorVitoria?.golos).toEqual([5, 1]);
+    expect(n.aDecorrer).toBe(0);
+  });
+
+  it('golos e cartões contam da mesma maneira: terminados e a decorrer (com a nota), nunca os por jogar', () => {
+    const vivo = { ...jogo(2, 2, 4, [2, 0]), estado: 'a-decorrer', cartoes: [1, 1] as [number, number] };
+    const js = [{ ...jogo(1, 1, 2, [5, 1]), cartoes: [3, 0] as [number, number] }, vivo, { ...jogo(3, 1, 4, null), cartoes: [9, 9] as [number, number] }];
+    const g = { grupo: 'A', apurados: 2, repescagem: null, linhas: [linha(1, 1, 3, 5, 1), linha(2, 1, 0, 1, 5), linha(4, 0, 0)] };
+    const n = numerosGrupo(g, js);
+    expect(n).toMatchObject({ jogos: 2, aDecorrer: 1, golos: 8, amarelos: 4, vermelhos: 1, media: 4 });
+    // A maior vitória só entre os terminados.
+    expect(n.maiorVitoria?.golos).toEqual([5, 1]);
   });
 });

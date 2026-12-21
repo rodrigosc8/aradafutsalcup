@@ -33,7 +33,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
     <section class="bloco jogos" aria-labelledby="titulo-jogos">
       <h2 class="titulo-seccao" id="titulo-jogos">Jogos</h2>
-      <div data-jornadas aria-busy="true"></div>
+      <div data-dias aria-busy="true"></div>
     </section>
 
     <section class="bloco marcadores" aria-labelledby="titulo-marcadores">
@@ -43,6 +43,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
     <section class="bloco numeros-bloco" aria-labelledby="titulo-numeros">
       <h2 class="titulo-seccao" id="titulo-numeros">Números</h2>
+      <p class="nota-numeros" data-nota-numeros hidden>Inclui o jogo a decorrer.</p>
       <dl class="numeros" data-numeros></dl>
     </section>
   </div>
@@ -56,9 +57,9 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa } from '../../scripts/dados';
-  import { caberNome, caberNomesAoRedimensionar, clonar, diaLongo, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
+  import { caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
   import { foto } from '../../scripts/fotos';
-  import { formaNoGrupo, jornadas, letraDeCaminho, numerosGrupo, selos } from '../../../worker/grupo-dados';
+  import { formaNoGrupo, jogosDoGrupo, jornadas, letraDeCaminho, numerosGrupo, selos } from '../../../worker/grupo-dados';
 
   const letra = letraDeCaminho(location.pathname.split('/')[2]?.replace(/\/$/, '') ?? '') ?? '?';
   const titulo = document.querySelector('[data-titulo]')!;
@@ -160,26 +161,45 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     );
   }
 
+  /** "Segunda, 21 dez" (dia de Lisboa). */
+  const fSemana = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', weekday: 'long' });
+  const fDiaMes = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', day: 'numeric' });
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function diaCurto(iso: string) {
+    const d = new Date(iso);
+    const semana = fSemana.format(d).split('-')[0];
+    const mes = Number(diaLisboa(iso).slice(5, 7)) - 1;
+    return `${semana[0].toUpperCase()}${semana.slice(1)}, ${fDiaMes.format(d)} ${MESES[mes]}`;
+  }
+
+  /** Jogos do grupo por dia (como a página Jogos), com a jornada pequena em cada um ("J1"). */
   function desenharJogos(d: Dados, equipas: Map<number, Equipa>) {
-    const porId2 = new Map(d.jogos.map((j) => [j.id, j]));
-    const js = jornadas(d.jogos, letra);
-    const caixa = document.querySelector<HTMLElement>('[data-jornadas]')!;
+    const caixa = document.querySelector<HTMLElement>('[data-dias]')!;
     caixa.removeAttribute('aria-busy');
+    const porDia = new Map<string, typeof d.jogos>();
+    for (const j of jogosDoGrupo(d.jogos, letra).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.id - b.id)) {
+      const k = diaLisboa(j.inicio);
+      porDia.set(k, [...(porDia.get(k) ?? []), j]);
+    }
     caixa.replaceChildren(
-      ...js.lista.map((jr) => {
-        const sec = el('section', 'jornada');
-        const jogos = jr.jogos.map((id) => porId2.get(id)!);
-        const h = el('h3', 'subtitulo', jr.jornada ? `${jr.jornada}.ª jornada` : 'Jogos');
-        const dias = new Set(jogos.map((j) => j.inicio.slice(0, 10)));
-        if (dias.size === 1) h.append(' ', el('span', 'dia', diaLongo(`${[...dias][0]}T12:00:00Z`)));
+      ...[...porDia].map(([, jogos]) => {
+        const sec = el('section', 'dia-jogos');
+        const h = el('h3', 'subtitulo', diaCurto(jogos[0].inicio));
         const ul = el('ul', 'lista-jogos');
-        ul.append(...jogos.map((j) => linhaJogo(j, equipas, `J${jr.jornada}`)));
+        ul.append(...jogos.map((j) => linhaJogo(j, equipas, j.jornada ? `J${j.jornada}` : '')));
         sec.append(h, ul);
         return sec;
       }),
     );
     caixa.querySelectorAll<HTMLElement>('.g-nome').forEach((n) => caberNome(n, 2, 11));
+    marcarTextoNaHora(caixa);
   }
+
+  /** Na hora de um jogo a decorrer: minuto ("12'") em letra grande; texto ("Intervalo") em pequena. */
+  function marcarTextoNaHora(raiz: ParentNode) {
+    raiz.querySelectorAll<HTMLElement>('.a-decorrer .g-hora').forEach((h) => h.classList.toggle('texto', !/^\d+'$/.test(h.textContent?.trim() ?? '')));
+  }
+  setInterval(() => marcarTextoNaHora(document), 5000);
 
   function desenharMarcadores(d: Dados, equipas: Map<number, Equipa>, ids: Set<number>) {
     const ol = document.querySelector<HTMLElement>('[data-marcadores]')!;
@@ -211,9 +231,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   function desenharNumeros(d: Dados, equipas: Map<number, Equipa>, ids: Set<number>) {
     const g = d.grupos.find((x) => x.grupo === letra)!;
     const n = numerosGrupo(g, d.jogos);
-    const jog = d.jogadores.filter((j) => ids.has(j.equipa));
-    const amarelos = jog.reduce((s, j) => s + j.amarelos, 0);
-    const vermelhos = jog.reduce((s, j) => s + j.vermelhos, 0);
+    const { amarelos, vermelhos } = n;
+    document.querySelector<HTMLElement>('[data-nota-numeros]')!.hidden = !n.aDecorrer;
     const nomes = (xs: number[]) => {
       const s = el('span', 'equipas-numero');
       xs.forEach((id, i) => {
@@ -251,7 +270,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     );
   }
 
-  caberNomesAoRedimensionar('[data-jornadas] .g-nome', 2, 11);
+  caberNomesAoRedimensionar('[data-dias] .g-nome', 2, 11);
 
   aoReceber(
     (d) => {
@@ -329,17 +348,16 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     line-height: 1;
     text-transform: uppercase;
   }
-  .jogos :global(.subtitulo .dia) {
-    display: block;
-    margin-top: 4px;
-    font-family: var(--font-body);
-    font-weight: 500;
-    font-size: 14px;
-    text-transform: none;
+  .jogos :global(.dia-jogos:first-child .subtitulo) {
+    margin-top: 0;
+  }
+  .nota-numeros {
+    margin: 0 0 12px;
+    font-size: 13px;
     color: var(--texto-2);
   }
-  .jogos :global(.jornada:first-child .subtitulo) {
-    margin-top: 0;
+  .nota-numeros[hidden] {
+    display: none;
   }
   .jogos :global(.lista-jogos),
   .formas {
@@ -393,9 +411,17 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   }
   .legenda li {
     display: inline-flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  .legenda li > :global(span:last-child:not(.selo)) {
+    min-width: 0;
+  }
+  .legenda li[data-legenda-selos] {
+    flex-wrap: wrap;
+  }
+  .ponto {
+    flex: none;
   }
   .ponto {
     width: 12px;
@@ -547,6 +573,12 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     text-align: right;
   }
   @media (max-width: 1023.98px) {
+    /* "Intervalo" ou "A decorrer" (sem minuto) na coluna estreita da hora: letra mais pequena. */
+    .jogos :global(.a-decorrer .g-hora.texto) {
+      font-size: 12px;
+      line-height: 1.15;
+      white-space: normal;
+    }
     .jogos :global(.grelha) {
       padding-top: 10px;
       padding-bottom: 10px;

@@ -11,7 +11,7 @@ interface Resposta {
   fase: string;
   previsualizacao: boolean;
   equipas?: { id: number; nome: string; sigla: string; grupo: string }[];
-  jogos?: { id: number; ref: string; estado: string; golos: [number, number] | null; casa: number; fora: number }[];
+  jogos?: { id: number; ref: string; estado: string; golos: [number, number] | null; casa: number; fora: number; cartoes?: [number, number] }[];
   grupos?: { grupo: string; apurados: number | null; linhas: { equipa: number; pontos: number; jogos: number; porSortear?: boolean }[] }[];
   jogadores?: Record<string, unknown>[];
   eliminatorias?: unknown;
@@ -114,6 +114,24 @@ describe('GET /api/torneio', () => {
     // A5 folga nesta jornada: continua com 0 jogos.
     expect(a.linhas.find((l) => l.equipa === -1)).toBeUndefined();
     expect(a.linhas.filter((l) => l.jogos === 0)).toHaveLength(3);
+  });
+
+  it('cartões por jogo [amarelos, vermelhos]: 2.º amarelo conta como amarelo; anulados não contam; sem cartões, sem campo', async () => {
+    await mudarFase('torneio');
+    const j = await jogo('G01');
+    const ev = (tipo: string, segundo = 0) =>
+      env.DB.prepare("INSERT INTO eventos (jogo_id, tipo, equipa_id, criado_em, criado_por, segundo_amarelo) VALUES (?1, ?2, ?3, 'x', 'mesa', ?4) RETURNING id")
+        .bind(j.id, tipo, j.casa_id, segundo)
+        .first<{ id: number }>();
+    await ev('amarelo');
+    await ev('vermelho', 1);
+    await ev('vermelho');
+    const anulado = await ev('amarelo');
+    await env.DB.prepare("INSERT INTO eventos (jogo_id, tipo, criado_em, criado_por, anula_id) VALUES (?1, 'anulacao', 'x', 'mesa', ?2)").bind(j.id, anulado!.id).run();
+    await env.DB.prepare("UPDATE jogos SET estado = 'a-decorrer' WHERE id = ?1").bind(j.id).run();
+    const r = await ler();
+    expect(r.jogos!.find((x) => x.ref === 'G01')!.cartoes).toEqual([2, 1]);
+    expect(r.jogos!.find((x) => x.ref === 'G02')).not.toHaveProperty('cartoes');
   });
 
   it('com o cookie de pré-visualização: inclui os dados de teste e nunca a cache partilhada', async () => {

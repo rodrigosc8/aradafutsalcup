@@ -33,6 +33,8 @@ export interface Jogo {
   penaltis: [number, number] | null;
   /** Relógio da mesa: parte, tempo contado (ms) e desde quando conta (ms), ou null. */
   relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
+  /** Cartões do jogo [amarelos, vermelhos]; só se houver. */
+  cartoes?: [number, number];
 }
 export interface Linha {
   equipa: number;

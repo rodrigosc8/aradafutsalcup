@@ -45,6 +45,8 @@ export interface JogoPublico {
   penaltis: [number, number] | null;
   /** Relógio do jogo (mesa): parte, tempo contado (ms) e desde quando conta (ms), ou null. */
   relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
+  /** Cartões do jogo [amarelos, vermelhos] (2.º amarelo conta como amarelo, como nos jogadores); só se houver. */
+  cartoes?: [number, number];
   /** Versão da ficha de jogo ("linhas:última gravação"), só nos jogos com ficha: a página do jogo volta a lê-la quando muda. */
   ficha?: string;
 }
@@ -193,7 +195,15 @@ export async function lerTorneioCompleto(
     // Só o necessário para o site mostrar o minuto (sem a parte "antes" interna).
     const relogio = r ? { periodo: r.periodo, acumulado: r.acumulado, desde: r.desde } : null;
     const ficha = versaoFicha.get(j.id);
-    return { ...j, relogio, golos: comecou ? contarGolos(j, evs) : null, penaltis: contarPenaltis(j, evs), ...(ficha ? { ficha } : {}) };
+    const cartoes: [number, number] = [evs.filter((e) => cartao(e) === 'amarelo').length, evs.filter((e) => cartao(e) === 'vermelho').length];
+    return {
+      ...j,
+      relogio,
+      golos: comecou ? contarGolos(j, evs) : null,
+      penaltis: contarPenaltis(j, evs),
+      ...(cartoes[0] + cartoes[1] ? { cartoes } : {}),
+      ...(ficha ? { ficha } : {}),
+    };
   });
 
   const grupos: GrupoPublico[] = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => {

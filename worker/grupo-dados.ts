@@ -4,6 +4,7 @@ import { forma, type JogoEquipa } from './equipa-dados';
 export interface JogoGrupo extends JogoEquipa {
   grupo: string | null;
   jornada: number | null;
+  cartoes?: [number, number];
 }
 interface LinhaGrupo {
   equipa: number;
@@ -64,10 +65,18 @@ export function selos(g: GrupoDados, jogos: JogoGrupo[]): Map<number, Selo> {
   return r;
 }
 
-/** Números do grupo, só com os jogos do grupo terminados. */
+/**
+ * Números do grupo. Golos e cartões contam da mesma maneira: jogos do grupo terminados e a decorrer
+ * (`aDecorrer` diz se algum está a decorrer, para a nota "inclui o jogo a decorrer"). A média é por
+ * jogo começado; a maior vitória, só entre os terminados.
+ */
 export function numerosGrupo<J extends JogoGrupo>(g: GrupoDados, jogos: J[]) {
-  const terminados = jogosDoGrupo(jogos, g.grupo).filter((j) => j.estado === 'terminado' && j.golos);
-  const golos = terminados.reduce((s, j) => s + j.golos![0] + j.golos![1], 0);
+  const doGrupo = jogosDoGrupo(jogos, g.grupo);
+  const comecados = doGrupo.filter((j) => j.estado !== 'agendado' && j.golos);
+  const terminados = comecados.filter((j) => j.estado === 'terminado');
+  const golos = comecados.reduce((s, j) => s + j.golos![0] + j.golos![1], 0);
+  const amarelos = comecados.reduce((s, j) => s + (j.cartoes?.[0] ?? 0), 0);
+  const vermelhos = comecados.reduce((s, j) => s + (j.cartoes?.[1] ?? 0), 0);
   let maior: J | null = null;
   for (const j of terminados) {
     const d = Math.abs(j.golos![0] - j.golos![1]);
@@ -80,9 +89,12 @@ export function numerosGrupo<J extends JogoGrupo>(g: GrupoDados, jogos: J[]) {
     return comJogos.filter((l) => f(l) === alvo).map((l) => l.equipa);
   };
   return {
-    jogos: terminados.length,
+    jogos: comecados.length,
+    aDecorrer: comecados.length - terminados.length,
     golos,
-    media: terminados.length ? golos / terminados.length : null,
+    amarelos,
+    vermelhos,
+    media: comecados.length ? golos / comecados.length : null,
     maiorVitoria: maior,
     maisMarcados: { equipas: melhor((l) => l.golosMarcados), golos: comJogos.length ? Math.max(...comJogos.map((l) => l.golosMarcados)) : 0 },
     menosSofridos: { equipas: melhor((l) => -l.golosSofridos), golos: comJogos.length ? Math.min(...comJogos.map((l) => l.golosSofridos)) : 0 },
