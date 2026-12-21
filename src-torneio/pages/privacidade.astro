@@ -1,0 +1,83 @@
+---
+// Privacidade na fase "torneio". Ao contrário de antes do sorteio, não há "Seguir equipa" (nada
+// fica guardado no navegador) nem inscrições abertas. Os jogadores: só o nome curto, o número e a
+// foto, como diz o regulamento (secção "Imagem e dados").
+import Torneio from '../layouts/Torneio.astro';
+import PilulaLink from '../../src/components/PilulaLink.astro';
+import { torneio } from '../../src/data/torneio';
+---
+
+<Torneio
+  titulo="Privacidade"
+  frase="Este site não tem contas nem cookies de rastreio."
+  description="Este site não tem contas nem cookies de rastreio e não guarda nada no teu dispositivo."
+  semDados
+>
+  <div class="texto-legal">
+    <p class="resumo">
+      Em resumo: quem visita o site não precisa de conta, o site não guarda nada no teu dispositivo e não usa cookies de
+      rastreio nem ferramentas de publicidade.
+    </p>
+
+    <h2>Sem contas nem registos</h2>
+    <p>
+      Não há login nem formulários para quem visita o site. Não sabemos quem visita o site nem o que faz em cada
+      página.
+    </p>
+
+    <h2>Jogadores e equipas</h2>
+    <p>
+      Nas páginas das equipas e dos jogos aparecem apenas o nome curto de cada jogador, o número da camisola, a foto
+      (quando existe) e o que acontece em campo (golos e cartões). Os documentos de identificação e os restantes dados da
+      inscrição nunca são publicados.
+    </p>
+    <p class="acao"><PilulaLink href={`${torneio.links.regulamento}#imagem-dados`}>Imagem e dados no regulamento</PilulaLink></p>
+
+    <h2>Cookies</h2>
+    <p>O site não cria cookies de rastreio, de estatística nem de publicidade.</p>
+
+    <h2>Calendário e fontes</h2>
+    <p>
+      O ficheiro “Adicionar ao calendário” (.ics) é gerado pelo próprio site. As fontes de letra são servidas pelo
+      próprio site, sem pedidos a serviços externos.
+    </p>
+
+    <h2>Alojamento e ligações externas</h2>
+    <p>
+      O site está alojado na Cloudflare, que, como qualquer serviço de alojamento, pode tratar dados técnicos (como o
+      endereço IP) para entregar as páginas e proteger o site. Os links “Como chegar” e “Abrir no mapa” abrem o Google
+      Maps, e o link do Instagram abre o perfil da Junta: cada serviço tem a sua própria política de privacidade.
+    </p>
+
+    <h2>Contacto</h2>
+    <p>O site é da responsabilidade da {torneio.organizacao}. Para qualquer questão, contacta a Junta.</p>
+    <p class="acao"><PilulaLink href={torneio.links.contactos}>Contactos</PilulaLink></p>
+  </div>
+</Torneio>
+
+<style>
+  .texto-legal {
+    margin-top: 24px;
+    max-width: 720px;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .resumo {
+    margin: 0;
+    padding: 16px 18px;
+    border-radius: var(--raio-linha);
+    background: var(--branco);
+    font-weight: 600;
+  }
+  h2 {
+    margin: 32px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  p {
+    margin: 8px 0 0;
+  }
+  .acao {
+    margin-top: 12px;
+  }
+</style>

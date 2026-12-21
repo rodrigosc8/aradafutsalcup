@@ -1,0 +1,21 @@
+---
+// Acessibilidade na fase "torneio": o mesmo texto de antes do sorteio, com o desenho do torneio.
+import Torneio from '../layouts/Torneio.astro';
+import TextoAcessibilidade from '../../src/components/TextoAcessibilidade.astro';
+import { torneio } from '../../src/data/torneio';
+---
+
+<Torneio
+  titulo="Acessibilidade"
+  frase="Queremos que toda a gente consiga acompanhar o torneio, em qualquer dispositivo."
+  semDados
+>
+  <div class="largura-texto"><TextoAcessibilidade contactos={torneio.links.contactos} /></div>
+</Torneio>
+
+<style>
+  .largura-texto {
+    margin-top: 24px;
+    max-width: 720px;
+  }
+</style>

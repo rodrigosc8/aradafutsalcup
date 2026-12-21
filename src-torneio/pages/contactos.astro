@@ -1,0 +1,89 @@
+---
+// Contactos (fase "torneio"): a organização (os mesmos contactos da página de antes do sorteio) e o
+// pavilhão, com "Abrir no mapa" e "Como chegar". Campos vazios em torneio.ts não aparecem.
+import Torneio from '../layouts/Torneio.astro';
+import Botao from '../../src/components/Botao.astro';
+import { torneio } from '../../src/data/torneio';
+
+const { contactoEmail: email, telefone, instagram, moradaJunta } = torneio;
+const telLink = telefone.replace(/[^\d+]/g, '');
+const destino = encodeURIComponent(`${torneio.local}${torneio.morada ? `, ${torneio.morada}` : ', Arada, Ovar'}`);
+const comoChegar = `https://www.google.com/maps/dir/?api=1&destination=${destino}`;
+---
+
+<Torneio
+  titulo="Contactos"
+  frase={`O torneio é organizado pela ${torneio.organizacao}.`}
+  description={`Contactos da ${torneio.organizacao} e como chegar ao ${torneio.local}.`}
+  semDados
+>
+  <div class="cartoes">
+    <section class="cartao" aria-labelledby="titulo-junta">
+      <p class="etiqueta">Organização</p>
+      <h2 id="titulo-junta">{torneio.organizacao}</h2>
+      {moradaJunta && <p class="linha">{moradaJunta}</p>}
+      <div class="acoes">
+        {email && <Botao variante="secundario" href={`mailto:${email}`}>{email}</Botao>}
+        {telefone && <Botao variante="secundario" href={`tel:${telLink}`}>{telefone}</Botao>}
+        {instagram && <Botao variante="secundario" href={instagram} target="_blank" rel="noopener">Instagram</Botao>}
+      </div>
+    </section>
+
+    <section class="cartao" aria-labelledby="titulo-local">
+      <p class="etiqueta">Local do torneio</p>
+      <h2 id="titulo-local">{torneio.local}</h2>
+      <p class="linha">{torneio.morada || 'Arada, Ovar'}</p>
+      <p class="linha">{torneio.diasTexto}</p>
+      <div class="acoes">
+        <Botao variante="primario" href={torneio.links.comoChegar} target="_blank" rel="noopener">Abrir no mapa</Botao>
+        <Botao variante="secundario" href={comoChegar} target="_blank" rel="noopener">Como chegar</Botao>
+      </div>
+    </section>
+  </div>
+</Torneio>
+
+<style>
+  p {
+    margin: 0;
+  }
+  .cartoes {
+    display: grid;
+    margin-top: 24px;
+    gap: 16px;
+  }
+  @media (min-width: 900px) {
+    .cartoes {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .cartao {
+    padding: 22px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--branco);
+  }
+  h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+  .etiqueta {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--texto-2);
+  }
+  .linha {
+    margin: 8px 0 0;
+    line-height: 1.5;
+    color: var(--texto-2);
+  }
+  .acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+</style>
