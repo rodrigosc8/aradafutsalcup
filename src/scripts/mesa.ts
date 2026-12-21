@@ -8,7 +8,18 @@ import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { caminhoJogo } from '../../worker/enderecos';
-import { minutoMostrado, transicao, type AcaoRelogio, type ModoDesempate, type Relogio } from '../../worker/relogio-base';
+import {
+  duracaoParte,
+  minutoMostrado,
+  mmss,
+  nomeParte,
+  tempoDaParte,
+  transicao,
+  type AcaoRelogio,
+  type ModoDesempate,
+  type Periodo,
+  type Relogio,
+} from '../../worker/relogio-base';
 
 type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
 type Estado = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
@@ -98,7 +109,12 @@ interface JogoLista {
 type Pedido =
   | { id: string; jogo: number; tipo: 'evento'; corpo: { chave: string; jogo_id: number; tipo: Tipo; equipa_id: number; jogador_id: number | null; minuto: number | null } }
   | { id: string; jogo: number; tipo: 'anular'; corpo: { anula_chave: string } | { anula: number } }
-  | { id: string; jogo: number; tipo: 'relogio'; corpo: { jogo_id: number; acao: AcaoRelogio; quando: number } }
+  | {
+      id: string;
+      jogo: number;
+      tipo: 'relogio';
+      corpo: { jogo_id: number; acao: AcaoRelogio; quando: number; tempo?: number; periodo?: Periodo; prolongamento2?: boolean };
+    }
   | { id: string; jogo: number; tipo: 'ficha'; corpo: CorpoFicha };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -228,7 +244,12 @@ function vista(): Vista | null {
   for (const p of fila) {
     if (p.jogo !== servidor.jogo.id) continue;
     if (p.tipo === 'relogio') {
-      const t = transicao(relogio, p.corpo.acao, p.corpo.quando, desempate, true);
+      const c = p.corpo;
+      const acerto =
+        c.acao === 'acertar' && c.tempo !== undefined && c.periodo
+          ? { tempo: c.tempo, periodo: c.periodo, prolongamento2: c.prolongamento2 ?? false, fase: servidor.jogo.fase }
+          : undefined;
+      const t = transicao(relogio, c.acao, c.quando, desempate, true, acerto);
       if (!('erro' in t)) ({ relogio, estado } = t);
     } else if (p.tipo === 'ficha') {
       // A ficha por enviar já conta (a escolha de jogadores usa-a logo).
@@ -417,7 +438,9 @@ function desenhar() {
     if (eu?.perfil === 'admin') rel('reabrir', 'Reabrir o jogo (administrador)');
   } else {
     if (r.periodo !== 'penaltis') rel(corre ? 'pausar' : 'retomar', corre ? 'Pausar' : 'Retomar', corre ? 'botao secundario' : 'botao primario');
+    if (r.periodo !== 'penaltis') b.push(botao('Acertar tempo', 'botao secundario', abrirAcertar));
     if (r.periodo === 'primeira') rel('intervalo', 'Intervalo');
+    if (r.periodo === 'prolongamento' && !r.prolongamento2) rel('prolongamento-2', '2.ª parte do prolongamento', corre ? 'botao secundario' : 'botao primario');
     // Eliminatórias, só com o jogo empatado: quartos, meias (e 3.º lugar por omissão) vão direto a
     // penáltis; a final e o 3.º/4.º têm prolongamento (2×5 min) e só depois penáltis.
     const [g1, g2] = golos(v);
@@ -503,12 +526,133 @@ function desenhar() {
 }
 
 function desenharTempo(v = vista()) {
-  if (!v) return;
+  if (!v || !servidor) return;
   const r = v.relogio;
-  const m = minutoMostrado(r, agoraServidor());
-  $('[data-minuto]').textContent = r && r.periodo !== 'fim' && r.periodo !== 'intervalo' && r.periodo !== 'penaltis' && m !== null ? `${m}'` : '';
-  $('[data-periodo]').textContent = r ? `${PERIODOS[r.periodo]}${r.desde === null && ['primeira', 'segunda', 'prolongamento'].includes(r.periodo) ? ' · parado' : ''}` : 'Por começar';
+  // Tempo da parte ao segundo, a subir: "12:47 · 1.ª parte de 15:00" (o site público só mostra o minuto).
+  const t = tempoDaParte(r, agoraServidor(), servidor.jogo.fase);
+  $('[data-minuto]').textContent = t ? mmss(t.ms) : '';
+  $('[data-periodo]').textContent =
+    r && t ? `${nomeParte(r)} de ${mmss(t.duracao)}${r.desde === null ? ' · parado' : ''}` : r ? PERIODOS[r.periodo] : 'Por começar';
   $('.tempo').classList.toggle('a-contar', r?.desde != null);
+  desenharAcertar(v);
+}
+
+// ---- Acertar tempo ----------------------------------------------------------------------------
+// A folha mostra o tempo atual (a contar, se o relógio contar) e o novo tempo: os botões somam ao
+// tempo atual (o novo continua a contar com ele); escrever mm:ss fixa o valor. Aplicar manda o
+// tempo da parte nesse instante, com a parte em que foi pedido (a fila e o servidor recusam se a
+// parte mudou entretanto). Nunca abaixo de 00:00 nem acima da duração da parte.
+
+let acerto: { ajuste: number; fixo: number | null; periodo: Periodo; prolongamento2: boolean } | null = null;
+const folhaAcertar = () => $<HTMLDialogElement>('[data-acertar]');
+
+function abrirAcertar() {
+  const v = vista();
+  const r = v?.relogio;
+  if (!v || !r || !servidor || !tempoDaParte(r, agoraServidor(), servidor.jogo.fase)) return;
+  acerto = { ajuste: 0, fixo: null, periodo: r.periodo, prolongamento2: !!r.prolongamento2 };
+  $<HTMLInputElement>('[data-acertar-input]').value = '';
+  $('[data-acertar-erro]').hidden = true;
+  desenharAcertar(v);
+  folhaAcertar().showModal();
+}
+
+/** Tempo atual da parte, duração, e o novo tempo (já dentro dos limites). */
+function contasAcertar(v = vista()) {
+  const r = v?.relogio;
+  if (!acerto || !r || !servidor) return null;
+  const t = tempoDaParte(r, agoraServidor(), servidor.jogo.fase);
+  if (!t || r.periodo !== acerto.periodo || !!r.prolongamento2 !== acerto.prolongamento2) return null;
+  const limitar = (ms: number) => Math.min(t.duracao, Math.max(0, ms));
+  return { atual: t.ms, duracao: t.duracao, novo: limitar(acerto.fixo ?? t.ms + acerto.ajuste), limitar };
+}
+
+function desenharAcertar(v = vista()) {
+  if (!acerto || !folhaAcertar().open) return;
+  const c = contasAcertar(v);
+  if (!c) {
+    // A parte mudou (ou o jogo terminou) com a folha aberta: o acerto já não vale.
+    acerto = null;
+    folhaAcertar().close();
+    avisar('O relógio mudou de parte: abre outra vez "Acertar tempo".');
+    return;
+  }
+  const r = v!.relogio!;
+  $('[data-acertar-parte]').textContent = `${nomeParte(r)} de ${mmss(c.duracao)}${r.desde === null ? ' · parado' : ' · a contar'}`;
+  $('[data-acertar-atual]').textContent = mmss(c.atual);
+  const entrada = $<HTMLInputElement>('[data-acertar-input]');
+  // Enquanto se escreve, o campo fica como está; fora dele, mostra o novo tempo (a contar).
+  if (document.activeElement !== entrada) entrada.value = mmss(c.novo);
+  $('[data-acertar-novo]').textContent = mmss(c.novo);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-ajuste]')) {
+    const d = Number(b.dataset.ajuste);
+    b.disabled = d < 0 ? c.novo <= 0 : c.novo >= c.duracao;
+  }
+}
+
+/** "12:47", "12.47", "1247" ou "7" (minutos) → ms; null se não se percebe. */
+function lerMmss(texto: string): number | null {
+  const t = texto.trim();
+  let m = /^(\d{1,2})[:.,h ](\d{1,2})$/.exec(t);
+  if (m && Number(m[2]) < 60) return (Number(m[1]) * 60 + Number(m[2])) * 1000;
+  m = /^(\d{3,4})$/.exec(t);
+  if (m && Number(t.slice(-2)) < 60) return (Number(t.slice(0, -2)) * 60 + Number(t.slice(-2))) * 1000;
+  m = /^(\d{1,2})$/.exec(t);
+  if (m) return Number(m[1]) * 60_000;
+  return null;
+}
+
+function ligarAcertar() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-ajuste]')) {
+    b.addEventListener('click', () => {
+      const c = contasAcertar();
+      if (!acerto || !c) return;
+      const novo = c.limitar(c.novo + Number(b.dataset.ajuste));
+      if (acerto.fixo !== null) acerto.fixo = novo;
+      else acerto.ajuste = novo - c.atual;
+      $('[data-acertar-erro]').hidden = true;
+      desenharAcertar();
+    });
+  }
+  const entrada = $<HTMLInputElement>('[data-acertar-input]');
+  entrada.addEventListener('input', () => {
+    const c = contasAcertar();
+    if (!acerto || !c) return;
+    const ms = lerMmss(entrada.value);
+    const erro = $('[data-acertar-erro]');
+    if (ms === null) {
+      erro.textContent = 'Escreve o tempo como mm:ss (ex.: 12:47).';
+      erro.hidden = entrada.value.trim() === '';
+      return;
+    }
+    erro.hidden = ms <= c.duracao;
+    erro.textContent = `O máximo desta parte é ${mmss(c.duracao)}.`;
+    acerto.fixo = c.limitar(ms);
+    desenharAcertar();
+  });
+  entrada.addEventListener('blur', () => desenharAcertar());
+  $('[data-acertar-cancelar]').addEventListener('click', () => {
+    acerto = null;
+    folhaAcertar().close();
+  });
+  folhaAcertar().addEventListener('close', () => (acerto = null));
+  $('[data-acertar-form]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = contasAcertar();
+    if (!servidor || !acerto || !c) return;
+    const tempo = Math.round(c.novo);
+    const { periodo, prolongamento2 } = acerto;
+    acerto = null;
+    folhaAcertar().close();
+    avisar(null);
+    juntar({
+      id: novaChave(),
+      jogo: servidor.jogo.id,
+      tipo: 'relogio',
+      corpo: { jogo_id: servidor.jogo.id, acao: 'acertar', quando: agoraServidor(), tempo, periodo, prolongamento2 },
+    });
+    avisar(`Tempo acertado: ${mmss(tempo)}.`, true);
+  });
 }
 
 // ---- Ações ------------------------------------------------------------------------------------
@@ -1002,6 +1146,7 @@ async function iniciar() {
     registar(escolha.tipo === 'golo' ? 'golo-sem-marcador' : escolha.tipo, escolha.equipa, null);
   });
   $('[data-fim-nao]').addEventListener('click', () => $<HTMLDialogElement>('[data-fim]').close());
+  ligarAcertar();
   $('[data-folha-outro]').addEventListener('click', (e) => {
     $('[data-folha-outros]').hidden = false;
     (e.currentTarget as HTMLElement).hidden = true;
@@ -1032,7 +1177,7 @@ async function iniciar() {
     }
   });
   setInterval(() => void atualizar(), CONSULTA_MS);
-  setInterval(() => desenharTempo(), 1000);
+  setInterval(() => desenharTempo(), 250);
 
   const guardado = Number(localStorage.getItem(CHAVE_JOGO));
   if (guardado > 0) await abrirJogo(guardado);

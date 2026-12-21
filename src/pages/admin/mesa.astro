@@ -52,7 +52,7 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
           </div>
           <span class="nome-placar" data-nome-fora></span>
         </div>
-        <p class="tempo"><strong data-minuto>–</strong> <span data-periodo>Por começar</span></p>
+        <p class="tempo"><strong class="cronometro" data-minuto>–</strong> <span data-periodo>Por começar</span></p>
         <p class="penaltis-placar" data-penaltis hidden></p>
         <p class="marca-teste" data-teste hidden>Jogo a fingir (teste)</p>
       </header>
@@ -102,6 +102,35 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         <button type="button" class="botao secundario" data-ficha-cancelar>Cancelar</button>
         <button type="button" class="botao secundario apagar-ficha" data-ficha-apagar hidden>Apagar ficha</button>
       </div>
+    </dialog>
+
+    <!-- Acertar o tempo da parte (ao segundo) -->
+    <dialog class="folha" data-acertar aria-labelledby="t-acertar">
+      <form data-acertar-form>
+        <h2 id="t-acertar">Acertar tempo</h2>
+        <p class="folha-nota" data-acertar-parte></p>
+        <div class="acertar-tempos">
+          <p><span>Agora</span><strong data-acertar-atual>00:00</strong></p>
+          <p class="novo"><span>Novo tempo</span><strong data-acertar-novo aria-live="polite">00:00</strong></p>
+        </div>
+        <div class="ajustes" role="group" aria-label="Ajustar o novo tempo">
+          <button type="button" class="botao secundario" data-ajuste="-60000" aria-label="Menos 1 minuto">−1 min</button>
+          <button type="button" class="botao secundario" data-ajuste="-10000" aria-label="Menos 10 segundos">−10 s</button>
+          <button type="button" class="botao secundario" data-ajuste="-1000" aria-label="Menos 1 segundo">−1 s</button>
+          <button type="button" class="botao secundario" data-ajuste="1000" aria-label="Mais 1 segundo">+1 s</button>
+          <button type="button" class="botao secundario" data-ajuste="10000" aria-label="Mais 10 segundos">+10 s</button>
+          <button type="button" class="botao secundario" data-ajuste="60000" aria-label="Mais 1 minuto">+1 min</button>
+        </div>
+        <label class="acertar-campo">
+          <span>Ou escreve o tempo (mm:ss)</span>
+          <input data-acertar-input inputmode="numeric" autocomplete="off" placeholder="mm:ss" maxlength="5" />
+        </label>
+        <p class="aviso" data-acertar-erro role="alert" hidden></p>
+        <div class="folha-botoes">
+          <button type="submit" class="botao primario" data-acertar-aplicar>Aplicar</button>
+          <button type="button" class="botao secundario" data-acertar-cancelar>Cancelar</button>
+        </div>
+      </form>
     </dialog>
 
     <!-- Terminar: resumo para confirmar -->
@@ -465,6 +494,68 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   .tempo strong {
     color: var(--texto);
     font: 800 1.8rem/1 var(--font-display);
+  }
+  .tempo .cronometro {
+    display: block;
+    font-size: 3rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+  .tempo .cronometro:empty {
+    display: none;
+  }
+  .acertar-tempos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 4px 0 12px;
+  }
+  .acertar-tempos p {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.06);
+    color: var(--texto-2);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .acertar-tempos strong {
+    color: var(--texto);
+    font: 800 2.2rem/1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .acertar-tempos .novo strong {
+    color: var(--verde);
+  }
+  .ajustes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .ajustes .botao {
+    min-height: 52px;
+    font-variant-numeric: tabular-nums;
+  }
+  .acertar-campo {
+    display: grid;
+    gap: 4px;
+    margin-top: 12px;
+    color: var(--texto-2);
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .acertar-campo input {
+    min-height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--linha);
+    border-radius: 12px;
+    background: var(--fundo);
+    color: var(--texto);
+    font: 700 1.4rem/1 var(--font-display);
+    font-variant-numeric: tabular-nums;
   }
   .tempo.a-contar strong {
     color: var(--verde);

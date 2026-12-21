@@ -3,6 +3,7 @@
 // do mesmo clique) e o cabeçalho X-Requested-With do admin.
 
 import { FASES_ELIMINATORIAS, modoDesempate, nomeJogo, semHora, textoLugar, verificarRegra, type Lugar, type Regra } from '../../worker/eliminatorias-base';
+import { mmss } from '../../worker/relogio-base';
 
 type Fase = 'pre-sorteio' | 'torneio' | 'terminado';
 interface LinhaRegisto {
@@ -36,8 +37,8 @@ const ACOES: Record<string, string> = {
   'teste/carregar/jogo': 'Carregou o jogo a fingir',
   evento: 'Registou um acontecimento',
   'evento/anular': 'Anulou um acontecimento',
-  cerveja: 'Registou cervejas',
-  'cerveja/anular': 'Anulou cervejas',
+  cerveja: 'Registou bebidas (Taça do Bar)',
+  'cerveja/anular': 'Anulou bebidas (Taça do Bar)',
   'teste/apagar': 'Apagou os dados de teste',
   'eliminatorias/rascunho': 'Guardou o rascunho das eliminatórias',
   'eliminatorias/publicar': 'Publicou as eliminatórias',
@@ -120,8 +121,13 @@ function descrever(l: LinhaRegisto): string {
   if (l.acao.startsWith('relogio/')) {
     const RELOGIO: Record<string, string> = {
       comecar: 'começou', pausar: 'pausou', retomar: 'retomou', intervalo: 'intervalo', segunda: '2.ª parte',
-      prolongamento: 'prolongamento', penaltis: 'penáltis', terminar: 'terminou', reabrir: 'reabriu',
+      prolongamento: 'prolongamento', 'prolongamento-2': '2.ª parte do prolongamento', penaltis: 'penáltis', terminar: 'terminou',
+      reabrir: 'reabriu', acertar: 'acertou o tempo',
     };
+    if (l.acao === 'relogio/acertar' && typeof depois?.tempo_parte === 'number') {
+      const de = typeof antes?.tempo_parte === 'number' ? `${mmss(antes.tempo_parte)} → ` : '';
+      return `Relógio do jogo ${String(antes?.jogo_id ?? '?')}: acertou o tempo da parte (${de}${mmss(depois.tempo_parte)})`;
+    }
     return `Relógio do jogo ${String(antes?.jogo_id ?? '?')}: ${RELOGIO[l.acao.slice(8)] ?? l.acao.slice(8)}`;
   }
   if (l.acao === 'sorteio') {
@@ -194,7 +200,7 @@ function mostrar(p: Painel) {
     pl(t.eventos, 'acontecimento', 'acontecimentos'),
     pl(t.fichas, 'linha de ficha', 'linhas de ficha'),
     pl(t.rececao, 'check-in', 'check-ins'),
-    pl(t.cervejas, 'registo de cervejas', 'registos de cervejas'),
+    pl(t.cervejas, 'registo do bar', 'registos do bar'),
   ].join(', ');
   $('[data-teste-contagem]').textContent = comTeste ? `Carregados: ${contagem}.` : 'Não há dados de teste carregados.';
   $('[data-aviso-teste]').hidden = !comTeste;
