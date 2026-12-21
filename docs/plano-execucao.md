@@ -27,6 +27,7 @@ Esta secção serve para uma sessão nova continuar sem perder nada. O resto do 
 | (dados, por script revisto) | Fotos de 70 jogadores (`privado/fotos-jogadores.sql`) | `0000009f-00000004-00005147-76272d4a1931b047a9ae0cfb422a8e48` |
 | 0013_rececao | Perfil `rececao` (permissões recriadas com as mesmas 3 linhas), C e GR na ficha, tabela `rececao`, parte do jogo nos acontecimentos | `0000013c-00000000-00005147-3f1602991cbf78a49274ceed6bf69fb4` |
 | (dados) | Permissão da conta da receção (perfil `rececao`) | `0000013d-00000000-00005147-3d6e6f87c5e3868e4e0a2583b2822bea` |
+| (dados, por script revisto) | Números das camisolas de 4 equipas (46 jogadores) e 2 guarda-redes do Campo Grande FC (`privado/numeros/numeros.sql`) | `00000179-00000000-00005148-98c0bd4c7269d1d5293921a9a8cc85f0` |
 
 Os bookmarks das 0003–0005 foram recuperados do histórico das sessões; a correspondência exata com cada migração não é garantida. Voltar atrás (só com autorização do Rodrigo): `npx wrangler d1 time-travel restore torneio --bookmark=<bookmark>`.
 
