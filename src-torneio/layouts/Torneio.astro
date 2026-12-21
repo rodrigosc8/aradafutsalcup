@@ -18,21 +18,32 @@ interface Props {
   inicio?: boolean;
   /** Página com faixa bordô no topo (página de um jogo): a navegação fica sobre ela; sem cabeçalho. */
   faixa?: boolean;
+  /** Página sem dados (404): não pede o /api/torneio nem as cores, e não leva a nota sem JavaScript. */
+  semDados?: boolean;
+  noindex?: boolean;
 }
-const { titulo, frase, description, atual, inicio = false, faixa = false } = Astro.props;
+const { titulo, frase, description, atual, inicio = false, faixa = false, semDados = false, noindex = false } = Astro.props;
 ---
 
-<Base title={titulo ? `${titulo} · ${torneio.nome}` : undefined} description={description ?? frase}>
-  <Fragment slot="head">
-    <link rel="preload" href="/api/torneio?c=2" as="fetch" crossorigin />
-    <link rel="stylesheet" href="/api/cores.css" />
-  </Fragment>
+<Base title={titulo ? `${titulo} · ${torneio.nome}` : undefined} description={description ?? frase} noindex={noindex}>
+  {
+    !semDados && (
+      <Fragment slot="head">
+        <link rel="preload" href="/api/torneio?c=2" as="fetch" crossorigin />
+        <link rel="stylesheet" href="/api/cores.css" />
+      </Fragment>
+    )
+  }
   <NavFlutuante atual={atual} sobreDestaque={inicio || faixa} />
-  <noscript>
-    <p class="sem-js">
-      Ativa o JavaScript para ver os resultados. <a href={torneio.links.regulamento}>Ver o regulamento</a>
-    </p>
-  </noscript>
+  {
+    !semDados && (
+      <noscript>
+        <p class="sem-js">
+          Ativa o JavaScript para ver os resultados. <a href={torneio.links.regulamento}>Ver o regulamento</a>
+        </p>
+      </noscript>
+    )
+  }
   {
     inicio || faixa ? (
       <main>

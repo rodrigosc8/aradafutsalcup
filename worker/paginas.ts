@@ -8,6 +8,7 @@
 // A página pede os dados a /api/torneio (e a cronologia a /api/jogo/<ref>) depois de abrir.
 // Também aqui: o calendário de um jogo (.ics, hora de Lisboa) e a cronologia pública.
 import { CACHE_CURTA, daCache, semCondicoes } from './cache-paginas';
+import { PREFIXO_VERSOES } from './caminhos';
 import { minutosDoJogo, torneio } from '../src/data/torneio';
 import { caminhoJogo, enderecoEquipa, enderecoJogo, RE_JOGO, slugValido } from './enderecos';
 import { nomeJogo } from './eliminatorias';
@@ -85,8 +86,16 @@ export function textosEquipa(d: DadosTorneio, e: EquipaPublica): { titulo: strin
   return { titulo: `${e.nome} · ${torneio.nome}`, descricao: partes.join(' · ') };
 }
 
-/** A página 404 do site (com o estado 404). */
-export function naoExiste(pedido: Request, env: Env): Promise<Response> {
+/**
+ * A página 404 (sempre com o estado 404). Numa fase com páginas próprias (ex.: "torneio"), a 404 dessa
+ * fase (/v/<fase>/404, com o desenho do site do torneio); senão, e em "Antes do sorteio", a 404 de sempre.
+ */
+export async function naoExiste(pedido: Request, env: Env, fase: Fase = 'pre-sorteio'): Promise<Response> {
+  if (fase !== 'pre-sorteio') {
+    const r = await env.ASSETS.fetch(semCondicoes(pedido, new URL(`${PREFIXO_VERSOES}${fase}/404`, pedido.url), 'follow'));
+    if (r.status === 200) return new Response(r.body, { status: 404, statusText: 'Not Found', headers: r.headers });
+    void r.body?.cancel();
+  }
   return env.ASSETS.fetch(semCondicoes(pedido, new URL('/404-sem-pagina', pedido.url)));
 }
 
@@ -95,7 +104,7 @@ export function naoExiste(pedido: Request, env: Env): Promise<Response> {
  * pré-visualização); `comTeste` só na pré-visualização. Em 'pre-sorteio', 404.
  */
 export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionContext, fase: Fase, previsualizacao: boolean, rota: Rota | 'invalida'): Promise<Response> {
-  if (fase === 'pre-sorteio' || rota === 'invalida') return naoExiste(pedido, env);
+  if (fase === 'pre-sorteio' || rota === 'invalida') return naoExiste(pedido, env, fase);
   const url = new URL(pedido.url);
   const endereco = rota.tipo === 'equipa' ? enderecoEquipa(rota.chave) : enderecoJogo(rota.chave);
   // A chave da cache é o endereço canónico (sem barra final nem parâmetros).
@@ -109,19 +118,19 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   let porJogar = false;
   if (rota.tipo === 'equipa') {
     const e = encontrarEquipa(lidos.dados, rota.chave);
-    if (!e) return naoExiste(pedido, env);
+    if (!e) return naoExiste(pedido, env, fase);
     textos = textosEquipa(lidos.dados, e);
   } else {
     // "/jogos/G01" ou "/jogos/m1" não são endereços canónicos: o formato passa, mas não há jogo.
     const j = encontrarJogo(lidos, rota.chave);
-    if (!j) return naoExiste(pedido, env);
+    if (!j) return naoExiste(pedido, env, fase);
     textos = textosJogo(lidos, j);
     porJogar = j.estado === 'agendado';
   }
   const modelo = await env.ASSETS.fetch(new Request(semCondicoes(pedido, new URL(MODELOS[rota.tipo], url.origin)), { method: 'GET' }));
   if (modelo.status !== 200) {
     console.error('páginas: modelo indisponível', rota.tipo, modelo.status);
-    return naoExiste(pedido, env);
+    return naoExiste(pedido, env, fase);
   }
   const resposta = comMeta(modelo, textos, `${ORIGEM}${endereco}`, rota.tipo === 'jogo' && !porJogar);
   if (previsualizacao) return resposta;

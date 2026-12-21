@@ -24,6 +24,36 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Cache das páginas', () => {
+  it('404 na fase "torneio": desenho do torneio, código 404, sem ETag e max-age=0; "Antes do sorteio" fica como estava', async () => {
+    const rotas = ['/nao-existe', '/jogos/zz9', '/equipas/nao-ha-esta', '/jogos/g99', '/v/torneio/', '/v/torneio/404', '/grupos/a/b'];
+    await mudarFase('torneio');
+    const etagAntigo = (await env.ASSETS.fetch(new Request('https://aradafutsalcup.pt/v/torneio/404'))).headers.get('ETag');
+    for (const c of rotas) {
+      const r = await ver(c, etagAntigo);
+      expect(r.status, c).toBe(404);
+      expect(r.headers.get('Cache-Control'), c).toBe(CACHE_PAGINAS);
+      expect(r.headers.get('ETag'), c).toBeNull();
+      expect(r.headers.get('Content-Security-Policy'), c).toBeTruthy();
+      const html = await r.text();
+      expect(html, c).toContain('Esta página não existe');
+      for (const href of ['href="/"', 'href="/jogos"', 'href="/equipas"']) expect(html, `${c} ${href}`).toContain(href);
+      expect(html, c).not.toContain('Fora de jogo');
+      expect(html, c).not.toContain('/api/torneio'); // não pede dados
+      expect(html, c).toMatch(/<meta name="robots" content="noindex/);
+    }
+    const h = await pedir('/nao-existe', { method: 'HEAD' });
+    expect(h.status).toBe(404);
+    // Em "Antes do sorteio", a 404 de sempre.
+    await mudarFase('pre-sorteio');
+    for (const c of ['/nao-existe', '/jogos/g01', '/v/torneio/404']) {
+      const r = await ver(c);
+      expect(r.status, c).toBe(404);
+      const html = await r.text();
+      expect(html, c).toContain('Fora de jogo');
+      expect(html, c).not.toContain('O endereço pode estar errado');
+    }
+  });
+
   it('quem volta com a página atual guardada recebe 304, nunca a versão de outra fase', async () => {
     await mudarFase('torneio');
     for (const c of PAGINAS) {

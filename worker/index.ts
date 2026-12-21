@@ -17,7 +17,7 @@ import { htmlFaixa, previsualizacao, temCookiePrevisualizacao } from './previsua
 import { media, PREFIXO_MEDIA } from './media';
 import { comCacheDePagina, semCondicoes } from './cache-paginas';
 import { eVersaoInterna, PREFIXO_VERSOES } from './caminhos';
-import { paginaDinamica, rotaDinamica } from './paginas';
+import { naoExiste, paginaDinamica, rotaDinamica } from './paginas';
 import { erro, paginaSimples } from './respostas';
 import type { Env, Fase } from './tipos';
 
@@ -71,7 +71,7 @@ async function publico(pedido: Request, env: Env, ctx: ExecutionContext): Promis
   const url = new URL(pedido.url);
   // As versões por fase só se servem através do Worker.
   if (eVersaoInterna(url.pathname)) {
-    return comCacheDePagina(pedido, await env.ASSETS.fetch(semCondicoes(pedido, new URL('/404-sem-pagina', url))));
+    return comCacheDePagina(pedido, await naoExiste(pedido, env, await faseAtual(env)));
   }
   if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);
 
@@ -87,7 +87,12 @@ async function publico(pedido: Request, env: Env, ctx: ExecutionContext): Promis
     return ver ? comFaixa(r, ver) : r.status === 200 ? r : comCacheDePagina(pedido, r);
   }
 
-  const resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(semCondicoes(pedido)));
+  let resposta = (await versaoDaFase(env, pedido, fase)) ?? (await env.ASSETS.fetch(semCondicoes(pedido)));
+  // Endereço que não existe: a 404 da fase (com o desenho do site do torneio), sempre com o código 404.
+  if (resposta.status === 404) {
+    void resposta.body?.cancel();
+    resposta = await naoExiste(pedido, env, fase);
+  }
   return ver ? comFaixa(resposta, ver) : comCacheDePagina(pedido, resposta);
 }
 

@@ -1,0 +1,24 @@
+---
+// Página 404 da fase "torneio": o desenho do site do torneio, uma mensagem simples e os caminhos
+// principais. O Worker serve-a com o código 404 (worker/paginas.ts, naoExiste). Em "Antes do
+// sorteio" continua a 404 de sempre (src/pages/404.astro).
+import Torneio from '../layouts/Torneio.astro';
+import Botao from '../../src/components/Botao.astro';
+---
+
+<Torneio titulo="Esta página não existe" frase="O endereço pode estar errado ou a página mudou de sítio." semDados noindex>
+  <nav class="caminhos" aria-label="Para onde ir">
+    <Botao variante="primario" href="/">Início</Botao>
+    <Botao variante="secundario" href="/jogos">Jogos</Botao>
+    <Botao variante="secundario" href="/equipas">Equipas</Botao>
+  </nav>
+</Torneio>
+
+<style>
+  .caminhos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+  }
+</style>
