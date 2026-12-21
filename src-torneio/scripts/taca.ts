@@ -1,4 +1,4 @@
-// Taça da Cerveja: linhas da classificação (o servidor já ordena por pontos e nome). Empates partilham
+// Taça do Bar: linhas da classificação (o servidor já ordena por pontos e nome). Empates partilham
 // a posição (1.º, 1.º, 3.º). Só totais por equipa: nunca a hora nem cada venda.
 import { porId, type Dados, type Equipa } from './dados';
 

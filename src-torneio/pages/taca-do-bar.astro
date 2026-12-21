@@ -1,5 +1,5 @@
 ---
-// Taça da Cerveja (fase "torneio"): classificação das equipas pelas cervejas compradas no bar,
+// Taça do Bar (fase "torneio"): classificação das equipas pelas bebidas compradas no bar,
 // atualizada em direto pelo mesmo canal do resto do site. Só os totais por equipa: nunca a hora
 // nem o número de cada venda.
 import Torneio from '../layouts/Torneio.astro';
@@ -7,9 +7,9 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
 ---
 
 <Torneio
-  titulo="Taça da Cerveja"
-  frase="Cada cerveja comprada no bar conta 1 ponto para a equipa que o cliente apoia."
-  description="Classificação da Taça da Cerveja da Abílio Pinto Futsal Cup: 1 cerveja = 1 ponto para a equipa que apoias."
+  titulo="Taça do Bar"
+  frase="Cada bebida comprada no bar conta 1 ponto para a equipa que o cliente apoia."
+  description="Classificação da Taça do Bar da Abílio Pinto Futsal Cup: 1 bebida = 1 ponto para a equipa que apoias."
 >
   <div class="grelha">
   <section class="taca" aria-labelledby="t-classificacao">
@@ -23,11 +23,11 @@ import EmblemaEquipa from '../../src/components/EmblemaEquipa.astro';
   <section class="regras" aria-labelledby="t-regras">
     <h2 id="t-regras">Regras</h2>
     <ul>
-      <li><strong>1 cerveja = 1 ponto</strong> para a equipa que indicares ao comprar.</li>
-      <li>Só contam as cervejas compradas no bar do pavilhão.</li>
-      <li>Venda proibida a menores de 18 anos.</li>
+      <li><strong>1 bebida = 1 ponto</strong> para a equipa que indicares ao comprar.</li>
+      <li>Conta qualquer bebida comprada no bar do pavilhão; comida e outros produtos não contam.</li>
+      <li>Venda de bebidas alcoólicas proibida a menores de 18 anos.</li>
     </ul>
-    <a class="ligacao" href="/regulamento#taca-da-cerveja">Ver no regulamento</a>
+    <a class="ligacao" href="/regulamento#taca-do-bar">Ver no regulamento</a>
   </section>
   </div>
 

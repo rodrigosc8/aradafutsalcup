@@ -173,7 +173,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     notaDireto(document.getElementById('titulo-grupo'), !!g.provisoria);
   }
 
-  /** Golos, cartões, Taça da Cerveja e forma recente. */
+  /** Golos, cartões, Taça do Bar e forma recente. */
   function desenharNumeros(d: Dados, e: Equipa) {
     const g = golosEquipa(d.jogos, e.id);
     const meus = d.jogadores.filter((j) => j.equipa === e.id);
@@ -190,7 +190,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       ['Golos marcados', String(g.marcados)],
       ['Golos sofridos', String(g.sofridos)],
       ['Cartões', cartoes],
-      ['Taça da Cerveja', taca && taca.pontos > 0 ? `${taca.pos}.º` : '–'],
+      ['Taça do Bar', taca && taca.pontos > 0 ? `${taca.pos}.º` : '–'],
       ['Forma', passados.length ? formaRecente(passados) : '–'],
     ];
     document.querySelector('[data-numeros]')!.replaceChildren(

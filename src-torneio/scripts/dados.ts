@@ -97,7 +97,7 @@ export interface Dados {
   grupos: Grupo[];
   jogadores: Jogador[];
   eliminatorias: Eliminatorias | null;
-  /** Taça da Cerveja: pontos por equipa, já ordenados (só totais). */
+  /** Taça do Bar: pontos por equipa, já ordenados (só totais). */
   taca?: { equipa: number; pontos: number }[];
 }
 

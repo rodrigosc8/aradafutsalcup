@@ -59,7 +59,7 @@ describe('Bar: registar cervejas', () => {
     for (let i = 0; i < MAX_CERVEJAS_5_MIN / 15; i++) expect((await cerveja(equipas[i % 13].id, 15)).status).toBe(201);
     const r = await cerveja(equipas[0].id, 1);
     expect(r.status).toBe(409);
-    expect(((await r.json()) as { erro: string }).erro).toMatch(/Demasiadas cervejas seguidas/);
+    expect(((await r.json()) as { erro: string }).erro).toMatch(/Demasiadas bebidas seguidas/);
     // As outras contas não são afetadas.
     expect((await cerveja(equipas[0].id, 1, { email: 'admin@exemplo.pt' })).status).toBe(201);
     expect(await soma()).toBe(MAX_CERVEJAS_5_MIN + 1);

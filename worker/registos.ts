@@ -163,7 +163,7 @@ export async function registarCerveja(
       .bind(porChave ? d.anula_chave : d.anula)
       .first<{ id: number; equipa_id: number; quantidade: number; anula_id: number | null; teste: number; anulado: number }>();
     if (!alvo) return recusa(404, 'Esse registo não existe.');
-    if (alvo.anula_id !== null) return recusa(409, 'Uma anulação não se anula: regista outra vez as cervejas.');
+    if (alvo.anula_id !== null) return recusa(409, 'Uma anulação não se anula: regista outra vez as bebidas.');
     if (alvo.anulado) return recusa(409, 'Esse registo já foi anulado.');
     return {
       estado: 201,
@@ -195,7 +195,7 @@ export async function registarCerveja(
   if ((recentes?.n ?? 0) + d.quantidade > MAX_CERVEJAS_5_MIN) {
     return recusa(
       409,
-      `Demasiadas cervejas seguidas nesta conta (mais de ${MAX_CERVEJAS_5_MIN} em 5 minutos). Se foi engano, anula no histórico; se não, espera um pouco.`,
+      `Demasiadas bebidas seguidas nesta conta (mais de ${MAX_CERVEJAS_5_MIN} em 5 minutos). Se foi engano, anula no histórico; se não, espera um pouco.`,
     );
   }
   return {

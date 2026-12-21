@@ -74,6 +74,10 @@ async function publico(pedido: Request, env: Env, ctx: ExecutionContext): Promis
     return comCacheDePagina(pedido, await naoExiste(pedido, env, await faseAtual(env)));
   }
   if (pedido.method !== 'GET' && pedido.method !== 'HEAD') return env.ASSETS.fetch(pedido);
+  // Taça da Cerveja → Taça do Bar (21/12): o endereço antigo leva ao novo, em qualquer fase.
+  if (url.pathname === '/taca-da-cerveja' || url.pathname === '/taca-da-cerveja/') {
+    return new Response(null, { status: 301, headers: { Location: `/taca-do-bar${url.search}`, 'Cache-Control': 'public, max-age=86400' } });
+  }
 
   const ver = temCookiePrevisualizacao(pedido) ? await previsualizacao(env, pedido) : null;
   const fase = ver ?? (await faseAtual(env));

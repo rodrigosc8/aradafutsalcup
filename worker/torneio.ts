@@ -114,7 +114,7 @@ export interface DadosTorneio {
   jogadores: JogadorPublico[];
   /** Eliminatórias publicadas no admin (configuração "eliminatorias"); null = "em breve". */
   eliminatorias: EliminatoriasPublicas | null;
-  /** Taça da Cerveja: só o total de cada equipa (nunca a hora nem o número de cada venda). */
+  /** Taça do Bar: só o total de cada equipa (nunca a hora nem o número de cada venda). */
   taca: LinhaTaca[];
 }
 export interface LinhaTaca {
@@ -169,7 +169,7 @@ export async function lerTorneioCompleto(
     ),
     env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, nome_curto, numero, CASE WHEN autoriza_imagem = 1 THEN foto END AS foto FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
-    // Taça da Cerveja: soma por equipa (as anulações são linhas negativas).
+    // Taça do Bar: soma por equipa (as anulações são linhas negativas).
     env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),
     // Fichas de jogo: só a versão por jogo (os jogadores saem no /api/jogo/<ref>).
     env.DB.prepare(`SELECT jogo_id AS jogo, count(*) || ':' || max(criado_em) AS versao FROM fichas WHERE 1 = 1${f} GROUP BY jogo_id`),

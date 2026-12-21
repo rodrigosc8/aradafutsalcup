@@ -8,7 +8,7 @@ import { esquecerFase } from '../worker/fase';
 import { pedir, simularAccess } from './ajuda';
 import { MIGRACOES_DE_DADOS } from './preparar';
 
-const PAGINAS = ['/', '/jogos/', '/grupos/', '/equipas/', '/taca-da-cerveja/', '/regulamento/'];
+const PAGINAS = ['/', '/jogos/', '/grupos/', '/equipas/', '/taca-do-bar/', '/regulamento/'];
 async function mudarFase(fase: string) {
   await env.DB.prepare("UPDATE config SET valor = ?1 WHERE chave = 'fase'").bind(fase).run();
   esquecerFase();
@@ -94,7 +94,7 @@ describe('Cache das páginas', () => {
     const naoHa = await env.ASSETS.fetch(new Request('https://aradafutsalcup.pt/nao-existe'));
     const etag404 = naoHa.headers.get('ETag');
     await naoHa.text();
-    const rotas = ['/equipas', '/equipas/nagana-fc', '/jogos/g01', '/taca-da-cerveja', '/nao-existe', '/v/torneio/'];
+    const rotas = ['/equipas', '/equipas/nagana-fc', '/jogos/g01', '/taca-do-bar', '/nao-existe', '/v/torneio/'];
     for (const c of rotas) {
       const r = await ver(c, etag404);
       expect(r.status, c).toBe(404);
@@ -103,7 +103,7 @@ describe('Cache das páginas', () => {
       await r.text();
     }
     await mudarFase('torneio');
-    for (const c of ['/equipas/', '/equipas/nagana-fc', '/jogos/g01', '/taca-da-cerveja/']) {
+    for (const c of ['/equipas/', '/equipas/nagana-fc', '/jogos/g01', '/taca-do-bar/']) {
       const r = await ver(c, etag404);
       expect(r.status, c).toBe(200);
       await r.text();
@@ -135,7 +135,7 @@ describe('Cache das páginas', () => {
 
   it('/jogos e /equipas abrem logo, sem redirecionar', async () => {
     await mudarFase('torneio');
-    for (const c of ['/jogos', '/grupos', '/equipas', '/taca-da-cerveja', '/regulamento']) {
+    for (const c of ['/jogos', '/grupos', '/equipas', '/taca-do-bar', '/regulamento']) {
       const r = await ver(c);
       expect(r.status, c).toBe(200);
       await r.text();

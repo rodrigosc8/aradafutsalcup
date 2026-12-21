@@ -1,4 +1,4 @@
-// Ecrã do bar (Taça da Cerveja). Um toque = +1 cerveja para a equipa; toques seguidos na mesma equipa
+// Ecrã do bar (Taça do Bar). Um toque = +1 bebida para a equipa; toques seguidos na mesma equipa
 // juntam-se num só registo (até 20). Tudo passa por uma fila guardada no telemóvel (localStorage), como
 // na mesa: sai pela ordem, com Idempotency-Key fixo e uma chave por registo (repetir não duplica); sem
 // rede fica "por enviar" e sai sozinho quando a rede volta. "Desfazer" (10 s) e "Anular" no histórico
@@ -54,6 +54,8 @@ let aEnviar = false;
 let semRede = false;
 let sessaoExpirada = false;
 let repetirEm: ReturnType<typeof setTimeout> | undefined;
+/** "+1 bebida", "+3 bebidas". */
+const bebidas = (n: number) => `+${n} ${n === 1 ? 'bebida' : 'bebidas'}`;
 let toastAte: ReturnType<typeof setTimeout> | undefined;
 
 function lerFila(): Pedido[] {
@@ -144,7 +146,7 @@ function tocar(e: Equipa) {
   gravarFila();
   desenhar();
   const corpo = p.corpo as { quantidade: number; chave: string };
-  mostrarToast(`+${corpo.quantidade} ${e.nome}`, () => desfazer(corpo.chave));
+  mostrarToast(`${bebidas(corpo.quantidade)} · ${e.nome}`, () => desfazer(corpo.chave));
   navigator.vibrate?.(15);
   clearTimeout(repetirEm);
   repetirEm = setTimeout(enviarFila, JUNTAR_MS + 50);
@@ -273,7 +275,7 @@ function desenhar() {
       b.style.setProperty('--cor', e.cor);
       b.style.setProperty('--cor-texto', corTexto(e.cor));
       const total = t.get(e.id) ?? 0;
-      b.setAttribute('aria-label', `+1 cerveja para ${e.nome} (total ${total})`);
+      b.setAttribute('aria-label', `+1 bebida para ${e.nome} (total ${total})`);
       const emb = emblema(e);
       const nome = el('span', 'nome', e.nome);
       const tot = el('span', 'total', String(total));
@@ -299,19 +301,19 @@ function desenhar() {
     if (!('equipa_id' in p.corpo)) continue;
     const e = nomes.get(p.corpo.equipa_id);
     const li = el('li', 'pendente');
-    li.append(el('span', 'hora', hora(p.em)), el('span', 'oque', `+${p.corpo.quantidade} ${e?.nome ?? ''}`), el('span', 'estado', 'por enviar'));
+    li.append(el('span', 'hora', hora(p.em)), el('span', 'oque', `${bebidas(p.corpo.quantidade)} · ${e?.nome ?? ''}`), el('span', 'estado', 'por enviar'));
     linhas.push(li);
   }
   for (const h of painel.historico) {
     const e = nomes.get(h.equipa);
     const li = el('li', h.anulado ? 'anulado' : '');
-    li.append(el('span', 'hora', hora(Date.parse(h.quando))), el('span', 'oque', `+${h.quantidade} ${e?.nome ?? ''}`));
+    li.append(el('span', 'hora', hora(Date.parse(h.quando))), el('span', 'oque', `${bebidas(h.quantidade)} · ${e?.nome ?? ''}`));
     if (h.anulado) li.append(el('span', 'estado', 'anulado'));
     else if (aAnular.has(h.id) || (h.chave && aAnular.has(h.chave))) li.append(el('span', 'estado', 'a anular…'));
     else {
       const b = el('button', 'botao secundario anular', 'Anular');
       b.type = 'button';
-      b.setAttribute('aria-label', `Anular +${h.quantidade} ${e?.nome ?? ''} das ${hora(Date.parse(h.quando))}`);
+      b.setAttribute('aria-label', `Anular ${bebidas(h.quantidade)} de ${e?.nome ?? ''} das ${hora(Date.parse(h.quando))}`);
       b.addEventListener('click', () => anular(h));
       li.append(b);
     }

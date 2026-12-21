@@ -41,8 +41,8 @@ const seccoes: { id: string; titulo: string; sub?: boolean }[] = [
   { id: 'conduta', titulo: 'Conduta e disciplina' },
   { id: 'material', titulo: 'Material' },
   { id: 'premios', titulo: 'Prémios' },
-  // Subsecção dos Prémios (sem número próprio, como no PDF); mantém o endereço #taca-da-cerveja.
-  { id: 'taca-da-cerveja', titulo: 'Taça da Cerveja', sub: true },
+  // Subsecção dos Prémios (sem número próprio). A âncora antiga #taca-da-cerveja leva aqui (ver abaixo).
+  { id: 'taca-do-bar', titulo: 'Taça do Bar', sub: true },
   { id: 'imagem-dados', titulo: 'Direitos de imagem e proteção de dados' },
   { id: 'casos-omissos', titulo: 'Casos omissos' },
 ];
@@ -59,7 +59,7 @@ const resumo = [
   { valor: '450 €', unidade: '', texto: 'para o 1.º lugar', secao: 'premios' },
   { valor: diaFim, unidade: mesFim, texto: 'último dia de inscrições', secao: 'inscricoes' },
   { valor: '10', unidade: 'min', texto: 'de tolerância para o início dos jogos', secao: 'conduta' },
-  { valor: 'Taça da Cerveja', unidade: '', texto: '1 cerveja = 1 ponto', secao: 'taca-da-cerveja', quebra: true },
+  { valor: 'Taça do Bar', unidade: '', texto: '1 bebida = 1 ponto', secao: 'taca-do-bar', quebra: true },
 ];
 
 const fases = ['Fase de Grupos', 'Quartos-de-Final', 'Meias-Finais', 'Finais (3.º/4.º e 1.º/2.º lugar)'];
@@ -375,35 +375,37 @@ const premios = [
           atitude positiva ao longo dos jogos.
         </p>
 
-        <div class="subseccao" id="taca-da-cerveja" aria-labelledby="t-taca-da-cerveja">
-          <h3 class="sub-titulo" id="t-taca-da-cerveja">{t('taca-da-cerveja')}</h3>
+        <div class="subseccao" id="taca-do-bar" aria-labelledby="t-taca-do-bar">
+          {/* Endereço antigo (/regulamento#taca-da-cerveja): continua a abrir aqui. */}
+          <span class="ancora-antiga" id="taca-da-cerveja" aria-hidden="true"></span>
+          <h3 class="sub-titulo" id="t-taca-do-bar">{t('taca-do-bar')}</h3>
           <p class="cerveja">
-            <span class="cv-parte"><span class="p-num">1</span><span>cerveja</span></span>
+            <span class="cv-parte"><span class="p-num">1</span><span>bebida</span></span>
             <span class="cv-igual">=</span>
             <span class="cv-parte"><span class="p-num">1</span><span>ponto</span></span>
           </p>
           <h4>Objetivo</h4>
           <p class="lead">
-            A Taça da Cerveja pretende promover o convívio e o espírito de competição entre as equipas participantes no
+            A Taça do Bar pretende promover o convívio e o espírito de competição entre as equipas participantes no
             torneio.
           </p>
           <h4>Como funciona</h4>
           <ul class="lista">
             <li>Todos os jogadores, adeptos e visitantes podem apoiar a sua equipa preferida.</li>
-            <li>Ao comprar uma cerveja no bar, devem indicar a equipa que pretendem apoiar.</li>
-            <li>Cada cerveja vendida corresponde a 1 ponto para a equipa escolhida.</li>
-            <li>Apenas as cervejas contam para esta competição; todos os restantes produtos vendidos no bar ficam excluídos.</li>
+            <li>Ao comprar uma bebida no bar, devem indicar a equipa que pretendem apoiar.</li>
+            <li>Cada bebida vendida (qualquer bebida) corresponde a 1 ponto para a equipa escolhida.</li>
+            <li>Apenas as bebidas contam para esta competição; a comida e os restantes produtos vendidos no bar ficam excluídos.</li>
           </ul>
           <h4>Contabilização</h4>
           <ul class="lista">
-            <li>Cada cerveja será registada a favor da equipa indicada pelo comprador.</li>
+            <li>Cada bebida será registada a favor da equipa indicada pelo comprador.</li>
             <li>A organização será responsável pelo registo e controlo dos pontos.</li>
             <li>A classificação será atualizada ao longo do torneio.</li>
           </ul>
           <h4>Vencedor</h4>
           <p class="lead">No final do torneio, será vencedora a equipa que acumular o maior número de pontos.</p>
           <h4>Prémio</h4>
-          <p class="lead">A equipa vencedora receberá a Taça da Cerveja.</p>
+          <p class="lead">A equipa vencedora receberá a Taça do Bar.</p>
           <h4>Disposições finais</h4>
           <p class="lead">
             A organização será responsável pela validação dos registos e pela resolução de eventuais situações não
@@ -461,12 +463,15 @@ const premios = [
 </Pagina>
 
 <script>
+  // Endereço antigo da Taça (#taca-da-cerveja): passa a mostrar o novo, sem novo histórico.
+  if (location.hash === '#taca-da-cerveja') history.replaceState(null, '', '#taca-do-bar');
+
   // Índice do computador: marca a secção que está a ser lida.
   const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-indice]')];
   const porId = new Map(links.map((a) => [a.dataset.indice!, a]));
   const visiveis = new Set<string>();
   const marcar = () => {
-    // Uma subsecção à vista (Taça da Cerveja) ganha à secção que a contém (Prémios).
+    // Uma subsecção à vista (Taça do Bar) ganha à secção que a contém (Prémios).
     const primeiro =
       links.find((a) => visiveis.has(a.dataset.indice!) && a.closest('li.sub')) ??
       links.find((a) => visiveis.has(a.dataset.indice!));
@@ -652,7 +657,11 @@ const premios = [
     font-size: 15px;
     font-weight: 700;
   }
-  /* Subsecção (Taça da Cerveja, dentro dos Prémios) */
+  /* Subsecção (Taça do Bar, dentro dos Prémios) */
+  .ancora-antiga {
+    display: block;
+    scroll-margin-top: 110px;
+  }
   .subseccao {
     margin-top: 26px;
     padding-top: 22px;
@@ -852,7 +861,7 @@ const premios = [
     line-height: 1;
     color: var(--bordo);
   }
-  /* Taça da Cerveja: "1 cerveja = 1 ponto", no estilo dos blocos da pontuação */
+  /* Taça do Bar: "1 bebida = 1 ponto", no estilo dos blocos da pontuação */
   .cerveja {
     display: flex;
     align-items: center;

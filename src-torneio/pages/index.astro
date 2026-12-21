@@ -42,8 +42,8 @@ import { torneio } from '../../src/data/torneio';
         <ol class="lista-marcadores" data-marcadores aria-busy="true"></ol>
       </section>
       <section class="taca" aria-labelledby="titulo-taca">
-        <CabecalhoSeccao titulo="Taça da Cerveja" frase="1 cerveja comprada no bar = 1 ponto para a tua equipa." id="titulo-taca">
-          <PilulaLink slot="acao" href="/taca-da-cerveja">Ver a Taça da Cerveja</PilulaLink>
+        <CabecalhoSeccao titulo="Taça do Bar" frase="1 bebida comprada no bar = 1 ponto para a tua equipa." id="titulo-taca">
+          <PilulaLink slot="acao" href="/taca-do-bar">Ver a Taça do Bar</PilulaLink>
         </CabecalhoSeccao>
         <ol class="lista-marcadores lista-taca" data-taca aria-busy="true"></ol>
       </section>
@@ -56,7 +56,7 @@ import { torneio } from '../../src/data/torneio';
 
   <template id="modelo-cartao-grupo"><CartaoGrupo grupo="X" href="/grupos" apurados={0} linhas={[{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, pontos: 0 }]} /></template>
   <template id="modelo-taca"><li><span class="pos"></span><EmblemaEquipa sigla="" neutro tamanho={36} anel={0} /><span class="quem"><strong></strong><span></span></span><span class="golos"></span></li></template>
-  <template id="modelo-sem-cervejas"><li class="sem-golos"><EstadoVazio texto="Ainda sem cervejas" detalhe="Os pontos contam a partir da primeira cerveja no bar." compacto /></li></template>
+  <template id="modelo-sem-bebidas"><li class="sem-golos"><EstadoVazio texto="Ainda sem pontos" detalhe="Os pontos contam a partir da primeira bebida comprada no bar." compacto /></li></template>
   <template id="modelo-sem-golos"><li class="sem-golos"><EstadoVazio texto="Ainda sem golos" detalhe="Os golos contam a partir do primeiro jogo." compacto /></li></template>
 </Torneio>
 
@@ -204,7 +204,7 @@ import { torneio } from '../../src/data/torneio';
             pontos.setAttribute('aria-label', `${l.pontos} ponto${l.pontos === 1 ? '' : 's'}`);
             return li;
           })
-        : [clonar('modelo-sem-cervejas')],
+        : [clonar('modelo-sem-bebidas')],
     );
   }
 

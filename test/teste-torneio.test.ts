@@ -117,7 +117,7 @@ describe('Jogo a fingir na fase "Torneio"', () => {
     expect(estado.jogos).toBe(22);
     // Páginas, API do jogo e Open Graph: o público não vê o jogo nem as equipas de teste.
     for (const c of ['/jogos/t01', '/equipas/teste-azul', '/api/jogo/t01']) expect((await pedir(c)).status).toBe(404);
-    for (const c of ['/', '/jogos', '/grupos', '/equipas', '/taca-da-cerveja', '/jogos/g01', '/equipas/nagana-fc']) {
+    for (const c of ['/', '/jogos', '/grupos', '/equipas', '/taca-do-bar', '/jogos/g01', '/equipas/nagana-fc']) {
       const html = await (await pedir(c)).text();
       for (const s of ['Teste Azul', 'Teste Laranja', 'TAZ', 'Grupo H']) expect(html, `${c}: ${s}`).not.toContain(s);
     }
