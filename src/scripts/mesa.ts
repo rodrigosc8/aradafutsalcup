@@ -4,6 +4,7 @@
 // - sem rede (ou com o servidor em baixo) ficam "por enviar" e voltam a tentar sozinhas;
 // - cada golo/cartão tem uma chave própria, por isso pode desfazer-se mesmo antes de sair.
 // O ecrã mostra o estado do servidor com a fila por cima (o que a mesa fez aparece logo).
+import { ouvirDireto } from './direto-admin';
 import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
@@ -122,7 +123,6 @@ const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector
 const novaChave = () => crypto.randomUUID().replaceAll('-', '');
 const CHAVE_FILA = 'mesa-fila-v1';
 const CHAVE_JOGO = 'mesa-jogo';
-const CONSULTA_MS = 5000;
 const DESFAZER_MS = 10000;
 
 const NOMES_TIPO: Record<Tipo, string> = {
@@ -1177,7 +1177,8 @@ async function iniciar() {
       void enviarFila();
     }
   });
-  setInterval(() => void atualizar(), CONSULTA_MS);
+  // Atualiza quando alguém grava (aviso do direto); consulta de recurso só com o direto em baixo.
+  ouvirDireto(() => void atualizar());
   setInterval(() => desenharTempo(), 250);
 
   const guardado = Number(localStorage.getItem(CHAVE_JOGO));

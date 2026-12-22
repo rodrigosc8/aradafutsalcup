@@ -4,6 +4,7 @@
 // rede fica "por enviar" e sai sozinho quando a rede volta. "Desfazer" (10 s) e "Anular" no histórico
 // acrescentam uma anulação (o servidor só aceita acrescentar).
 
+import { ouvirDireto } from './direto-admin';
 import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
@@ -45,7 +46,6 @@ const novaChave = () => crypto.randomUUID().replaceAll('-', '');
 const CHAVE_FILA = 'bar-fila-v1';
 const JUNTAR_MS = 1500;
 const DESFAZER_MS = 10_000;
-const CONSULTA_MS = 15_000;
 const MAX_PEDIDO = 20;
 
 let painel: Painel | null = null;
@@ -380,9 +380,10 @@ async function iniciar() {
       void enviarFila();
     }
   });
-  setInterval(() => {
+  // Atualiza quando alguém grava (aviso do direto); consulta de recurso só com o direto em baixo.
+  ouvirDireto(() => {
     if (!fila.length) void atualizar();
-  }, CONSULTA_MS);
+  });
   void manterEcraLigado();
   await atualizar();
   void enviarFila();

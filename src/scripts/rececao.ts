@@ -4,6 +4,7 @@
 // - "Guardar" envia a ficha de jogo da equipa (a mesma da mesa) com treinador, delegado e pessoas extra;
 // - o que se está a editar não é apagado pelas atualizações do servidor (só depois de guardar).
 // Tolerância de 10 minutos (regulamento, art. 8): sem check-in 10 min depois da hora do jogo, aviso.
+import { ouvirDireto } from './direto-admin';
 import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
@@ -121,7 +122,6 @@ const CHAVE_FILA = 'rececao-fila';
 const CHAVE_JOGO = 'rececao-jogo';
 const MAX_JOGADORES = 12;
 const MAX_EXTRAS = 20;
-const CONSULTA_MS = 15_000;
 const FASES: Record<string, string> = { quartos: 'Quartos-de-final', meias: 'Meia-final', terceiro: '3.º e 4.º lugar', final: 'Final' };
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -795,7 +795,8 @@ async function iniciar() {
       void enviarFila();
     }
   });
-  setInterval(() => void atualizar(), CONSULTA_MS);
+  // Atualiza quando alguém grava (aviso do direto); consulta de recurso só com o direto em baixo.
+  ouvirDireto(() => void atualizar());
   // O aviso de tolerância aparece à hora certa, mesmo sem nova leitura.
   setInterval(() => {
     if (jogoAberto !== null) desenhar();
