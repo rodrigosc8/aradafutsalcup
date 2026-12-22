@@ -391,6 +391,13 @@ Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
 - [ ] Procura de links partidos em produção (as páginas dos jogadores incluídas).
 - [ ] "Ver como" e formação da mesa e do bar: ver as tarefas acima.
 
+**Terça, 22/12 — consumo da D1 (limite gratuito: 5 M linhas lidas por dia)**
+
+- 10:16 — bookmark antes da migração 0014 (só índices): `000001e4-00000000-00005149-a42e4bf7c0aab2a73b838eb40fda2977`. Migração 0014 aplicada (eventos_jogador, fichas_jogador, fichas_equipa, jogos_estado).
+- 10:25 — deploy: cópia pronta, mesa e receção pelo direto, robots.txt, registo do dia da Taça do Bar.
+- Bookmark antes de apagar a permissão do bar@aradafutsalcup.pt: `000001e7-00000000-00005149-a5cfeada01f43c4cd06629ed486448c7`. Permissão apagada (ficam admin, mesa e receção). Rodrigo tira-a do Access e do Email Routing.
+- Cópia pronta do torneio no Durable Object do direto; mesa, receção e bar atualizam pelo direto; robots.txt; registo do dia da Taça do Bar no admin.
+
 ## Prioridades
 
 Se o tempo apertar, corta-se de baixo para cima. As do grupo "Tem de ter" são as que tornam o torneio possível no site.
