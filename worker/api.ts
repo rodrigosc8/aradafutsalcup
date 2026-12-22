@@ -46,12 +46,13 @@ import {
 } from './previsualizacao';
 import { agoraIso, erro, json, texto } from './respostas';
 import { esquemaCerveja, esquemaEvento, painelBar, registarCerveja, registarEvento } from './registos';
-import { lerCronologia, lerTorneio, lerTorneioCompleto } from './torneio';
+import { cronologiaDe, fichasDe } from './torneio';
+import { lerCopia } from './copia';
 import { calendarioJogo, encontrarJogo } from './paginas';
 import { RE_JOGO } from './enderecos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
-import { esquemaFicha, lerFichas, mudarFicha } from './fichas';
+import { esquemaFicha, mudarFicha } from './fichas';
 import { lerJogador, RE_ID_JOGADOR } from './jogador';
 import { esquemaRececao, jogoRececao, listaRececao, mudarRececao } from './rececao';
 import { dadosBoletim } from './boletim';
@@ -152,7 +153,7 @@ async function torneioPublico(pedido: Request, env: Env, ctx: ExecutionContext):
   return leituraPublica(pedido, ctx, c.privado, async () => {
     // Antes da troca de fase, os dados do torneio não saem (só em pré-visualização).
     if (c.fase === 'pre-sorteio') return json(200, { fase: c.fase, previsualizacao: false, atualizado: agoraIso() });
-    const dados = await lerTorneio(env, c.previsualizacao);
+    const { dados } = await lerCopia(env, c.previsualizacao);
     return json(200, { fase: c.fase, previsualizacao: c.previsualizacao, atualizado: agoraIso(), ...dados });
   });
 }
@@ -169,8 +170,7 @@ async function porJogador(pedido: Request, env: Env, ctx: ExecutionContext, cami
   const c = await contexto(pedido, env);
   if (c.fase === 'pre-sorteio') return erro(404, 'Esse jogador não existe.');
   return leituraPublica(pedido, ctx, c.privado, async () => {
-    const lidos = await lerTorneioCompleto(env, c.previsualizacao);
-    const d = await lerJogador(env, lidos.dados, Number(caminho));
+    const d = lerJogador(await lerCopia(env, c.previsualizacao), Number(caminho));
     return d ? json(200, d) : erro(404, 'Esse jogador não existe.');
   });
 }
@@ -186,13 +186,12 @@ async function porJogo(pedido: Request, env: Env, ctx: ExecutionContext, tipo: '
   const c = await contexto(pedido, env);
   if (c.fase === 'pre-sorteio') return erro(404, 'Esse jogo não existe.');
   return leituraPublica(pedido, ctx, c.privado, async () => {
-    const lidos = await lerTorneioCompleto(env, c.previsualizacao);
+    const lidos = await lerCopia(env, c.previsualizacao);
     const j = encontrarJogo(lidos, caminho);
     if (!j?.ref) return erro(404, 'Esse jogo não existe.');
     if (tipo === 'cronologia') {
       // Ficha de jogo: só o id do jogador e o número desse jogo (o nome curto vem do /api/torneio).
-      const fichas = (await lerFichas(env, j.id)).map(({ equipa, jogador, numero }) => ({ equipa, jogador, numero }));
-      return json(200, { jogo: j.id, cronologia: await lerCronologia(env, j.id, c.previsualizacao), fichas });
+      return json(200, { jogo: j.id, cronologia: cronologiaDe(lidos.extras, j.id), fichas: fichasDe(lidos.extras, j.id) });
     }
     return texto(200, calendarioJogo(lidos, j), 'text/calendar; charset=utf-8', {
       'Content-Disposition': `attachment; filename="jogo-${caminho}.ics"`,
@@ -534,11 +533,13 @@ const MUDAM_O_SITE = new Set([
 /** Escritas que podem mudar classificações ou resultados: a seguir, preenchem-se os lugares das eliminatórias. */
 const MUDAM_LUGARES = new Set(['/api/admin/eventos', '/api/admin/relogio', '/api/admin/eliminatorias/guardar', '/api/admin/sorteio']);
 
-/** Avisa as páginas ligadas ao direto: voltam a pedir /api/torneio?v=<versão> (passa a cache de 5 s). */
+/**
+ * Depois de uma escrita: deita fora a cópia pronta do torneio e avisa as páginas ligadas ao direto
+ * (voltam a pedir /api/torneio?v=<versão nova>, que passa a cache de 5 s).
+ */
 export async function avisarDireto(env: Env, versao = Date.now()): Promise<void> {
   try {
-    const stub = env.AO_VIVO.get(env.AO_VIVO.idFromName('torneio'));
-    await stub.difundir(JSON.stringify({ tipo: 'mudou', v: versao }));
+    await env.AO_VIVO.get(env.AO_VIVO.idFromName('torneio')).mudou(versao);
   } catch (e) {
     console.error('direto: aviso falhou (as páginas apanham a mudança na consulta seguinte)', e);
   }
@@ -555,12 +556,26 @@ async function admin(pedido: Request, env: Env, caminho: string, ctx: ExecutionC
         console.error('eliminatórias: preenchimento falhou (volta a tentar na escrita seguinte)', e);
       }
     }
-    ctx.waitUntil(avisarDireto(env));
+    // Antes de responder: quem lê a seguir (a mesa, o admin, o público) já não apanha a cópia antiga.
+    await avisarDireto(env);
   }
   return r;
 }
 
 export async function api(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const r = await apiRota(pedido, env, ctx);
+  // A API não é para indexar (também está no robots.txt).
+  if (!r.headers.has('X-Robots-Tag') && r.status !== 101) {
+    try {
+      r.headers.set('X-Robots-Tag', 'noindex');
+    } catch {
+      // cabeçalhos imutáveis (resposta da cache): segue sem
+    }
+  }
+  return r;
+}
+
+async function apiRota(pedido: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const caminho = new URL(pedido.url).pathname.replace(/\/+$/, '') || '/';
   if (caminho === '/api/admin' || caminho.startsWith('/api/admin/')) return admin(pedido, env, caminho, ctx);
   if (caminho === '/api/estado') return estado(pedido, env, ctx);

@@ -15,6 +15,8 @@ export default defineConfig(async () => {
             ACCESS_TEAM_DOMAIN: 'https://equipa-teste.cloudflareaccess.com',
             ACCESS_AUD: 'aud-de-teste',
             SEGREDO_PREVISUALIZACAO: 'segredo-de-teste-com-mais-de-32-caracteres',
+            // MEDIR=1 npx vitest run test/medir-leituras.test.ts: mede as linhas lidas por rota.
+            MEDIR: process.env.MEDIR ?? '',
           },
         },
       }),

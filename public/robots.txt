@@ -1,0 +1,7 @@
+# Abílio Pinto Futsal Cup. As páginas dos jogadores, a API e o admin não são para indexar
+# (também levam noindex): os robôs não precisam de as visitar.
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /jogadores/
+Disallow: /media/

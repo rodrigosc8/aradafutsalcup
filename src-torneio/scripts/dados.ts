@@ -199,13 +199,15 @@ function ligar() {
   ws.addEventListener('open', () => {
     espera = 2000;
     marcarLigado(true);
-    // Pode ter mudado alguma coisa enquanto esteve desligado.
-    void ler(Date.now()).then(aplicar);
   });
   ws.addEventListener('message', (e) => {
     try {
       const m = JSON.parse(String(e.data)) as { tipo?: string; v?: number };
-      if (m.tipo === 'mudou' && typeof m.v === 'number') void ler(m.v).then(aplicar);
+      // "ola" (ao ligar) e "mudou" trazem a versão do servidor: todas as páginas pedem o mesmo
+      // /api/torneio?v=<versão> e a cache serve-o (só o primeiro pedido de cada versão chega à D1).
+      // Ao ligar, pode ter mudado alguma coisa enquanto esteve desligado.
+      if ((m.tipo === 'mudou' || m.tipo === 'ola') && typeof m.v === 'number') void ler(m.v).then(aplicar);
+      else if (m.tipo === 'ola') void ler().then(aplicar);
     } catch {
       // mensagem desconhecida: ignora
     }

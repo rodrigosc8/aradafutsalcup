@@ -15,7 +15,8 @@ import { nomeJogo } from './eliminatorias';
 import { enderecoGrupo, letraDeCaminho } from './grupo-dados';
 import { enderecoJogador, RE_ID_JOGADOR } from './jogador-dados';
 import { faseDoJogo, partesLisboa, quandoCurto, semHora } from './textos-jogo';
-import { lerTorneioCompleto, type DadosTorneio, type EquipaPublica, type JogoPublico } from './torneio';
+import { lerCopia } from './copia';
+import { type lerTorneioCompleto, type DadosTorneio, type EquipaPublica, type JogoPublico } from './torneio';
 import type { Env, Fase } from './tipos';
 
 const ORIGEM = 'https://aradafutsalcup.pt';
@@ -142,7 +143,7 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
     const guardada = await daCache(chaveCache);
     if (guardada) return pedido.method === 'HEAD' ? new Response(null, guardada) : guardada;
   }
-  const lidos = await lerTorneioCompleto(env, previsualizacao);
+  const lidos = await lerCopia(env, previsualizacao);
   let textos: { titulo: string; descricao: string };
   let porJogar = false;
   if (rota.tipo === 'equipa') {
@@ -173,6 +174,8 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   if (previsualizacao) return resposta;
   const h = new Headers(resposta.headers);
   h.set('Cache-Control', CACHE_CURTA);
+  // Páginas dos jogadores: nunca indexadas (também no robots.txt e na meta).
+  if (rota.tipo === 'jogador') h.set('X-Robots-Tag', 'noindex, nofollow');
   const publica = new Response(await resposta.text(), { status: 200, headers: h });
   ctx.waitUntil(caches.default.put(chaveCache, publica.clone()));
   return pedido.method === 'HEAD' ? new Response(null, publica) : publica;

@@ -125,6 +125,8 @@ export interface LinhaTaca {
 }
 
 interface Evento {
+  id?: number;
+  minuto?: number | null;
   jogo_id: number;
   tipo: string;
   equipa_id: number | null;
@@ -137,6 +139,11 @@ const cartao = (e: Pick<Evento, 'tipo' | 'segundo_amarelo'>) =>
   e.tipo === 'amarelo' || (e.tipo === 'vermelho' && e.segundo_amarelo) ? 'amarelo' : e.tipo === 'vermelho' ? 'vermelho' : null;
 
 /** Filtro das linhas de teste: o público só vê dados reais; a pré-visualização vê também os de teste. */
+/** Comparação como a do SQLite (BINARY; NULL primeiro). */
+const binario = (a: string | null | undefined, b: string | null | undefined) => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a < b ? -1 : 1);
+/** Números de camisola: sem número no fim (como "numero IS NULL, numero"). */
+const porNumero = (a: number | null, b: number | null) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : a - b);
+
 const filtro = (comTeste: boolean) => (comTeste ? '' : ' AND teste = 0');
 
 export async function lerTorneio(env: Env, comTeste: boolean): Promise<DadosTorneio> {
@@ -149,15 +156,33 @@ export function lerRegra(valor: string | undefined | null): Regra | null {
   return r.success ? r.output : null;
 }
 
+/**
+ * O que vem na mesma leitura mas não sai no /api/torneio: acontecimentos com minuto, fichas de jogo e
+ * posições. Serve a página de cada jogo (/api/jogo) e de cada jogador (/api/jogador) sem outras consultas.
+ */
+export interface Extras {
+  /** Acontecimentos não anulados, pela ordem em que foram registados. */
+  eventos: { id: number; jogo: number; tipo: string; equipa: number | null; jogador: number | null; minuto: number | null; segundo: number }[];
+  /** Fichas de jogo: [jogo, equipa, jogador, número], pela ordem do número. */
+  fichas: [number, number, number, number | null][];
+  /** Posição de cada jogador que a tem. */
+  posicoes: Record<number, string>;
+}
+export interface TorneioLido {
+  dados: DadosTorneio;
+  regra: Regra | null;
+  resolucao: Resolucao | null;
+  sorteio: Record<string, number[]> | null;
+  jogosReais: JogoPublico[];
+  extras: Extras;
+}
+
 /** Os dados públicos e, para o admin e o preenchimento das eliminatórias, a regra e a resolução. */
-export async function lerTorneioCompleto(
-  env: Env,
-  comTeste: boolean,
-): Promise<{ dados: DadosTorneio; regra: Regra | null; resolucao: Resolucao | null; sorteio: Record<string, number[]> | null; jogosReais: JogoPublico[] }> {
+export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<TorneioLido> {
   const f = filtro(comTeste);
   const [eq, jo, ev, jg, cfg, cv, fi] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f} ORDER BY grupo, posicao_grupo, nome`,
+      `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f}`,
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
@@ -165,19 +190,40 @@ export async function lerTorneioCompleto(
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
-      `SELECT e.jogo_id, e.tipo, e.equipa_id, e.jogador_id, e.segundo_amarelo FROM eventos e
+      `SELECT e.id, e.jogo_id, e.tipo, e.equipa_id, e.jogador_id, e.minuto, e.segundo_amarelo FROM eventos e
        WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
-         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)`,
+         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
+       ORDER BY e.id`,
     ),
-    env.DB.prepare(`SELECT id, equipa_id AS equipa, nome, nome_curto, numero, CASE WHEN autoriza_imagem = 1 THEN foto END AS foto FROM jogadores WHERE 1 = 1${f} ORDER BY equipa_id, numero IS NULL, numero, nome`),
+    env.DB.prepare(
+      `SELECT id, equipa_id AS equipa, nome, nome_curto, numero, CASE WHEN autoriza_imagem = 1 THEN foto END AS foto, posicao FROM jogadores WHERE 1 = 1${f}`,
+    ),
     env.DB.prepare(`SELECT chave, valor FROM config WHERE chave IN ('eliminatorias', 'sorteio-desempate')`),
     // Taça do Bar: soma por equipa (as anulações são linhas negativas).
     env.DB.prepare(`SELECT equipa_id AS equipa, sum(quantidade) AS pontos FROM cervejas WHERE 1 = 1${f} GROUP BY equipa_id`),
-    // Fichas de jogo: só a versão por jogo (os jogadores saem no /api/jogo/<ref>).
-    env.DB.prepare(`SELECT jogo_id AS jogo, count(*) || ':' || max(criado_em) AS versao FROM fichas WHERE 1 = 1${f} GROUP BY jogo_id`),
+    // Fichas de jogo (a versão por jogo vai no /api/torneio; os jogadores, no /api/jogo/<ref>).
+    env.DB.prepare(
+      `SELECT jogo_id AS jogo, equipa_id AS equipa, jogador_id AS jogador, numero, criado_em AS em FROM fichas WHERE 1 = 1${f}`,
+    ),
   ]);
-  const versaoFicha = new Map((fi.results as { jogo: number; versao: string }[]).map((r) => [r.jogo, r.versao]));
-  const equipas = eq.results as unknown as EquipaPublica[];
+  // As ordenações fazem-se aqui (um ORDER BY sem índice conta as linhas duas vezes na D1).
+  const linhasFicha = (fi.results as { jogo: number; equipa: number; jogador: number; numero: number | null; em: string }[]).sort(
+    (a, b) => a.jogo - b.jogo || a.equipa - b.equipa || porNumero(a.numero, b.numero) || a.jogador - b.jogador,
+  );
+  const versaoFicha = new Map<number, string>();
+  {
+    const porJogoFicha = new Map<number, { n: number; max: string }>();
+    for (const l of linhasFicha) {
+      const x = porJogoFicha.get(l.jogo) ?? { n: 0, max: '' };
+      x.n++;
+      if (l.em > x.max) x.max = l.em;
+      porJogoFicha.set(l.jogo, x);
+    }
+    for (const [jogo, x] of porJogoFicha) versaoFicha.set(jogo, `${x.n}:${x.max}`);
+  }
+  const equipas = (eq.results as unknown as EquipaPublica[]).sort(
+    (a, b) => binario(a.grupo, b.grupo) || (a.posicao ?? -1) - (b.posicao ?? -1) || binario(a.nome, b.nome),
+  );
   const eventos = ev.results as unknown as Evento[];
   const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
   const regra = lerRegra(config.get('eliminatorias'));
@@ -231,8 +277,15 @@ export async function lerTorneioCompleto(
     estat.set(e.jogador_id, s);
   }
   // Só o nome curto sai para o público (o completo fica no admin).
+  const posicoes: Record<number, string> = {};
+  (jg.results as { id: number; equipa: number; numero: number | null; nome: string; posicao: string | null }[]).sort(
+    (a, b) => a.equipa - b.equipa || porNumero(a.numero, b.numero) || binario(a.nome, b.nome),
+  );
+  for (const p of jg.results as { id: number; posicao: string | null }[]) if (p.posicao) posicoes[p.id] = p.posicao;
   const jogadores = comNomesCurtos(
-    jg.results as unknown as (Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'> & { nome_curto: string | null })[],
+    (jg.results as unknown as (Omit<JogadorPublico, 'golos' | 'amarelos' | 'vermelhos'> & { nome_curto: string | null; posicao?: string | null })[]).map(
+      ({ posicao: _p, ...x }) => x,
+    ),
   ).map((p) => ({
     ...p,
     ...(estat.get(p.id) ?? { golos: 0, amarelos: 0, vermelhos: 0 }),
@@ -271,7 +324,12 @@ export async function lerTorneioCompleto(
     .map((e) => ({ equipa: e.id, pontos: Math.max(0, pontosCerveja.get(e.id) ?? 0), nome: e.nome }))
     .sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt'))
     .map(({ equipa, pontos }) => ({ equipa, pontos }));
-  return { dados: { equipas, jogos, grupos, jogadores, eliminatorias, taca }, regra, resolucao, sorteio, jogosReais };
+  const extras: Extras = {
+    eventos: eventos.map((e) => ({ id: e.id!, jogo: e.jogo_id, tipo: e.tipo, equipa: e.equipa_id, jogador: e.jogador_id, minuto: e.minuto ?? null, segundo: e.segundo_amarelo ?? 0 })),
+    fichas: linhasFicha.map((l) => [l.jogo, l.equipa, l.jogador, l.numero]),
+    posicoes,
+  };
+  return { dados: { equipas, jogos, grupos, jogadores, eliminatorias, taca }, regra, resolucao, sorteio, jogosReais, extras };
 }
 
 /** Um acontecimento na cronologia pública de um jogo (sem anulações nem acontecimentos anulados). */
@@ -283,6 +341,24 @@ export interface AcontecimentoPublico {
   minuto: number | null;
   /** Vermelho por 2.º amarelo ("2.º amarelo · expulsão"). */
   segundoAmarelo?: true;
+}
+
+/** Cronologia pública de um jogo a partir da leitura do torneio (sem consultas). */
+export function cronologiaDe(x: Extras, jogoId: number): AcontecimentoPublico[] {
+  return x.eventos
+    .filter((e) => e.jogo === jogoId && e.tipo !== 'anulacao')
+    .map(({ id, tipo, equipa, jogador, minuto, segundo }) => ({
+      id,
+      tipo: tipo as AcontecimentoPublico['tipo'],
+      equipa,
+      jogador,
+      minuto,
+      ...(segundo ? { segundoAmarelo: true as const } : {}),
+    }));
+}
+/** Ficha de jogo pública (só id, equipa e número), pela ordem do número. */
+export function fichasDe(x: Extras, jogoId: number) {
+  return x.fichas.filter((f) => f[0] === jogoId).map(([, equipa, jogador, numero]) => ({ equipa, jogador, numero }));
 }
 
 /** Cronologia pública de um jogo, pela ordem em que a mesa registou. */

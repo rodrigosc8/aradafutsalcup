@@ -66,8 +66,16 @@ export async function darPerfil(email: string, perfil: 'admin' | 'mesa' | 'bar' 
   await env.DB.prepare('INSERT OR REPLACE INTO permissoes (email, perfil) VALUES (?1, ?2)').bind(email, perfil).run();
 }
 
-export const pedir = (caminho: string, init: RequestInit = {}) =>
-  exports.default.fetch(new Request(`${ORIGEM}${caminho}`, init));
+/**
+ * Pedido ao Worker. Muitos testes escrevem diretamente na D1 (sem passar pelo Worker): antes de cada
+ * pedido, a cópia pronta do torneio é deitada fora, como faria uma escrita pelo admin. Para testar a
+ * própria cópia, `pedirComCopia`.
+ */
+export async function pedir(caminho: string, init: RequestInit = {}) {
+  await env.AO_VIVO.get(env.AO_VIVO.idFromName('torneio')).esquecerCopia();
+  return pedirComCopia(caminho, init);
+}
+export const pedirComCopia = (caminho: string, init: RequestInit = {}) => exports.default.fetch(new Request(`${ORIGEM}${caminho}`, init));
 
 /** POST de escrita do admin, com tudo o que é obrigatório (cada campo pode ser trocado). */
 export async function escrever(
@@ -81,7 +89,7 @@ export async function escrever(
   if (o.origem !== null) h.Origin = o.origem ?? ORIGEM;
   if (o.xrw !== null) h['X-Requested-With'] = o.xrw ?? 'aradafutsalcup-admin';
   if (o.chave !== null) h['Idempotency-Key'] = o.chave ?? crypto.randomUUID().replaceAll('-', '');
-  return pedir(caminho, { method: 'POST', headers: h, body: JSON.stringify(corpo) });
+  return pedirComCopia(caminho, { method: 'POST', headers: h, body: JSON.stringify(corpo) });
 }
 
 export async function lerFase(): Promise<string> {

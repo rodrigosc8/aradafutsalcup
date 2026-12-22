@@ -2,51 +2,52 @@
 // (GET /api/jogador/<id>). Só o que já é público noutras páginas: nome curto, número, equipa, posição,
 // as fichas de jogo em que esteve (com o número desse jogo) e os seus golos e cartões, com minutos.
 // Nunca o nome completo, documentos nem dados da receção. Jogadores de teste: só na pré-visualização.
-import { suspensosDoJogo } from './fichas';
-import type { DadosTorneio } from './torneio';
-import type { Env } from './tipos';
+// Tudo a partir da leitura do torneio (a cópia pronta): nenhuma consulta própria à D1.
+import type { TorneioLido } from './torneio';
 import type { AcontecimentoJogador, DadosJogador } from './jogador-dados';
 
 export { enderecoJogador, RE_ID_JOGADOR, totaisJogador, type DadosJogador } from './jogador-dados';
 
+const TIPOS_JOGADOR = new Set(['golo', 'amarelo', 'vermelho']);
+
 /** Os dados públicos do jogador, ou null se não for público (não existe, ou é de teste fora da pré-visualização). */
-export async function lerJogador(env: Env, dados: DadosTorneio, id: number): Promise<DadosJogador | null> {
+export function lerJogador(lidos: Pick<TorneioLido, 'dados' | 'extras'>, id: number): DadosJogador | null {
+  const { dados, extras } = lidos;
   const p = dados.jogadores.find((j) => j.id === id);
   if (!p) return null;
   const visiveis = new Set(dados.jogos.map((j) => j.id));
-  const [pos, fi, ev, fe] = await env.DB.batch([
-    env.DB.prepare('SELECT posicao FROM jogadores WHERE id = ?1').bind(id),
-    env.DB.prepare('SELECT jogo_id AS jogo, numero FROM fichas WHERE jogador_id = ?1').bind(id),
-    env.DB.prepare(
-      `SELECT e.jogo_id AS jogo, e.tipo, e.minuto, e.segundo_amarelo AS s FROM eventos e
-       WHERE e.jogador_id = ?1 AND e.tipo IN ('golo', 'amarelo', 'vermelho')
-         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
-       ORDER BY e.jogo_id, e.minuto IS NULL, e.minuto, e.id`,
-    ).bind(id),
-    env.DB.prepare('SELECT DISTINCT jogo_id AS jogo FROM fichas WHERE equipa_id = ?1').bind(p.equipa),
-  ]);
   const inicio = new Map(dados.jogos.map((j) => [j.id, j.inicio]));
-  const fichas: DadosJogador['jogos'] = (fi.results as { jogo: number; numero: number | null }[]).filter((f) => visiveis.has(f.jogo));
+  const fichas: DadosJogador['jogos'] = extras.fichas.filter((f) => f[2] === id && visiveis.has(f[0])).map(([jogo, , , numero]) => ({ jogo, numero }));
   const naFicha = new Set(fichas.map((f) => f.jogo));
+  const meus = extras.eventos.filter((e) => e.jogador === id && TIPOS_JOGADOR.has(e.tipo) && visiveis.has(e.jogo));
   // Jogos sem ficha (antes do check-in) em que teve golo ou cartão também contam.
-  const semFicha = [...new Set((ev.results as { jogo: number }[]).map((e) => e.jogo))]
-    .filter((j) => visiveis.has(j) && !naFicha.has(j))
-    .map((jogo) => ({ jogo, numero: null, semFicha: true as const }));
-  const jogos = [...fichas, ...semFicha]
-    .sort((a, b) => (inicio.get(a.jogo) ?? '').localeCompare(inicio.get(b.jogo) ?? '') || a.jogo - b.jogo);
-  const acontecimentos = (ev.results as { jogo: number; tipo: AcontecimentoJogador['tipo']; minuto: number | null; s: number }[])
-    .filter((e) => visiveis.has(e.jogo))
-    .map(({ s, ...e }) => (s ? { ...e, segundoAmarelo: true as const } : e));
-  const fichasEquipa = (fe.results as { jogo: number }[]).filter((f) => visiveis.has(f.jogo)).length;
-  // Próximo jogo da equipa por jogar: está suspenso nele?
-  const proximo = dados.jogos.find((j) => j.estado === 'agendado' && (j.casa === p.equipa || j.fora === p.equipa));
-  const suspensoProximo = proximo ? (await suspensosDoJogo(env, proximo)).includes(id) : false;
+  const semFicha = [...new Set(meus.map((e) => e.jogo))].filter((j) => !naFicha.has(j)).map((jogo) => ({ jogo, numero: null, semFicha: true as const }));
+  const jogos = [...fichas, ...semFicha].sort((a, b) => (inicio.get(a.jogo) ?? '').localeCompare(inicio.get(b.jogo) ?? '') || a.jogo - b.jogo);
+  const acontecimentos: AcontecimentoJogador[] = [...meus]
+    .sort((a, b) => a.jogo - b.jogo || (a.minuto === null ? 1 : 0) - (b.minuto === null ? 1 : 0) || (a.minuto ?? 0) - (b.minuto ?? 0) || a.id - b.id)
+    .map((e) => ({ jogo: e.jogo, tipo: e.tipo as AcontecimentoJogador['tipo'], minuto: e.minuto, ...(e.segundo ? { segundoAmarelo: true as const } : {}) }));
+  const fichasEquipa = new Set(extras.fichas.filter((f) => f[1] === p.equipa && visiveis.has(f[0])).map((f) => f[0])).size;
   return {
     jogador: id,
-    posicao: (pos.results[0] as { posicao: string | null } | undefined)?.posicao ?? null,
-    suspensoProximo,
+    posicao: extras.posicoes[id] ?? null,
+    suspensoProximo: suspensoNoProximo(lidos, p.equipa, id),
     fichasEquipa,
     jogos,
     acontecimentos,
   };
+}
+
+/**
+ * Suspenso no próximo jogo da equipa por jogar: vermelho (direto ou 2.º amarelo, não anulado) no jogo
+ * anterior da equipa (o último que começou antes desse). A mesma regra de `suspensosDoJogo` (fichas.ts).
+ */
+export function suspensoNoProximo(lidos: Pick<TorneioLido, 'dados' | 'extras'>, equipa: number, jogador: number): boolean {
+  const daEquipa = lidos.dados.jogos.filter((j) => j.casa === equipa || j.fora === equipa);
+  const proximo = daEquipa.find((j) => j.estado === 'agendado');
+  if (!proximo) return false;
+  const anterior = daEquipa
+    .filter((j) => j.inicio < proximo.inicio && j.id !== proximo.id)
+    .sort((a, b) => b.inicio.localeCompare(a.inicio) || b.id - a.id)[0];
+  if (!anterior) return false;
+  return lidos.extras.eventos.some((e) => e.jogo === anterior.id && e.jogador === jogador && e.tipo === 'vermelho');
 }
