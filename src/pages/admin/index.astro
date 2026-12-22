@@ -42,10 +42,26 @@ const fases = [
       <a href="#t-teste">Dados de teste</a>.
     </p>
 
-    <section class="cartao" data-bar hidden aria-labelledby="t-bar">
-      <h2 id="t-bar">Bar · Taça do Bar</h2>
-      <p class="nota">Um toque por bebida (qualquer bebida), no botão da equipa que o cliente apoia.</p>
-      <a class="botao primario" href="/admin/bar">Abrir o ecrã do bar</a>
+    <section class="cartao" data-so-admin hidden aria-labelledby="t-taca">
+      <h2 id="t-taca">Taça do Bar — registo do dia</h2>
+      <p class="nota">
+        No fim do dia, escreve quantas bebidas cada equipa somou (0 a 1000) e carrega em "Somar ao total". Se te
+        enganares, anula o registo em "Últimos registos do dia" e volta a registar.
+      </p>
+      <ol class="taca-dia" data-taca-linhas></ol>
+      <div class="botoes">
+        <button type="button" class="botao primario" data-taca-somar>Somar ao total</button>
+      </div>
+      <div class="confirmar" data-confirmar-taca hidden>
+        <p data-taca-texto-confirmar></p>
+        <div class="botoes">
+          <button type="button" class="botao perigo" data-sim-taca>Sim, somar</button>
+          <button type="button" class="botao secundario" data-nao-taca>Cancelar</button>
+        </div>
+      </div>
+      <h3>Últimos registos do dia</h3>
+      <ol class="taca-lotes" data-taca-lotes></ol>
+      <p class="nota"><a href="/admin/bar">Ecrã do bar (antigo, um toque por bebida)</a></p>
     </section>
 
     <section class="cartao" data-mesa hidden aria-labelledby="t-mesa">
@@ -543,6 +559,64 @@ const fases = [
     .botoes {
       grid-template-columns: 1fr 1fr;
     }
+  }
+  /* Taça do Bar — registo do dia: equipa | quantidade | total atual. */
+  .taca-dia,
+  .taca-lotes {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .taca-dia li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px 72px;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .taca-dia input {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid #cdbfb2;
+    border-radius: 10px;
+    background: var(--branco);
+    color: var(--texto);
+    font: inherit;
+    text-align: right;
+  }
+  .taca-dia input[aria-invalid='true'] {
+    border-color: var(--bordo);
+    outline: 2px solid var(--bordo);
+  }
+  .taca-dia .total {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #5c4a4e;
+    font-size: 0.9rem;
+  }
+  .taca-dia .cabecalho {
+    font-size: 0.8rem;
+    color: #5c4a4e;
+    border-bottom-width: 2px;
+  }
+  .taca-lotes li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--linha);
+    font-size: 0.9rem;
+  }
+  .taca-lotes .anulado {
+    color: #5c4a4e;
+    text-decoration: line-through;
+  }
+  .taca-lotes small {
+    display: block;
+    color: #5c4a4e;
   }
   .nomes {
     margin: 14px 0 0;

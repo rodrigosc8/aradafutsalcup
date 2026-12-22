@@ -24,7 +24,8 @@
 //   POST /api/admin/rececao/gravar        receção, mesa e admin: check-in, ou a ficha de jogo com treinador, delegado e extras
 //   GET  /api/admin/boletim?ref=|?jogo=   receção, mesa e admin: dados do boletim de jogo (no-store)
 //   POST /api/admin/cervejas              bar e admin: cervejas (ou anulação)
-//   GET  /api/admin/bar                   bar e admin: equipas, totais e últimos 20 registos
+//   POST /api/admin/cervejas/dia          só admin: Taça do Bar, registo do dia (soma por equipa) ou a sua anulação
+//   GET  /api/admin/bar                   bar e admin: equipas, totais, últimos 20 registos e registos do dia
 //   GET  /api/admin/jogadores             admin: nomes completos e curtos dos jogadores
 //   POST /api/admin/jogadores/nome-curto  admin: editar o nome curto de um jogador
 //   GET  /api/admin/eliminatorias         admin: rascunho, regra publicada, como ficam os lugares e empates por sortear
@@ -53,6 +54,7 @@ import { RE_JOGO } from './enderecos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
 import { esquemaFicha, mudarFicha } from './fichas';
+import { esquemaDia, lotesDoDia, registarDia } from './bar-dia';
 import { lerJogador, RE_ID_JOGADOR } from './jogador';
 import { esquemaRececao, jogoRececao, listaRececao, mudarRececao } from './rececao';
 import { dadosBoletim } from './boletim';
@@ -292,6 +294,7 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/rececao/gravar': { metodo: 'POST', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/boletim': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/cervejas': { metodo: 'POST', perfis: ['admin', 'bar'] },
+  '/api/admin/cervejas/dia': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/bar': { metodo: 'GET', perfis: ['admin', 'bar'] },
   '/api/admin/jogadores': { metodo: 'GET', perfis: ['admin'] },
   '/api/admin/jogadores/nome-curto': { metodo: 'POST', perfis: ['admin'] },
@@ -495,8 +498,11 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
     case '/api/admin/cervejas':
       return escrever(env, pedido, u, { esquema: esquemaCerveja, executar: (d) => registarCerveja(env, u, d) });
 
+    case '/api/admin/cervejas/dia':
+      return escrever(env, pedido, u, { esquema: esquemaDia, executar: (d) => registarDia(env, u, d) });
+
     case '/api/admin/bar':
-      return json(200, await painelBar(env), { 'Cache-Control': 'private, no-store' });
+      return json(200, { ...(await painelBar(env)), lotes: await lotesDoDia(env) }, { 'Cache-Control': 'private, no-store' });
 
     case '/api/admin/eliminatorias':
       return json(200, await painelEliminatorias(env), { 'Cache-Control': 'private, no-store' });
@@ -523,6 +529,7 @@ const MUDAM_O_SITE = new Set([
   '/api/admin/rececao/gravar',
   '/api/admin/jogadores/nome-curto',
   '/api/admin/cervejas',
+  '/api/admin/cervejas/dia',
   '/api/admin/relogio',
   '/api/admin/fase',
   '/api/admin/teste/carregar',

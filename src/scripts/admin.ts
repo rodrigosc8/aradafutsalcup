@@ -39,6 +39,8 @@ const ACOES: Record<string, string> = {
   'evento/anular': 'Anulou um acontecimento',
   cerveja: 'Registou bebidas (Taça do Bar)',
   'cerveja/anular': 'Anulou bebidas (Taça do Bar)',
+  'cerveja/dia': 'Somou o registo do dia (Taça do Bar)',
+  'cerveja/dia/anular': 'Anulou um registo do dia (Taça do Bar)',
   'teste/apagar': 'Apagou os dados de teste',
   'eliminatorias/rascunho': 'Guardou o rascunho das eliminatórias',
   'eliminatorias/publicar': 'Publicou as eliminatórias',
@@ -563,6 +565,154 @@ async function carregarNomes() {
   desenharNomes();
 }
 
+// ---- Taça do Bar: registo do dia ----------------------------------------------------------------
+
+interface PainelTaca {
+  equipas: { id: number; nome: string; teste: boolean; total: number }[];
+  lotes: { lote: string; quando: string; anulado: boolean; linhas: { equipa: number; quantidade: number }[] }[];
+}
+let taca: PainelTaca | null = null;
+/** O lote da soma por confirmar: o mesmo nas novas tentativas (não soma duas vezes). */
+let loteTaca: string | null = null;
+const MAX_TACA = 1000;
+
+function lerTaca(): { linhas: { equipa_id: number; quantidade: number }[]; erro: string | null } {
+  const linhas: { equipa_id: number; quantidade: number }[] = [];
+  let erro: string | null = null;
+  for (const input of $$<HTMLInputElement>('[data-taca-linhas] input')) {
+    const t = input.value.trim();
+    const n = t === '' ? 0 : Number(t);
+    const mau = !Number.isInteger(n) || n < 0 || n > MAX_TACA;
+    input.setAttribute('aria-invalid', String(mau));
+    if (mau) erro ??= `Quantidade inválida (${t}): só números inteiros de 0 a ${MAX_TACA}.`;
+    else if (n > 0) linhas.push({ equipa_id: Number(input.dataset.equipa), quantidade: n });
+  }
+  return { linhas, erro };
+}
+
+function desenharTaca() {
+  if (!taca) return;
+  const reais = taca.equipas.filter((e) => !e.teste);
+  const nome = new Map(taca.equipas.map((e) => [e.id, e.nome]));
+  const cab = document.createElement('li');
+  cab.className = 'cabecalho';
+  cab.append(...['Equipa', 'Hoje', 'Total'].map((t, i) => Object.assign(document.createElement('span'), { textContent: t, className: i === 2 ? 'total' : '' })));
+  $('[data-taca-linhas]').replaceChildren(
+    cab,
+    ...reais.map((e) => {
+      const li = document.createElement('li');
+      const n = document.createElement('span');
+      n.textContent = e.nome;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.inputMode = 'numeric';
+      input.min = '0';
+      input.max = String(MAX_TACA);
+      input.step = '1';
+      input.placeholder = '0';
+      input.dataset.equipa = String(e.id);
+      input.setAttribute('aria-label', `Bebidas de hoje: ${e.nome}`);
+      input.addEventListener('input', () => {
+        loteTaca = null;
+        $('[data-confirmar-taca]').hidden = true;
+      });
+      const total = document.createElement('span');
+      total.className = 'total';
+      total.textContent = String(e.total);
+      total.setAttribute('aria-label', `Total atual: ${e.total}`);
+      li.append(n, input, total);
+      return li;
+    }),
+  );
+  const fData = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('[data-taca-lotes]').replaceChildren(
+    ...(taca.lotes.length
+      ? taca.lotes.map((l) => {
+          const li = document.createElement('li');
+          const texto = document.createElement('span');
+          const resumo = document.createElement('span');
+          resumo.textContent = l.linhas.map((x) => `${nome.get(x.equipa) ?? '?'} +${x.quantidade}`).join(', ');
+          if (l.anulado) resumo.className = 'anulado';
+          const quando = document.createElement('small');
+          quando.textContent = `${fData.format(new Date(l.quando))}${l.anulado ? ' · anulado' : ''}`;
+          texto.append(resumo, quando);
+          li.append(texto);
+          if (!l.anulado) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'botao secundario';
+            b.textContent = 'Anular';
+            b.addEventListener('click', async () => {
+              if (b.dataset.confirmar !== 'sim') {
+                b.dataset.confirmar = 'sim';
+                b.className = 'botao perigo';
+                b.textContent = 'Confirmar anulação';
+                return;
+              }
+              b.disabled = true;
+              try {
+                const { estado, dados } = await pedir<{ erro?: string }>('/api/admin/cervejas/dia', { anula_lote: l.lote }, novaChave());
+                if (estado >= 400) avisar(dados.erro ?? `Não foi possível (HTTP ${estado}).`);
+                else avisar('Registo do dia anulado: saiu do total.', true);
+              } catch {
+                if (aviso.hidden) avisar('Sem ligação ao servidor. Tenta outra vez.');
+              }
+              await carregarTaca().catch(() => undefined);
+              await atualizar().catch(() => undefined);
+            });
+            li.append(b);
+          }
+          return li;
+        })
+      : [Object.assign(document.createElement('li'), { textContent: 'Ainda não há registos do dia.' })]),
+  );
+}
+
+async function carregarTaca() {
+  const { estado, dados } = await pedir<PainelTaca & { erro?: string }>('/api/admin/bar');
+  if (estado !== 200) throw new Error(dados.erro ?? `HTTP ${estado}`);
+  taca = dados;
+  desenharTaca();
+}
+
+function ligarTaca() {
+  $('[data-taca-somar]').addEventListener('click', () => {
+    const { linhas, erro } = lerTaca();
+    if (erro) return avisar(erro);
+    if (!linhas.length) return avisar('Escreve pelo menos uma quantidade maior que 0.');
+    const nome = new Map((taca?.equipas ?? []).map((e) => [e.id, e.nome]));
+    loteTaca ??= novaChave().slice(0, 24);
+    const total = linhas.reduce((s, l) => s + l.quantidade, 0);
+    $('[data-taca-texto-confirmar]').textContent = `Somar ao total: ${linhas.map((l) => `${nome.get(l.equipa_id) ?? '?'} +${l.quantidade}`).join(', ')} (${total} no total)?`;
+    $('[data-confirmar-taca]').hidden = false;
+    $<HTMLButtonElement>('[data-sim-taca]').focus();
+  });
+  $('[data-nao-taca]').addEventListener('click', () => {
+    $('[data-confirmar-taca]').hidden = true;
+  });
+  $('[data-sim-taca]').addEventListener('click', async () => {
+    const { linhas, erro } = lerTaca();
+    if (erro || !linhas.length || !loteTaca) return;
+    const sim = $<HTMLButtonElement>('[data-sim-taca]');
+    sim.disabled = true;
+    try {
+      const { estado, dados } = await pedir<{ erro?: string; total?: number; repetido?: boolean }>('/api/admin/cervejas/dia', { lote: loteTaca, linhas }, novaChave());
+      if (estado >= 400) avisar(dados.erro ?? `Não foi possível (HTTP ${estado}).`);
+      else {
+        avisar(dados.repetido ? 'Este registo já tinha sido somado (não somou outra vez).' : `Somado ao total: ${dados.total} bebidas.`, true);
+        loteTaca = null;
+        $$<HTMLInputElement>('[data-taca-linhas] input').forEach((i) => (i.value = ''));
+        $('[data-confirmar-taca]').hidden = true;
+      }
+    } catch {
+      if (aviso.hidden) avisar('Sem ligação ao servidor. Tenta outra vez (não soma duas vezes).');
+    }
+    sim.disabled = false;
+    await carregarTaca().catch(() => undefined);
+    await atualizar().catch(() => undefined);
+  });
+}
+
 async function iniciar() {
   let eu: Painel['eu'];
   try {
@@ -583,7 +733,6 @@ async function iniciar() {
   quem.replaceChildren('Entraste como ', email, perfil);
 
   $('[data-mesa]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'mesa';
-  $('[data-bar]').hidden = eu.perfil !== 'admin' && eu.perfil !== 'bar';
   $('[data-rececao]').hidden = eu.perfil === 'bar';
   if (eu.perfil !== 'admin') return;
   $$('[data-so-admin]').forEach((s) => (s.hidden = false));
@@ -591,6 +740,8 @@ async function iniciar() {
   ligarElim();
   await carregarElim().catch((e) => avisar(`Não foi possível ler as eliminatórias: ${(e as Error).message}`));
   await carregarNomes().catch((e) => avisar(`Não foi possível ler os jogadores: ${(e as Error).message}`));
+  ligarTaca();
+  await carregarTaca().catch((e) => avisar(`Não foi possível ler a Taça do Bar: ${(e as Error).message}`));
 
   $$<HTMLInputElement>('input[name="fase"]').forEach((r) =>
     r.addEventListener('change', () => {
