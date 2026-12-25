@@ -398,6 +398,13 @@ Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
 - Bookmark antes de apagar a permissão do bar@aradafutsalcup.pt: `000001e7-00000000-00005149-a5cfeada01f43c4cd06629ed486448c7`. Permissão apagada (ficam admin, mesa e receção). Rodrigo tira-a do Access e do Email Routing.
 - Cópia pronta do torneio no Durable Object do direto; mesa, receção e bar atualizam pelo direto; robots.txt; registo do dia da Taça do Bar no admin.
 
+**Sexta, 26/12 — MVP do jogo e Nagana (publicar até às 17:00; depois, nada de push até ao fim dos jogos)**
+
+- MVP do jogo (migração 0015, só colunas): a mesa e o admin escolhem, com o jogo terminado, um jogador da ficha; trocar e tirar com confirmação. Nome completo na mesa, no admin e no boletim final (todos os jogos). No site, só nas eliminatórias (nome curto e equipa, na página do jogo e no "jogo a jogo" do jogador); o dos grupos nunca sai da D1 na leitura pública (teste test/mvp.test.ts).
+- Nagana FC passa a "Nagana" (a pedido da equipa): nome e slug na D1 (`nagana`), 301 de /equipas/nagana-fc, logótipo com o slug novo.
+- Ordem: (1) bookmark + migração 0015; (2) bookmark + nome e slug da Nagana na D1; (3) push (o deploy reinicia o Durable Object e deita fora a cópia pronta com o nome antigo). Cada passo só com autorização.
+- Ficam com "Nagana FC": as migrações antigas (0004, 0007; histórico, não se mexem) e scripts/fotos.py (pastas das fotos). O regulamento.pdf não refere a equipa.
+
 ## Prioridades
 
 Se o tempo apertar, corta-se de baixo para cima. As do grupo "Tem de ter" são as que tornam o torneio possível no site.
