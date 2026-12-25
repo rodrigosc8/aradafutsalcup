@@ -56,6 +56,11 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       <div class="duas" data-marcadores></div>
     </section>
 
+    <section class="bloco" aria-labelledby="titulo-mvp" data-bloco-mvp hidden>
+      <h2 class="titulo-seccao" id="titulo-mvp">MVP do jogo</h2>
+      <div class="duas" data-mvp></div>
+    </section>
+
     <section class="bloco" aria-labelledby="titulo-cronologia" data-bloco-cronologia hidden>
       <h2 class="titulo-seccao" id="titulo-cronologia">Cronologia</h2>
       <ol class="cronologia" data-cronologia aria-live="polite"></ol>
@@ -483,6 +488,18 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     );
   }
 
+  /** MVP: só nas eliminatórias (nos grupos o servidor nunca o envia); nome curto, foto e equipa. */
+  function desenharMvp(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
+    const bloco = document.querySelector<HTMLElement>('[data-bloco-mvp]')!;
+    const p = j.fase !== 'grupos' && j.mvp !== undefined ? d.jogadores.find((x) => x.id === j.mvp) : undefined;
+    bloco.hidden = !p;
+    if (!p) return;
+    const n = numeroNoJogo(p);
+    const ul = elemento('ul', 'pessoas');
+    ul.append(linhaPessoa(p, p.nome, n !== null ? `N.º ${n}` : '', elemento('span', 'valor', 'MVP')));
+    document.querySelector('[data-mvp]')!.replaceChildren(coluna(equipas.get(p.equipa), ul));
+  }
+
   /** Jogos dos grupos: a tabela do grupo com as duas equipas realçadas (em direto, a provisória). */
   function desenharClassificacao(d: Dados, j: Jogo, equipas: Map<number, Equipa>) {
     const bloco = document.querySelector<HTMLElement>('[data-bloco-classificacao]')!;
@@ -564,6 +581,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     desenharPlanteis(d, j, equipas);
     desenharCronologia(d, j, equipas);
     desenharMarcadores(d, j, equipas);
+    desenharMvp(d, j, equipas);
     desenharClassificacao(d, j, equipas);
     desenharVizinhos(d, j, equipas);
   }
@@ -622,6 +640,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         desenharPlanteis(d, j, equipas);
         desenharCronologia(d, j, equipas);
         desenharMarcadores(d, j, equipas);
+        desenharMvp(d, j, equipas);
       });
     },
     () => mostrarErro(cronologia),

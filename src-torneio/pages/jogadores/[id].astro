@@ -136,6 +136,11 @@ export function getStaticPaths() {
           detalhe.append(s);
         }
         if (golos.length) detalhe.querySelector('.golos-jogo')!.setAttribute('aria-label', `${golos.length} golo${golos.length > 1 ? 's' : ''}`);
+        // MVP: só nas eliminatórias (nos grupos o servidor nunca o envia), ex.: "MVP — Q1".
+        if (j.fase !== 'grupos' && j.mvp === p.id) {
+          const nomeElim = d.eliminatorias?.jogos.find((x) => x.ref === j.ref)?.nome ?? j.ref ?? '';
+          detalhe.append(el('span', 'mvp-jogo', `MVP${nomeElim ? ` — ${nomeElim}` : ''}`));
+        }
         const res = el('span', `res${r ? ` ved ${r.letra.toLowerCase()}` : ''}`, r ? r.letra : j.estado === 'agendado' ? '–' : '…');
         if (r) res.setAttribute('aria-label', `${NOME_LETRA[r.letra]} ${r.golos[0]}–${r.golos[1]}`);
         const placar = el('span', 'placar-jogo', j.golos ? `${j.casa === p.equipa ? j.golos[0] : j.golos[1]}–${j.casa === p.equipa ? j.golos[1] : j.golos[0]}` : '');
@@ -300,6 +305,15 @@ export function getStaticPaths() {
   }
   .jogos-jogador :global(.detalhe:empty) {
     display: none;
+  }
+  .jogos-jogador :global(.mvp-jogo) {
+    padding: 1px 6px;
+    border: 1px solid var(--bordo);
+    border-radius: 999px;
+    color: var(--bordo);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
   }
   .jogos-jogador :global(.cartao-jogo) {
     display: inline-flex;

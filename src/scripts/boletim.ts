@@ -45,6 +45,8 @@ interface DadosBoletim {
   casa: LadoBoletim | null;
   fora: LadoBoletim | null;
   eventos: EventoBoletim[];
+  /** MVP (nome completo), só com o jogo terminado; todos os jogos. */
+  mvp?: { id: number; nome: string; numero: number | null; lado: Lado } | null;
   erro?: string;
 }
 
@@ -233,6 +235,11 @@ function preencher(d: DadosBoletim, final: boolean) {
       total[0] !== total[1] ? (total[0] > total[1] ? 'casa' : 'fora') : marcados[0] !== marcados[1] ? (marcados[0] > marcados[1] ? 'casa' : 'fora') : null;
     v.textContent = quem ? (d[quem]?.equipa?.nome ?? '') : 'Empate';
   }
+  // MVP: na versão final, o escolhido pela mesa/admin; na de pré-jogo, a linha fica para preencher.
+  const m = final && j.estado === 'terminado' ? d.mvp : null;
+  $('[data-mvp]').textContent = m
+    ? `${m.nome} (${m.numero !== null ? `n.º ${m.numero}, ` : ''}${LETRA[m.lado]} · ${d[m.lado]?.equipa?.sigla ?? ''})`
+    : '';
 
   // Marcha do marcador.
   const tbM = $('[data-marcha]');

@@ -76,6 +76,10 @@ interface DadosJogo {
   fichas: LinhaFicha[];
   /** Hora do check-in de cada equipa (receção). */
   checkin?: { equipa: number; checkin: string | null }[];
+  /** MVP do jogo (nome completo), ou null. */
+  mvp?: { id: number; equipa: number; nome: string; por: string | null; em: string | null } | null;
+  /** Quem pode ser MVP (jogo terminado): os jogadores da ficha, com o nome completo. */
+  opcoesMvp?: Jogador[];
   toleranciaMin?: number;
 }
 interface LinhaFicha {
@@ -117,7 +121,8 @@ type Pedido =
       tipo: 'relogio';
       corpo: { jogo_id: number; acao: AcaoRelogio; quando: number; tempo?: number; periodo?: Periodo; prolongamento2?: boolean };
     }
-  | { id: string; jogo: number; tipo: 'ficha'; corpo: CorpoFicha };
+  | { id: string; jogo: number; tipo: 'ficha'; corpo: CorpoFicha }
+  | { id: string; jogo: number; tipo: 'mvp'; corpo: { jogo_id: number; jogador_id: number | null } };
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const novaChave = () => crypto.randomUUID().replaceAll('-', '');
@@ -195,7 +200,8 @@ async function enviarFila() {
     fim = await enviarPedidos(fila, {
       pedir: pedidoAdmin,
       semSessao,
-      caminho: (p) => (p.tipo === 'relogio' ? '/api/admin/relogio' : p.tipo === 'ficha' ? '/api/admin/ficha' : '/api/admin/eventos'),
+      caminho: (p) =>
+        p.tipo === 'relogio' ? '/api/admin/relogio' : p.tipo === 'ficha' ? '/api/admin/ficha' : p.tipo === 'mvp' ? '/api/admin/mvp' : '/api/admin/eventos',
       saiu: () => {
         semRede = false;
         gravarFila();
@@ -231,6 +237,9 @@ interface Vista {
   relogio: Relogio | null;
   eventos: Evento[];
   fichas: LinhaFicha[];
+  /** MVP (id) e se a mudança ainda está por enviar. */
+  mvp: number | null;
+  mvpPorEnviar: boolean;
 }
 /** Fichas da última vista desenhada (para o número de cada jogador neste jogo). */
 let fichasVista: LinhaFicha[] = [];
@@ -241,6 +250,8 @@ function vista(): Vista | null {
   let estado = servidor.jogo.estado;
   const eventos = servidor.eventos.map((e) => ({ ...e }));
   let fichas = (servidor.fichas ?? []).map((l) => ({ ...l }));
+  let mvp = servidor.mvp?.id ?? null;
+  let mvpPorEnviar = false;
   const desempate = servidor.jogo.desempate ?? null;
   for (const p of fila) {
     if (p.jogo !== servidor.jogo.id) continue;
@@ -252,6 +263,9 @@ function vista(): Vista | null {
           : undefined;
       const t = transicao(relogio, c.acao, c.quando, desempate, true, acerto);
       if (!('erro' in t)) ({ relogio, estado } = t);
+    } else if (p.tipo === 'mvp') {
+      mvp = p.corpo.jogador_id;
+      mvpPorEnviar = true;
     } else if (p.tipo === 'ficha') {
       // A ficha por enviar já conta (a escolha de jogadores usa-a logo).
       const c = p.corpo;
@@ -278,7 +292,7 @@ function vista(): Vista | null {
     }
   }
   fichasVista = fichas;
-  return { estado, relogio, eventos, fichas };
+  return { estado, relogio, eventos, fichas, mvp, mvpPorEnviar };
 }
 
 /** A ficha de uma equipa neste jogo, pela ordem do número; null = sem ficha (plantel inteiro). */
@@ -524,6 +538,110 @@ function desenhar() {
       return li;
     }),
   );
+  desenharMvp(v);
+}
+
+// ---- MVP do jogo ------------------------------------------------------------------------------
+
+/** O MVP com o nome completo e a sigla da equipa ("Nome Completo · AAC"). */
+function nomeMvp(id: number | null): string | null {
+  if (id === null || !servidor) return null;
+  const p = servidor.opcoesMvp?.find((x) => x.id === id) ?? (servidor.mvp?.id === id ? servidor.mvp : undefined);
+  if (!p) return null;
+  return `${p.nome} · ${equipaPorId(p.equipa)?.sigla ?? ''}`;
+}
+
+function desenharMvp(v: Vista) {
+  const bloco = $('[data-bloco-mvp]');
+  bloco.hidden = v.estado !== 'terminado';
+  if (bloco.hidden || !servidor) return;
+  const nome = nomeMvp(v.mvp);
+  const atual = $('[data-mvp-atual]');
+  atual.textContent = nome ?? 'Por escolher';
+  if (v.mvpPorEnviar) {
+    const s = document.createElement('span');
+    s.className = 'pendente';
+    s.textContent = ' · por enviar';
+    atual.append(s);
+  }
+  const opcoes = servidor.opcoesMvp ?? [];
+  $('[data-mvp-publico]').textContent = !opcoes.length
+    ? 'Sem ficha de jogo: o MVP escolhe-se entre os jogadores da ficha.'
+    : servidor.jogo.fase === 'grupos'
+      ? 'Jogo dos grupos: o MVP fica só no admin, na mesa e no boletim (não sai no site).'
+      : 'Eliminatória: o MVP aparece no site, com o nome curto e a equipa.';
+  const escolher = $<HTMLButtonElement>('[data-mvp-escolher]');
+  escolher.textContent = v.mvp === null ? 'Escolher MVP' : 'Trocar MVP';
+  escolher.disabled = !opcoes.length;
+  $('[data-mvp-tirar]').hidden = v.mvp === null;
+}
+
+/** null: escolher; número: confirmar esse jogador; 'tirar': confirmar tirar. */
+let mvpEscolha: number | 'tirar' | null = null;
+
+function abrirMvp(modo: 'escolher' | 'tirar') {
+  const v = vista();
+  if (!v || !servidor) return;
+  mvpEscolha = modo === 'tirar' ? 'tirar' : null;
+  desenharFolhaMvp(v);
+  $<HTMLDialogElement>('[data-mvp]').showModal();
+}
+
+function desenharFolhaMvp(v: Vista) {
+  if (!servidor) return;
+  const j = servidor.jogo;
+  const opcoes = servidor.opcoesMvp ?? [];
+  const confirmar = mvpEscolha !== null;
+  $('[data-mvp-titulo]').textContent = mvpEscolha === 'tirar' ? 'Tirar o MVP?' : confirmar ? 'Confirmar o MVP' : 'MVP do jogo';
+  $('[data-mvp-nota]').textContent = confirmar ? '' : 'Toca no jogador (só os da ficha de jogo das duas equipas).';
+  $('[data-mvp-nota]').hidden = confirmar;
+  const equipas = $('[data-mvp-equipas]');
+  equipas.hidden = confirmar;
+  if (!confirmar) {
+    equipas.replaceChildren(
+      ...[j.casa, j.fora].flatMap((id) => {
+        const eq = equipaPorId(id);
+        const daEquipa = opcoes.filter((o) => o.equipa === id);
+        if (!eq || !daEquipa.length) return [];
+        const t = document.createElement('p');
+        t.className = 'mvp-equipa';
+        t.textContent = eq.nome;
+        const grelha = document.createElement('div');
+        grelha.className = 'jogadores';
+        grelha.append(
+          ...daEquipa.map((o) =>
+            botaoJogador(o, v.mvp === o.id ? 'MVP ATUAL' : null, `jogador${v.mvp === o.id ? ' escolhido' : ''}`, () => {
+              mvpEscolha = o.id;
+              desenharFolhaMvp(v);
+            }),
+          ),
+        );
+        return [t, grelha];
+      }),
+    );
+  }
+  const pergunta = $('[data-mvp-pergunta]');
+  pergunta.hidden = !confirmar;
+  const sim = $<HTMLButtonElement>('[data-mvp-sim]');
+  sim.hidden = !confirmar;
+  if (mvpEscolha === 'tirar') {
+    pergunta.textContent = `Tirar ${nomeMvp(v.mvp) ?? 'o MVP'}? O jogo fica sem MVP.`;
+    sim.textContent = 'Sim, tirar';
+    sim.className = 'botao perigo';
+  } else if (mvpEscolha !== null) {
+    const antes = nomeMvp(v.mvp);
+    pergunta.textContent = `MVP: ${nomeMvp(mvpEscolha)}${antes && v.mvp !== mvpEscolha ? ` (em vez de ${antes})` : ''}?`;
+    sim.textContent = 'Sim, gravar';
+    sim.className = 'botao primario';
+  }
+  $('[data-mvp-cancelar]').textContent = confirmar && mvpEscolha !== 'tirar' ? 'Voltar' : 'Cancelar';
+}
+
+function gravarMvp() {
+  if (!servidor || mvpEscolha === null) return;
+  const jogador = mvpEscolha === 'tirar' ? null : mvpEscolha;
+  $<HTMLDialogElement>('[data-mvp]').close();
+  juntar({ id: novaChave(), jogo: servidor.jogo.id, tipo: 'mvp', corpo: { jogo_id: servidor.jogo.id, jogador_id: jogador } });
 }
 
 function desenharTempo(v = vista()) {
@@ -1159,6 +1277,17 @@ async function iniciar() {
     const b = $<HTMLButtonElement>('[data-ficha-apagar]');
     b.classList.remove('confirmar');
     b.textContent = 'Apagar ficha';
+  });
+  $('[data-mvp-escolher]').addEventListener('click', () => abrirMvp('escolher'));
+  $('[data-mvp-tirar]').addEventListener('click', () => abrirMvp('tirar'));
+  $('[data-mvp-sim]').addEventListener('click', gravarMvp);
+  $('[data-mvp-cancelar]').addEventListener('click', () => {
+    const v = vista();
+    // "Voltar" (da confirmação de um jogador): à lista; senão fecha.
+    if (v && typeof mvpEscolha === 'number') {
+      mvpEscolha = null;
+      desenharFolhaMvp(v);
+    } else $<HTMLDialogElement>('[data-mvp]').close();
   });
   $('[data-fim-sim]').addEventListener('click', () => {
     $<HTMLDialogElement>('[data-fim]').close();

@@ -35,6 +35,8 @@ export interface Jogo {
   relogio: Pick<Relogio, 'periodo' | 'acumulado' | 'desde'> | null;
   /** Cartões do jogo [amarelos, vermelhos]; só se houver. */
   cartoes?: [number, number];
+  /** MVP (id do jogador): só nas eliminatórias (o servidor nunca o envia nos grupos). */
+  mvp?: number;
 }
 export interface Linha {
   equipa: number;

@@ -74,6 +74,16 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         <ol data-cronologia></ol>
         <p class="vazio" data-sem-eventos>Ainda não há registos.</p>
       </section>
+      <!-- MVP: só com o jogo terminado; escolhe-se entre os jogadores da ficha (nome completo). -->
+      <section class="mvp" data-bloco-mvp aria-labelledby="t-mvp" hidden>
+        <h2 id="t-mvp">MVP do jogo</h2>
+        <p class="mvp-atual" data-mvp-atual></p>
+        <p class="mvp-nota" data-mvp-publico></p>
+        <div class="mvp-botoes">
+          <button type="button" class="botao primario" data-mvp-escolher>Escolher MVP</button>
+          <button type="button" class="botao secundario" data-mvp-tirar hidden>Tirar MVP</button>
+        </div>
+      </section>
       <p class="boletim"><a data-boletim href="/admin/boletim/">Boletim de jogo (para imprimir)</a></p>
     </main>
 
@@ -131,6 +141,18 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
           <button type="button" class="botao secundario" data-acertar-cancelar>Cancelar</button>
         </div>
       </form>
+    </dialog>
+
+    <!-- MVP: escolher (jogadores da ficha) e confirmar; ou confirmar tirar -->
+    <dialog class="folha" data-mvp aria-labelledby="t-mvp-folha">
+      <h2 id="t-mvp-folha" data-mvp-titulo>MVP do jogo</h2>
+      <p class="folha-nota" data-mvp-nota></p>
+      <div data-mvp-equipas></div>
+      <p class="mvp-pergunta" data-mvp-pergunta hidden></p>
+      <div class="folha-botoes">
+        <button type="button" class="botao primario" data-mvp-sim hidden>Sim, gravar</button>
+        <button type="button" class="botao secundario" data-mvp-cancelar>Cancelar</button>
+      </div>
     </dialog>
 
     <!-- Terminar: resumo para confirmar -->
@@ -850,6 +872,51 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   }
   .folha-botoes .botao {
     flex: 1 1 140px;
+  }
+  /* MVP do jogo */
+  .mvp {
+    padding: 8px 12px;
+  }
+  .mvp h2 {
+    margin: 8px 0;
+    font: 800 1.4rem/1 var(--font-display);
+    text-transform: uppercase;
+  }
+  .mvp-atual {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+  .mvp-atual .pendente {
+    color: var(--dourado);
+  }
+  .mvp-nota {
+    margin: 0 0 10px;
+    color: var(--texto-2);
+    font-size: 0.85rem;
+  }
+  .mvp-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mvp-botoes .botao {
+    flex: 1 1 140px;
+  }
+  .mvp-equipa {
+    margin: 12px 0 6px;
+    font-weight: 800;
+  }
+  .jogador.escolhido {
+    border-color: var(--dourado);
+  }
+  .jogador.escolhido .susp {
+    color: var(--dourado);
+  }
+  .mvp-pergunta {
+    margin: 12px 0 0;
+    font-size: 1.1rem;
+    font-weight: 700;
   }
   .fim-resultado {
     margin: 4px 0 8px;
