@@ -74,7 +74,12 @@ export function textosJogo(l: Lidos, j: JogoPublico): { titulo: string; descrica
     titulo = nome && !(j.casa !== null && j.fora !== null) ? `${nome}: ${confronto}` : confronto;
   }
   const fase = j.fase === 'grupos' ? faseDoJogo(j) : nome && nome !== faseDoJogo(j) ? `${faseDoJogo(j)} (${nome})` : faseDoJogo(j);
-  const descricao = [quandoCurto(j.inicio), fase, j.local ?? torneio.localCurto].join(' · ');
+  // MVP: só existe nos jogos das eliminatórias (a leitura pública nunca o traz nos grupos).
+  const mvp = j.mvp !== undefined ? d.jogadores.find((p) => p.id === j.mvp) : undefined;
+  const equipaMvp = mvp ? d.equipas.find((e) => e.id === mvp.equipa)?.nome : undefined;
+  const descricao = [quandoCurto(j.inicio), fase, j.local ?? torneio.localCurto, mvp ? `MVP: ${mvp.nome}${equipaMvp ? ` (${equipaMvp})` : ''}` : null]
+    .filter(Boolean)
+    .join(' · ');
   return { titulo: `${titulo} · ${torneio.nome}`, descricao };
 }
 

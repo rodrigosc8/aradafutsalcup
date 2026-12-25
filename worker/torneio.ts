@@ -11,6 +11,7 @@
 // o 2.º amarelo no mesmo jogo é expulsão mas conta como amarelo: 1 + 1; menos é melhor) e sorteio (ordem guardada na configuração "sorteio-desempate"; sem ela, a
 // linha fica marcada como empate por decidir).
 import { comNomesCurtos } from './nomes';
+import { mvpNaFicha } from './mvp';
 import * as v from 'valibot';
 import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
 import { lerRelogio, type Relogio } from './relogio';
@@ -49,6 +50,11 @@ export interface JogoPublico {
   cartoes?: [number, number];
   /** Versão da ficha de jogo ("linhas:última gravação"), só nos jogos com ficha: a página do jogo volta a lê-la quando muda. */
   ficha?: string;
+  /**
+   * MVP do jogo (id do jogador). SÓ nas eliminatórias: o dos jogos dos grupos nunca sai da D1 nesta
+   * leitura (CASE no SQL), por isso não chega à cópia pronta, à API, às páginas nem às meta de partilha.
+   */
+  mvp?: number;
 }
 export interface LinhaClassificacao {
   equipa: number;
@@ -186,7 +192,8 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
-              fora_origem AS foraOrigem, estado, local, relogio, teste FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
+              fora_origem AS foraOrigem, estado, local, relogio, teste,
+              CASE WHEN fase <> 'grupos' THEN mvp_id END AS mvp FROM jogos WHERE 1 = 1${f} ORDER BY inicio, id`,
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
@@ -221,6 +228,8 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     }
     for (const [jogo, x] of porJogoFicha) versaoFicha.set(jogo, `${x.n}:${x.max}`);
   }
+  const fichasDoJogo = new Map<number, { jogador: number }[]>();
+  for (const l of linhasFicha) fichasDoJogo.set(l.jogo, [...(fichasDoJogo.get(l.jogo) ?? []), l]);
   const equipas = (eq.results as unknown as EquipaPublica[]).sort(
     (a, b) => binario(a.grupo, b.grupo) || (a.posicao ?? -1) - (b.posicao ?? -1) || binario(a.nome, b.nome),
   );
@@ -233,7 +242,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   for (const e of eventos) porJogo.set(e.jogo_id, [...(porJogo.get(e.jogo_id) ?? []), e]);
 
   const reais = new Set<number>();
-  const jogos = (jo.results as unknown as (Omit<JogoPublico, 'golos' | 'penaltis' | 'relogio'> & { relogio: string | null; teste: number })[]).map(({ teste, ...j }) => {
+  const jogos = (jo.results as unknown as (Omit<JogoPublico, 'golos' | 'penaltis' | 'relogio' | 'mvp'> & { relogio: string | null; teste: number; mvp: number | null })[]).map(({ teste, mvp: mvpLido, ...j }) => {
     if (!teste) reais.add(j.id);
     const evs = porJogo.get(j.id) ?? [];
     const comecou = j.estado !== 'agendado' || evs.length > 0;
@@ -241,6 +250,8 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     // Só o necessário para o site mostrar o minuto (sem a parte "antes" interna).
     const relogio = r ? { periodo: r.periodo, acumulado: r.acumulado, desde: r.desde } : null;
     const ficha = versaoFicha.get(j.id);
+    // Segunda barreira: nunca nos grupos, e só se o jogador estiver na ficha deste jogo.
+    const mvp = j.fase === 'grupos' ? null : mvpNaFicha(mvpLido, fichasDoJogo.get(j.id) ?? []);
     const cartoes: [number, number] = [evs.filter((e) => cartao(e) === 'amarelo').length, evs.filter((e) => cartao(e) === 'vermelho').length];
     return {
       ...j,
@@ -249,6 +260,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
       penaltis: contarPenaltis(j, evs),
       ...(cartoes[0] + cartoes[1] ? { cartoes } : {}),
       ...(ficha ? { ficha } : {}),
+      ...(mvp !== null ? { mvp } : {}),
     };
   });
 

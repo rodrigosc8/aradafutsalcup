@@ -111,9 +111,11 @@ export function declaracoesCarregar(env: Env, email: string, criadoEm: string): 
 
 /** Apaga só linhas de teste (os gatilhos da base de dados recusam apagar eventos e cervejas reais). */
 export function declaracoesApagar(env: Env): D1PreparedStatement[] {
-  return ['rececao', 'fichas', 'eventos', 'cervejas', 'jogadores', 'jogos', 'equipas'].map((t) =>
-    env.DB.prepare(`DELETE FROM ${t} WHERE teste = 1`),
-  );
+  return [
+    // O MVP aponta para um jogador: sai primeiro, para os jogadores de teste se poderem apagar.
+    env.DB.prepare('UPDATE jogos SET mvp_id = NULL, mvp_por = NULL, mvp_em = NULL WHERE teste = 1 AND mvp_id IS NOT NULL'),
+    ...['rececao', 'fichas', 'eventos', 'cervejas', 'jogadores', 'jogos', 'equipas'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE teste = 1`)),
+  ];
 }
 
 /**

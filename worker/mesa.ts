@@ -5,6 +5,7 @@ import { comNomesCurtos } from './nomes';
 //              e a hora do check-in de cada equipa (aviso de tolerância, regulamento art. 8)
 // Os dados de teste (exemplo em "Antes do sorteio"; jogo a fingir também em "Torneio") vêm primeiro, marcados.
 import { lerFichas, suspensosDoJogo } from './fichas';
+import { mvpNaFicha } from './mvp';
 import { desempateDoJogo, lerRelogio } from './relogio';
 import { lerRececao, TOLERANCIA_MIN } from './rececao';
 import type { Env } from './tipos';
@@ -26,11 +27,22 @@ export async function listaMesa(env: Env) {
 export async function jogoMesa(env: Env, id: number) {
   const jogo = await env.DB.prepare(
     `SELECT id, ref, fase, grupo, jornada, inicio, estado, relogio, teste, casa_id AS casa, fora_id AS fora,
-            casa_origem AS casaOrigem, fora_origem AS foraOrigem
+            casa_origem AS casaOrigem, fora_origem AS foraOrigem, mvp_id AS mvp, mvp_por AS mvpPor, mvp_em AS mvpEm
      FROM jogos WHERE id = ?1`,
   )
     .bind(id)
-    .first<{ id: number; inicio: string; relogio: string | null; casa: number | null; fora: number | null; [k: string]: unknown }>();
+    .first<{
+      id: number;
+      inicio: string;
+      relogio: string | null;
+      casa: number | null;
+      fora: number | null;
+      estado: string;
+      mvp: number | null;
+      mvpPor: string | null;
+      mvpEm: string | null;
+      [k: string]: unknown;
+    }>();
   if (!jogo) return null;
   const ids = [jogo.casa ?? -1, jogo.fora ?? -1];
   const [eq, jg, ev] = await env.DB.batch([
@@ -44,8 +56,13 @@ export async function jogoMesa(env: Env, id: number) {
        FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao' ORDER BY e.id`,
     ).bind(id),
   ]);
-  const { relogio, ...resto } = jogo;
+  const { relogio, mvp: mvpLido, mvpPor, mvpEm, ...resto } = jogo;
   const fase = String(jogo.fase);
+  const fichas = await lerFichas(env, jogo.id);
+  // MVP (todos os jogos, também os dos grupos): com o nome completo, só aqui e no boletim.
+  const completos = jg.results as { id: number; equipa: number; nome: string; numero: number | null }[];
+  const mvpId = mvpNaFicha(mvpLido, fichas);
+  const mvpJogador = completos.find((p) => p.id === mvpId);
   return {
     agora: Date.now(),
     // desempate: null nos grupos; 'penaltis' ou 'prolongamento' nas eliminatórias.
@@ -57,7 +74,16 @@ export async function jogoMesa(env: Env, id: number) {
     // Suspensos: vermelho (direto ou 2.º amarelo, não anulado) no jogo anterior da mesma equipa.
     suspensos: await suspensosDoJogo(env, { id: jogo.id, inicio: jogo.inicio, casa: jogo.casa, fora: jogo.fora }),
     // Ficha de jogo de cada equipa (vazia = plantel inteiro).
-    fichas: await lerFichas(env, jogo.id),
+    fichas,
+    mvp: mvpJogador ? { id: mvpJogador.id, equipa: mvpJogador.equipa, nome: mvpJogador.nome, por: mvpPor, em: mvpEm } : null,
+    // Quem pode ser MVP (jogo terminado): os jogadores da ficha das duas equipas, com o nome completo.
+    opcoesMvp:
+      jogo.estado === 'terminado'
+        ? fichas.flatMap((f) => {
+            const p = completos.find((x) => x.id === f.jogador);
+            return p ? [{ id: p.id, equipa: f.equipa, nome: p.nome, numero: f.numero }] : [];
+          })
+        : [],
     // Só a hora do check-in (o resto da receção fica na receção e no boletim).
     checkin: (await lerRececao(env, jogo.id)).map((r) => ({ equipa: r.equipa, checkin: r.checkin })),
     toleranciaMin: TOLERANCIA_MIN,

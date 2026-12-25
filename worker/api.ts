@@ -20,6 +20,7 @@
 //   POST /api/admin/relogio               mesa e admin: relógio do jogo (começar, pausar, intervalo, terminar…)
 //   POST /api/admin/eventos               mesa e admin: acontecimentos dos jogos (ou anulação)
 //   POST /api/admin/ficha                 mesa e admin: ficha de jogo (guardar, juntar outro jogador, apagar)
+//   POST /api/admin/mvp                   mesa e admin: MVP do jogo (só terminado; só jogadores da ficha; null tira)
 //   GET  /api/admin/rececao[?dia|?jogo]   receção, mesa e admin: jogos do dia, ou o jogo (plantéis, ficha, receção)
 //   POST /api/admin/rececao/gravar        receção, mesa e admin: check-in, ou a ficha de jogo com treinador, delegado e extras
 //   GET  /api/admin/boletim?ref=|?jogo=   receção, mesa e admin: dados do boletim de jogo (no-store)
@@ -54,6 +55,7 @@ import { RE_JOGO } from './enderecos';
 import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFingir } from './teste';
 import { jogoMesa, listaMesa } from './mesa';
 import { esquemaFicha, mudarFicha } from './fichas';
+import { esquemaMvp, mudarMvp } from './mvp';
 import { esquemaDia, lotesDoDia, registarDia } from './bar-dia';
 import { lerJogador, RE_ID_JOGADOR } from './jogador';
 import { esquemaRececao, jogoRececao, listaRececao, mudarRececao } from './rececao';
@@ -290,6 +292,7 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/relogio': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/ficha': { metodo: 'POST', perfis: ['admin', 'mesa'] },
+  '/api/admin/mvp': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/rececao': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/rececao/gravar': { metodo: 'POST', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/boletim': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
@@ -476,6 +479,9 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
     case '/api/admin/ficha':
       return escrever(env, pedido, u, { esquema: esquemaFicha, executar: (d) => mudarFicha(env, u, d) });
 
+    case '/api/admin/mvp':
+      return escrever(env, pedido, u, { esquema: esquemaMvp, executar: (d) => mudarMvp(env, u, d) });
+
     case '/api/admin/rececao': {
       const j = url.searchParams.get('jogo');
       if (j === null) {
@@ -526,6 +532,7 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 const MUDAM_O_SITE = new Set([
   '/api/admin/eventos',
   '/api/admin/ficha',
+  '/api/admin/mvp',
   '/api/admin/rececao/gravar',
   '/api/admin/jogadores/nome-curto',
   '/api/admin/cervejas',

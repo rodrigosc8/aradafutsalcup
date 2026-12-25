@@ -4,6 +4,7 @@
 // ficha), os dados da receção e, com o jogo terminado, o que a mesa registou.
 // Nunca inclui números de documentos: os jogadores saem só com id, nome, número e papéis.
 import { lerFichasCompletas } from './fichas';
+import { mvpNaFicha } from './mvp';
 import { refDeCaminho } from './enderecos';
 import { lerRececao } from './rececao';
 import { desempateDoJogo, lerRelogio } from './relogio';
@@ -31,7 +32,7 @@ interface EventoBoletim {
 /** Procura o jogo pelo caminho do endereço (o real primeiro) ou pelo id. */
 async function procurar(env: Env, caminho: string | null, id: string | null) {
   const campos = `id, ref, fase, grupo, jornada, inicio, estado, relogio, teste, casa_id AS casa, fora_id AS fora,
-                  casa_origem AS casaOrigem, fora_origem AS foraOrigem`;
+                  casa_origem AS casaOrigem, fora_origem AS foraOrigem, mvp_id AS mvp`;
   type Linha = {
     id: number;
     ref: string | null;
@@ -46,6 +47,7 @@ async function procurar(env: Env, caminho: string | null, id: string | null) {
     fora: number | null;
     casaOrigem: string | null;
     foraOrigem: string | null;
+    mvp: number | null;
   };
   if (id !== null) {
     if (!/^\d{1,10}$/.test(id)) return null;
@@ -115,5 +117,13 @@ export async function dadosBoletim(env: Env, caminho: string | null, id: string 
     casa: lado(jogo.casa),
     fora: lado(jogo.fora),
     eventos: eventos.map((e) => ({ ...e, lado: ladoDe(e) })),
+    // MVP (todos os jogos, com o nome completo): só no boletim final (jogo terminado).
+    mvp: (() => {
+      const m = jogo.estado === 'terminado' ? mvpNaFicha(jogo.mvp, fichas) : null;
+      const p = jogadores.find((x) => x.id === m);
+      if (!p) return null;
+      const f = fichas.find((x) => x.jogador === p.id);
+      return { id: p.id, nome: p.nome, numero: f?.numero ?? p.numero, lado: p.equipa === jogo.casa ? 'casa' : 'fora' } as const;
+    })(),
   };
 }
