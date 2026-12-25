@@ -10,7 +10,7 @@
 import { CACHE_CURTA, daCache, semCondicoes } from './cache-paginas';
 import { PREFIXO_VERSOES } from './caminhos';
 import { minutosDoJogo, torneio } from '../src/data/torneio';
-import { caminhoJogo, enderecoEquipa, enderecoJogo, RE_JOGO, slugValido } from './enderecos';
+import { caminhoJogo, enderecoEquipa, enderecoJogo, RE_JOGO, slugValido, SLUGS_ANTIGOS } from './enderecos';
 import { nomeJogo } from './eliminatorias';
 import { enderecoGrupo, letraDeCaminho } from './grupo-dados';
 import { enderecoJogador, RE_ID_JOGADOR } from './jogador-dados';
@@ -153,7 +153,14 @@ export async function paginaDinamica(pedido: Request, env: Env, ctx: ExecutionCo
   let porJogar = false;
   if (rota.tipo === 'equipa') {
     const e = encontrarEquipa(lidos.dados, rota.chave);
-    if (!e) return naoExiste(pedido, env, fase);
+    if (!e) {
+      // Equipa que mudou de nome: o endereço antigo leva ao novo (os links partilhados continuam a funcionar).
+      const novo = Object.hasOwn(SLUGS_ANTIGOS, rota.chave) ? SLUGS_ANTIGOS[rota.chave] : undefined;
+      if (novo && encontrarEquipa(lidos.dados, novo)) {
+        return new Response(null, { status: 301, headers: { Location: `${enderecoEquipa(novo)}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
+      }
+      return naoExiste(pedido, env, fase);
+    }
     textos = textosEquipa(lidos.dados, e);
   } else if (rota.tipo === 'jogador') {
     const p = lidos.dados.jogadores.find((x) => x.id === Number(rota.chave));

@@ -24,6 +24,8 @@ EQUIPAS = {
     # Nomes oficiais (corrigidos a 19/12), também aceites na coluna da equipa.
     'G.D.C. Guilhovai': 'B4', 'D. Henrique': 'C2', 'Cansados FC': 'C3',
     'Squadra Tuga by Just Club': 'C4',
+    # Nome novo (26/12, a pedido da equipa).
+    'Nagana': 'B2',
 }
 MAX_POR_EQUIPA = 12  # regulamento
 

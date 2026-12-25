@@ -1,8 +1,11 @@
 // Logótipos das equipas (public/logos/, gerados por scripts/media.mjs): site do torneio, mesa e bar.
 
-/** Equipas com logótipo; as outras (e as de teste) ficam com a sigla na cor da equipa. */
+/**
+ * Equipas com logótipo; as outras (e as de teste) ficam com a sigla na cor da equipa.
+ * Nagana: 'nagana' desde 26/12 ('nagana-fc' fica para as cópias locais e os testes, com o slug antigo).
+ */
 const COM_LOGO = new Set([
-  'arada-atletico-clube', 'soccerbock', 'peixaria-cardoso', 'fc-ortiz-haircuts', 'ultimos-do-bar', 'desportivo-ressaca', 'nagana-fc',
+  'arada-atletico-clube', 'soccerbock', 'peixaria-cardoso', 'fc-ortiz-haircuts', 'ultimos-do-bar', 'desportivo-ressaca', 'nagana', 'nagana-fc',
   'campo-grande-fc', 'gdc-guilhovai', 'legacy-fc', 'd-henrique', 'cansados-fc', 'squadra-tuga-by-just-club',
 ]);
 export interface ComLogo {

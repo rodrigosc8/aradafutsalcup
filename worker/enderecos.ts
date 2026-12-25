@@ -41,3 +41,9 @@ export function refDeCaminho(c: string): string | null {
 
 export const enderecoJogo = (ref: string) => `/jogos/${caminhoJogo(ref)}`;
 export const enderecoEquipa = (slug: string) => `/equipas/${slug}`;
+/**
+ * Slugs antigos de equipas que mudaram de nome (links já partilhados): 301 para o novo, mas só quando
+ * o antigo já não é de nenhuma equipa e o novo existe (funciona antes e depois de mudar a D1).
+ * - nagana-fc -> nagana (26/12, a pedido da equipa)
+ */
+export const SLUGS_ANTIGOS: Readonly<Record<string, string>> = { 'nagana-fc': 'nagana' };
