@@ -42,6 +42,23 @@ const fases = [
       <a href="#t-teste">Dados de teste</a>.
     </p>
 
+    <section class="cartao" data-so-admin hidden aria-labelledby="t-desc">
+      <h2 id="t-desc">Equipas desclassificadas</h2>
+      <p class="nota">
+        Uma equipa desclassificada fica no site só com o nome, o logótipo e "Desclassificada". Os jogos dela nos
+        grupos ficam anulados (não contam para nada e saem do site) e os jogadores saem. Nada é apagado: reverter
+        devolve tudo.
+      </p>
+      <ul class="lista-desc" data-desc-lista></ul>
+      <div class="confirmar" data-confirmar-desc hidden>
+        <p data-desc-texto-confirmar></p>
+        <div class="botoes">
+          <button type="button" class="botao perigo" data-sim-desc>Sim</button>
+          <button type="button" class="botao secundario" data-nao-desc>Cancelar</button>
+        </div>
+      </div>
+    </section>
+
     <section class="cartao" data-so-admin hidden aria-labelledby="t-taca">
       <h2 id="t-taca">Taça do Bar — registo do dia</h2>
       <p class="nota">
@@ -210,6 +227,28 @@ const fases = [
 <script src="../../scripts/admin.ts"></script>
 
 <style is:global>
+  .lista-desc {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lista-desc li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lista-desc .marca-desc {
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #d9363e;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
   @font-face {
     font-family: 'Barlow Condensed';
     font-weight: 700;

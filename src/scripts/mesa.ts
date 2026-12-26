@@ -100,6 +100,8 @@ type CorpoFicha =
   | { jogo_id: number; equipa_id: number; juntar: LinhaEnvio; confirmar_suspenso: boolean }
   | { jogo_id: number; equipa_id: number; apagar: true };
 interface JogoLista {
+  /** Jogo dos grupos de uma equipa desclassificada: não conta e não aparece no site. */
+  anulado?: number;
   id: number;
   ref: string | null;
   fase: string;
@@ -1229,7 +1231,7 @@ async function mostrarLista() {
     quem.append(document.createElement('br'), det);
     const est = document.createElement('span');
     est.className = `estado${j.estado === 'a-decorrer' || j.estado === 'intervalo' ? ' vivo' : ''}`;
-    est.textContent = { agendado: 'Por jogar', 'a-decorrer': 'A decorrer', intervalo: 'Intervalo', terminado: 'Terminado' }[j.estado];
+    est.textContent = j.anulado ? 'Anulado' : { agendado: 'Por jogar', 'a-decorrer': 'A decorrer', intervalo: 'Intervalo', terminado: 'Terminado' }[j.estado];
     b.append(hora, quem, est);
     b.addEventListener('click', () => void abrirJogo(j.id));
     filhos.push(b);

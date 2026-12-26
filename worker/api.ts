@@ -56,6 +56,7 @@ import { contarTeste, declaracoesApagar, declaracoesCarregar, declaracoesJogoAFi
 import { jogoMesa, listaMesa } from './mesa';
 import { esquemaFicha, mudarFicha } from './fichas';
 import { esquemaMvp, mudarMvp } from './mvp';
+import { desclassificar, esquemaDesclassificar, listaDesclassificar } from './desclassificar';
 import { esquemaDia, lotesDoDia, registarDia } from './bar-dia';
 import { lerJogador, RE_ID_JOGADOR } from './jogador';
 import { esquemaRececao, jogoRececao, listaRececao, mudarRececao } from './rececao';
@@ -293,6 +294,8 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/eventos': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/ficha': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/mvp': { metodo: 'POST', perfis: ['admin', 'mesa'] },
+  '/api/admin/desclassificar': { metodo: 'POST', perfis: ['admin'] },
+  '/api/admin/equipas-desclassificar': { metodo: 'GET', perfis: ['admin'] },
   '/api/admin/rececao': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/rececao/gravar': { metodo: 'POST', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/boletim': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
@@ -482,6 +485,12 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
     case '/api/admin/mvp':
       return escrever(env, pedido, u, { esquema: esquemaMvp, executar: (d) => mudarMvp(env, u, d) });
 
+    case '/api/admin/equipas-desclassificar':
+      return json(200, await listaDesclassificar(env), { 'Cache-Control': 'private, no-store' });
+
+    case '/api/admin/desclassificar':
+      return escrever(env, pedido, u, { esquema: esquemaDesclassificar, executar: (d) => desclassificar(env, u, d) });
+
     case '/api/admin/rececao': {
       const j = url.searchParams.get('jogo');
       if (j === null) {
@@ -533,6 +542,7 @@ const MUDAM_O_SITE = new Set([
   '/api/admin/eventos',
   '/api/admin/ficha',
   '/api/admin/mvp',
+  '/api/admin/desclassificar',
   '/api/admin/rececao/gravar',
   '/api/admin/jogadores/nome-curto',
   '/api/admin/cervejas',
@@ -545,7 +555,7 @@ const MUDAM_O_SITE = new Set([
   '/api/admin/sorteio',
 ]);
 /** Escritas que podem mudar classificações ou resultados: a seguir, preenchem-se os lugares das eliminatórias. */
-const MUDAM_LUGARES = new Set(['/api/admin/eventos', '/api/admin/relogio', '/api/admin/eliminatorias/guardar', '/api/admin/sorteio']);
+const MUDAM_LUGARES = new Set(['/api/admin/desclassificar', '/api/admin/eventos', '/api/admin/relogio', '/api/admin/eliminatorias/guardar', '/api/admin/sorteio']);
 
 /**
  * Depois de uma escrita: deita fora a cópia pronta do torneio e avisa as páginas ligadas ao direto

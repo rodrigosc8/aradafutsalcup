@@ -58,13 +58,18 @@ export async function suspensoesDoJogo(env: Env, jogo: { id: number; casa: numbe
   const [jg, ex] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, ref, inicio, casa_id AS casa, fora_id AS fora, estado FROM jogos
-       WHERE teste = (SELECT teste FROM jogos WHERE id = ?1) AND (casa_id IN (?2, ?3) OR fora_id IN (?2, ?3))`,
+       WHERE teste = (SELECT teste FROM jogos WHERE id = ?1) AND (casa_id IN (?2, ?3) OR fora_id IN (?2, ?3))
+         -- Jogos anulados (equipa desclassificada, migração 0017) não contam.
+         AND NOT EXISTS (SELECT 1 FROM jogos x JOIN equipas q ON q.id IN (x.casa_id, x.fora_id)
+                      WHERE x.id = jogos.id AND x.fase = 'grupos' AND q.desclassificada = 1)`,
     ).bind(jogo.id, jogo.casa ?? -1, jogo.fora ?? -1),
     env.DB.prepare(
       `SELECT e.jogo_id AS jogo, e.jogador_id AS jogador, e.equipa_id AS equipa, e.segundo_amarelo AS s FROM eventos e
        WHERE e.tipo = 'vermelho' AND e.jogador_id IS NOT NULL AND e.equipa_id IN (?2, ?3)
          AND e.teste = (SELECT teste FROM jogos WHERE id = ?1)
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
+         AND NOT EXISTS (SELECT 1 FROM jogos x JOIN equipas q ON q.id IN (x.casa_id, x.fora_id)
+                      WHERE x.id = e.jogo_id AND x.fase = 'grupos' AND q.desclassificada = 1)
        ORDER BY e.id`,
     ).bind(jogo.id, jogo.casa ?? -1, jogo.fora ?? -1),
   ]);

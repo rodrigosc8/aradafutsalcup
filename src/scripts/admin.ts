@@ -713,6 +713,65 @@ function ligarTaca() {
   });
 }
 
+// ---- Equipas desclassificadas ------------------------------------------------------------------
+
+interface EquipaDesc {
+  id: number;
+  nome: string;
+  sigla: string;
+  grupo: string | null;
+  desclassificada: boolean;
+  jogos: number;
+}
+let descEscolhida: EquipaDesc | null = null;
+
+async function carregarDesc() {
+  const { estado, dados } = await pedir<{ equipas: EquipaDesc[] }>('/api/admin/equipas-desclassificar');
+  if (estado !== 200) throw new Error(`HTTP ${estado}`);
+  $('[data-desc-lista]').replaceChildren(
+    ...dados.equipas.map((e) => {
+      const li = document.createElement('li');
+      const nome = document.createElement('span');
+      nome.textContent = `${e.nome}${e.grupo ? ` (Grupo ${e.grupo})` : ''}`;
+      if (e.desclassificada) {
+        const m = document.createElement('span');
+        m.className = 'marca-desc';
+        m.textContent = `Desclassificada · ${e.jogos} jogos anulados`;
+        nome.append(m);
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = e.desclassificada ? 'botao secundario' : 'botao perigo';
+      b.textContent = e.desclassificada ? 'Reverter' : 'Desclassificar';
+      b.addEventListener('click', () => {
+        descEscolhida = e;
+        $('[data-desc-texto-confirmar]').textContent = e.desclassificada
+          ? `Reverter a desclassificação de ${e.nome}? Os ${e.jogos} jogos dos grupos voltam a contar e a aparecer, com os jogadores.`
+          : `Desclassificar ${e.nome}? Os ${e.jogos} jogos dos grupos ficam anulados (não contam para nada e saem do site) e os jogadores saem do site. As eliminatórias são recalculadas.`;
+        $('[data-confirmar-desc]').hidden = false;
+        $<HTMLButtonElement>('[data-nao-desc]').focus();
+      });
+      li.append(nome, b);
+      return li;
+    }),
+  );
+}
+
+function ligarDesc() {
+  $('[data-nao-desc]').addEventListener('click', () => {
+    descEscolhida = null;
+    $('[data-confirmar-desc]').hidden = true;
+  });
+  $('[data-sim-desc]').addEventListener('click', async () => {
+    const e = descEscolhida;
+    if (!e) return;
+    $('[data-confirmar-desc]').hidden = true;
+    await acao('/api/admin/desclassificar', { equipa_id: e.id, desclassificada: !e.desclassificada }, e.desclassificada ? `${e.nome}: desclassificação revertida.` : `${e.nome}: desclassificada.`);
+    descEscolhida = null;
+    await carregarDesc().catch(() => undefined);
+  });
+}
+
 async function iniciar() {
   let eu: Painel['eu'];
   try {
@@ -740,6 +799,8 @@ async function iniciar() {
   ligarElim();
   await carregarElim().catch((e) => avisar(`Não foi possível ler as eliminatórias: ${(e as Error).message}`));
   await carregarNomes().catch((e) => avisar(`Não foi possível ler os jogadores: ${(e as Error).message}`));
+  ligarDesc();
+  await carregarDesc().catch((e) => avisar(`Não foi possível ler as equipas: ${(e as Error).message}`));
   ligarTaca();
   await carregarTaca().catch((e) => avisar(`Não foi possível ler a Taça do Bar: ${(e as Error).message}`));
 

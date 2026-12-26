@@ -28,6 +28,8 @@ export interface EquipaPublica {
   cor: string;
   grupo: string | null;
   posicao: number | null;
+  /** Desclassificada pela organização (migração 0017): sem jogos, números nem plantel no site. */
+  desclassificada?: true;
 }
 export interface JogoPublico {
   id: number;
@@ -90,6 +92,8 @@ export interface GrupoPublico {
   provisoria: LinhaProvisoria[] | null;
   /** Equipas do grupo em jogo agora (vazio sem jogo a decorrer). */
   emJogo: number[];
+  /** Equipas do grupo desclassificadas: fora da classificação, mostradas à parte e sem números. */
+  desclassificadas?: number[];
 }
 /** Resumo público da regra publicada (null = "em breve"). Os jogos são linhas de "jogos". */
 export interface EliminatoriasPublicas {
@@ -195,7 +199,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   const f = filtro(comTeste);
   const [eq, jo, ev, jg, cfg, cv, fi] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao FROM equipas WHERE 1 = 1${f}`,
+      `SELECT id, nome, slug, sigla, cor, grupo, posicao_grupo AS posicao, desclassificada FROM equipas WHERE 1 = 1${f}`,
     ),
     env.DB.prepare(
       `SELECT id, ref, fase, grupo, jornada, inicio, casa_id AS casa, fora_id AS fora, casa_origem AS casaOrigem,
@@ -220,6 +224,26 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
       `SELECT jogo_id AS jogo, equipa_id AS equipa, jogador_id AS jogador, numero, criado_em AS em FROM fichas WHERE 1 = 1${f}`,
     ),
   ]);
+  // Equipas desclassificadas (migração 0017): os jogos dos grupos delas ficam anulados e não contam
+  // para nada (classificação, golos, cartões, suspensões, fair-play, estatísticas); os jogadores e a
+  // Taça do Bar delas saem; nas eliminatórias, o lugar fica por definir (o preenchimento recalcula).
+  const desc = new Set((eq.results as { id: number; desclassificada: number }[]).filter((e) => e.desclassificada === 1).map((e) => e.id));
+  if (desc.size) {
+    const tem = (x: number | null) => x !== null && desc.has(x);
+    const anulados = new Set(
+      (jo.results as { id: number; fase: string; casa: number | null; fora: number | null }[]).filter((j) => j.fase === 'grupos' && (tem(j.casa) || tem(j.fora))).map((j) => j.id),
+    );
+    jo.results = (jo.results as { id: number; casa: number | null; fora: number | null }[])
+      .filter((j) => !anulados.has(j.id))
+      .map((j) => ({ ...j, casa: tem(j.casa) ? null : j.casa, fora: tem(j.fora) ? null : j.fora }));
+    const deles = new Set((jg.results as { id: number; equipa: number }[]).filter((p) => desc.has(p.equipa)).map((p) => p.id));
+    jg.results = (jg.results as { equipa: number }[]).filter((p) => !desc.has(p.equipa));
+    ev.results = (ev.results as { jogo_id: number; equipa_id: number | null; jogador_id: number | null }[]).filter(
+      (e) => !anulados.has(e.jogo_id) && !tem(e.equipa_id) && !(e.jogador_id !== null && deles.has(e.jogador_id)),
+    );
+    fi.results = (fi.results as { jogo: number; equipa: number }[]).filter((l) => !anulados.has(l.jogo) && !desc.has(l.equipa));
+    cv.results = (cv.results as { equipa: number }[]).filter((l) => !desc.has(l.equipa));
+  }
   // As ordenações fazem-se aqui (um ORDER BY sem índice conta as linhas duas vezes na D1).
   const linhasFicha = (fi.results as { jogo: number; equipa: number; jogador: number; numero: number | null; em: string }[]).sort(
     (a, b) => a.jogo - b.jogo || a.equipa - b.equipa || porNumero(a.numero, b.numero) || a.jogador - b.jogador,
@@ -237,7 +261,9 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   }
   const fichasDoJogo = new Map<number, { jogador: number }[]>();
   for (const l of linhasFicha) fichasDoJogo.set(l.jogo, [...(fichasDoJogo.get(l.jogo) ?? []), l]);
-  const equipas = (eq.results as unknown as EquipaPublica[]).sort(
+  const equipas = (eq.results as unknown as (Omit<EquipaPublica, 'desclassificada'> & { desclassificada: number })[])
+    .map(({ desclassificada, ...e }): EquipaPublica => (desclassificada === 1 ? { ...e, desclassificada: true } : e))
+    .sort(
     (a, b) => binario(a.grupo, b.grupo) || (a.posicao ?? -1) - (b.posicao ?? -1) || binario(a.nome, b.nome),
   );
   const todosEventos = ev.results as unknown as Evento[];
@@ -276,7 +302,8 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   });
 
   const grupos: GrupoPublico[] = [...new Set(equipas.map((e) => e.grupo).filter((g): g is string => !!g))].sort().map((g) => {
-    const doGrupo = equipas.filter((e) => e.grupo === g);
+    const doGrupo = equipas.filter((e) => e.grupo === g && !e.desclassificada);
+    const fora = equipas.filter((e) => e.grupo === g && e.desclassificada).map((e) => e.id);
     const jogosGrupo = jogos.filter((j) => j.fase === 'grupos' && j.grupo === g);
     const linhas = classificar(doGrupo, jogosGrupo, porJogo, sorteio?.[g] ?? null);
     const vivos = jogosGrupo.filter(emDireto);
@@ -287,6 +314,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
       linhas,
       provisoria: vivos.length ? comVariacao(linhas, classificar(doGrupo, jogosGrupo, porJogo, sorteio?.[g] ?? null, true)) : null,
       emJogo: vivos.flatMap((j) => [j.casa, j.fora]).filter((e): e is number => e !== null),
+      ...(fora.length ? { desclassificadas: fora } : {}),
     };
   });
 
@@ -344,6 +372,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
       : null;
   const pontosCerveja = new Map((cv.results as unknown as LinhaTaca[]).map((l) => [l.equipa, l.pontos]));
   const taca: LinhaTaca[] = equipas
+    .filter((e) => !e.desclassificada)
     .map((e) => ({ equipa: e.id, pontos: Math.max(0, pontosCerveja.get(e.id) ?? 0), nome: e.nome }))
     .sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt'))
     .map(({ equipa, pontos }) => ({ equipa, pontos }));

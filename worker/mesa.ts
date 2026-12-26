@@ -17,7 +17,9 @@ export async function listaMesa(env: Env) {
             f.nome AS foraNome, f.sigla AS foraSigla, f.slug AS foraSlug,
             j.casa_origem AS casaOrigem, j.fora_origem AS foraOrigem,
             (SELECT checkin_em FROM rececao WHERE jogo_id = j.id AND equipa_id = j.casa_id) AS casaCheckin,
-            (SELECT checkin_em FROM rececao WHERE jogo_id = j.id AND equipa_id = j.fora_id) AS foraCheckin
+            (SELECT checkin_em FROM rececao WHERE jogo_id = j.id AND equipa_id = j.fora_id) AS foraCheckin,
+            -- Anulado: jogo dos grupos de uma equipa desclassificada (migração 0017).
+            (j.fase = 'grupos' AND (coalesce(c.desclassificada, 0) = 1 OR coalesce(f.desclassificada, 0) = 1)) AS anulado
      FROM jogos j LEFT JOIN equipas c ON c.id = j.casa_id LEFT JOIN equipas f ON f.id = j.fora_id
      ORDER BY j.teste DESC, j.inicio, j.id`,
   ).all();
