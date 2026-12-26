@@ -407,6 +407,13 @@ Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
 - Bookmark antes de mudar a Nagana: `00000455-00000002-0000514d-2d859f32c72379705049061773cf0ed2`. Equipa 7: nome "Nagana", slug `nagana`. Push logo a seguir (inclui a cronologia pela ordem do jogo).
 - Ficam com "Nagana FC": as migrações antigas (0004, 0007; histórico, não se mexem) e scripts/fotos.py (pastas das fotos). O regulamento.pdf não refere a equipa.
 
+**Sexta, 26/12 (tarde) — Cartão branco e suspensão por expulsão (publicar até às 17:00, num intervalo sem jogo)**
+
+- Cartão branco (fair-play, migração 0016): a tabela `eventos` tem um CHECK no tipo, por isso é recriada com o mesmo esquema e as mesmas linhas (só acrescenta 'branco'). A mesa regista durante o jogo; o admin também com o jogo terminado, sem reabrir. Não conta para nada; no site só no perfil do jogador (contador "Brancos" e ícone); mesa, admin e boletim (Disciplina) mostram-no.
+- Suspensão (art. 8, corrigida): 2.º amarelo = o jogo seguinte da equipa; vermelho direto = os 2 seguintes. Etiqueta pública "Suspenso · N jogos" (perfil e plantel) com os que faltam, só com a equipa em prova; aviso na receção e na mesa em todos os jogos da suspensão (Continuar/Cancelar, não bloqueia). Rodapé do boletim atualizado.
+- Suspensos com a regra nova (produção, só leitura, 26/12 às 14:10): um jogador da Nagana (vermelho direto no G12; cumpriu o G15, falta o quarto de final da Nagana) e um do Desportivo Ressaca (2.º amarelo no G10; falta o jogo seguinte da equipa, se passar). Nomes só em privado/.
+- Ordem: (1) bookmark + migração 0016; (2) push. Cada passo só com autorização, com 0 jogos a decorrer e 0 dados de teste.
+
 ## Prioridades
 
 Se o tempo apertar, corta-se de baixo para cima. As do grupo "Tem de ter" são as que tornam o torneio possível no site.
