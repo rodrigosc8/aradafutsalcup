@@ -413,6 +413,7 @@ Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
 - Suspensão (art. 8, corrigida): 2.º amarelo = o jogo seguinte da equipa; vermelho direto = os 2 seguintes. Etiqueta pública "Suspenso · N jogos" (perfil e plantel) com os que faltam, só com a equipa em prova; aviso na receção e na mesa em todos os jogos da suspensão (Continuar/Cancelar, não bloqueia). Rodapé do boletim atualizado.
 - Suspensos com a regra nova (produção, só leitura, 26/12 às 14:10): um jogador da Nagana (vermelho direto no G12; cumpriu o G15, falta o quarto de final da Nagana) e um do Desportivo Ressaca (2.º amarelo no G10; falta o jogo seguinte da equipa, se passar). Nomes só em privado/.
 - Ordem: (1) bookmark + migração 0016; (2) push. Cada passo só com autorização, com 0 jogos a decorrer e 0 dados de teste.
+- Feito no intervalo do G19 (autorizado com o jogo a decorrer): bookmark `0000048c-00000130-0000514d-3245cef6482fd462632665fa68bd83c7`, migração 0016 às 14:34:57–14:34:59 (118 acontecimentos antes e depois, ids e conteúdo iguais, gatilhos e índices presentes, foreign_key_check limpo), push às 14:35:12, deploy às 14:37:19.
 
 ## Prioridades
 
