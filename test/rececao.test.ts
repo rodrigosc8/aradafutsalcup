@@ -294,9 +294,9 @@ describe('Boletim de jogo', () => {
     d = (await (await ler('/api/admin/boletim?ref=g01')).json()) as Record<string, any>;
     expect(d.jogo.estado).toBe('terminado');
     expect(d.eventos).toEqual([
-      { tipo: 'golo', equipa: c.casa, jogador: c.j[0], minuto: 5, periodo: 'primeira', segundoAmarelo: false, lado: 'casa' },
-      { tipo: 'amarelo', equipa: c.fora, jogador: c.adversario, minuto: 18, periodo: 'segunda', segundoAmarelo: false, lado: 'fora' },
-      { tipo: 'golo', equipa: c.fora, jogador: c.adversario, minuto: 22, periodo: 'segunda', segundoAmarelo: false, lado: 'fora' },
+      { id: expect.any(Number), tipo: 'golo', equipa: c.casa, jogador: c.j[0], minuto: 5, periodo: 'primeira', segundoAmarelo: false, lado: 'casa' },
+      { id: expect.any(Number), tipo: 'amarelo', equipa: c.fora, jogador: c.adversario, minuto: 18, periodo: 'segunda', segundoAmarelo: false, lado: 'fora' },
+      { id: expect.any(Number), tipo: 'golo', equipa: c.fora, jogador: c.adversario, minuto: 22, periodo: 'segunda', segundoAmarelo: false, lado: 'fora' },
     ]);
     // Nunca há números de documentos (nem campos que os pudessem ter).
     expect(JSON.stringify(d)).not.toMatch(/\bcc\b|cart[aã]o de cidad|documento|nif|telefone|responsavel/i);

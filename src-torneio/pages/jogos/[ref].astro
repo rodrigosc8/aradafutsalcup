@@ -444,7 +444,10 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     // Só acrescenta o que é novo e tira o que foi anulado (a lista cresce sem saltar).
     const atuais = new Map([...cronologia.querySelectorAll<HTMLElement>('li[data-id]')].map((li) => [li.dataset.id!, li]));
     const novos = new Set(lista.map((li) => li.dataset.id).filter(Boolean));
-    if (!acontecimentos.length || [...atuais.keys()].some((id) => !novos.has(id)) || cronologia.querySelector('.vazio')) cronologia.replaceChildren(...lista);
+    // Um registo novo no meio (ex.: um golo corrigido com um minuto anterior) redesenha tudo, para ficar no sítio.
+    const ultimoAtual = lista.reduce((m, li, i) => (atuais.has(li.dataset.id!) ? i : m), -1);
+    const novoNoMeio = lista.some((li, i) => i < ultimoAtual && !atuais.has(li.dataset.id!));
+    if (!acontecimentos.length || [...atuais.keys()].some((id) => !novos.has(id)) || novoNoMeio || cronologia.querySelector('.vazio')) cronologia.replaceChildren(...lista);
     else {
       for (const li of lista) if (!atuais.has(li.dataset.id!)) cronologia.append(li);
       // O separador leva o resultado dos penáltis: atualiza o texto.

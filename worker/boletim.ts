@@ -5,6 +5,7 @@
 // Nunca inclui números de documentos: os jogadores saem só com id, nome, número e papéis.
 import { lerFichasCompletas } from './fichas';
 import { mvpNaFicha } from './mvp';
+import { ordenarEventos } from './ordem-eventos';
 import { refDeCaminho } from './enderecos';
 import { lerRececao } from './rececao';
 import { desempateDoJogo, lerRelogio } from './relogio';
@@ -21,6 +22,7 @@ export const REGRAS_FASE: Record<string, { partes: number; tempo: string; timeOu
 
 type Lado = 'casa' | 'fora';
 interface EventoBoletim {
+  id: number;
   tipo: string;
   equipa: number | null;
   jogador: number | null;
@@ -66,7 +68,7 @@ export async function dadosBoletim(env: Env, caminho: string | null, id: string 
     env.DB.prepare('SELECT id, nome, sigla, cor, slug FROM equipas WHERE id IN (?1, ?2)').bind(...ids),
     env.DB.prepare('SELECT id, equipa_id AS equipa, nome, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome').bind(...ids),
     env.DB.prepare(
-      `SELECT e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.periodo, e.segundo_amarelo AS segundoAmarelo
+      `SELECT e.id, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.periodo, e.segundo_amarelo AS segundoAmarelo
        FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
        ORDER BY e.id`,
@@ -96,7 +98,8 @@ export async function dadosBoletim(env: Env, caminho: string | null, id: string 
     };
   };
 
-  const eventos = (ev.results as unknown as EventoBoletim[]).map((e) => ({ ...e, segundoAmarelo: !!e.segundoAmarelo }));
+  // Pela ordem do jogo (parte e minuto; nos penáltis, a ordem de registo): marcha do marcador e disciplina.
+  const eventos = ordenarEventos(ev.results as unknown as EventoBoletim[]).map((e) => ({ ...e, segundoAmarelo: !!e.segundoAmarelo }));
   const ladoDe = (e: { equipa: number | null }): Lado | null => (e.equipa === jogo.casa ? 'casa' : e.equipa === jogo.fora ? 'fora' : null);
   return {
     geradoEm: new Date().toISOString(),

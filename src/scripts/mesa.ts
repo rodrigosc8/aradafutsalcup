@@ -9,6 +9,7 @@ import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { caminhoJogo } from '../../worker/enderecos';
+import { ordenarEventos } from '../../worker/ordem-eventos';
 import {
   avisoTolerancia,
   duracaoParte,
@@ -45,6 +46,8 @@ interface Evento {
   equipa: number;
   jogador: number | null;
   minuto: number | null;
+  /** Parte do jogo em que foi registado (o servidor guarda-a; por enviar, a parte do momento). */
+  periodo?: string | null;
   anulado: boolean;
   porEnviar?: boolean;
   /** Vermelho por 2.º amarelo (o servidor converte o 2.º amarelo do mesmo jogador). */
@@ -281,7 +284,7 @@ function vista(): Vista | null {
     } else if (p.tipo === 'evento') {
       if (!eventos.some((e) => e.chave === p.corpo.chave)) {
         const c = p.corpo;
-        eventos.push({ chave: c.chave, tipo: c.tipo, equipa: c.equipa_id, jogador: c.jogador_id, minuto: c.minuto, anulado: false, porEnviar: true });
+        eventos.push({ chave: c.chave, tipo: c.tipo, equipa: c.equipa_id, jogador: c.jogador_id, minuto: c.minuto, periodo: relogio?.periodo ?? null, anulado: false, porEnviar: true });
       }
     } else {
       const alvo = eventos.find((e) => ('anula_chave' in p.corpo ? e.chave === p.corpo.anula_chave : e.id === p.corpo.anula));
@@ -507,8 +510,8 @@ function desenhar() {
     el.replaceChildren(...filhos);
   }
 
-  // Cronologia (mais recente primeiro).
-  const lista = [...v.eventos].reverse();
+  // Cronologia (mais recente primeiro), pela ordem do jogo: parte e minuto; nos penáltis, a de registo.
+  const lista = ordenarEventos(v.eventos).reverse();
   const { segundos } = cartoes(v);
   $('[data-sem-eventos]').hidden = lista.length > 0;
   $('[data-cronologia]').replaceChildren(
@@ -1061,7 +1064,7 @@ function abrirFim() {
   const fora = equipaPorId(j.fora);
   $('[data-fim-resultado]').textContent = `${casa?.sigla} ${gc}–${gf} ${fora?.sigla}`;
   const { segundos } = cartoes(v);
-  const linhas = v.eventos
+  const linhas = ordenarEventos(v.eventos)
     .filter((e) => !e.anulado && e.tipo !== 'penalti-falhado')
     .map((e) => {
       const p = document.createElement('p');

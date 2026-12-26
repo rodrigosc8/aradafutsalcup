@@ -51,7 +51,7 @@ export async function jogoMesa(env: Env, id: number) {
       'SELECT id, equipa_id AS equipa, nome, nome_curto, numero FROM jogadores WHERE equipa_id IN (?1, ?2) ORDER BY numero IS NULL, numero, nome',
     ).bind(...ids),
     env.DB.prepare(
-      `SELECT e.id, e.chave, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.criado_em AS criadoEm, e.segundo_amarelo AS segundoAmarelo,
+      `SELECT e.id, e.chave, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.periodo, e.criado_em AS criadoEm, e.segundo_amarelo AS segundoAmarelo,
               EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id) AS anulado
        FROM eventos e WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao' ORDER BY e.id`,
     ).bind(id),

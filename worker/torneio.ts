@@ -12,6 +12,7 @@
 // linha fica marcada como empate por decidir).
 import { comNomesCurtos } from './nomes';
 import { mvpNaFicha } from './mvp';
+import { ordenarEventos } from './ordem-eventos';
 import * as v from 'valibot';
 import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
 import { lerRelogio, type Relogio } from './relogio';
@@ -133,6 +134,7 @@ export interface LinhaTaca {
 interface Evento {
   id?: number;
   minuto?: number | null;
+  periodo?: string | null;
   jogo_id: number;
   tipo: string;
   equipa_id: number | null;
@@ -168,7 +170,7 @@ export function lerRegra(valor: string | undefined | null): Regra | null {
  */
 export interface Extras {
   /** Acontecimentos não anulados, pela ordem em que foram registados. */
-  eventos: { id: number; jogo: number; tipo: string; equipa: number | null; jogador: number | null; minuto: number | null; segundo: number }[];
+  eventos: { id: number; jogo: number; tipo: string; equipa: number | null; jogador: number | null; minuto: number | null; periodo: string | null; segundo: number }[];
   /** Fichas de jogo: [jogo, equipa, jogador, número], pela ordem do número. */
   fichas: [number, number, number, number | null][];
   /** Posição de cada jogador que a tem. */
@@ -197,7 +199,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     ),
     // Acontecimentos não anulados (uma anulação anula exatamente um acontecimento).
     env.DB.prepare(
-      `SELECT e.id, e.jogo_id, e.tipo, e.equipa_id, e.jogador_id, e.minuto, e.segundo_amarelo FROM eventos e
+      `SELECT e.id, e.jogo_id, e.tipo, e.equipa_id, e.jogador_id, e.minuto, e.periodo, e.segundo_amarelo FROM eventos e
        WHERE e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
          AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
        ORDER BY e.id`,
@@ -337,7 +339,16 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     .sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome, 'pt'))
     .map(({ equipa, pontos }) => ({ equipa, pontos }));
   const extras: Extras = {
-    eventos: eventos.map((e) => ({ id: e.id!, jogo: e.jogo_id, tipo: e.tipo, equipa: e.equipa_id, jogador: e.jogador_id, minuto: e.minuto ?? null, segundo: e.segundo_amarelo ?? 0 })),
+    eventos: eventos.map((e) => ({
+      id: e.id!,
+      jogo: e.jogo_id,
+      tipo: e.tipo,
+      equipa: e.equipa_id,
+      jogador: e.jogador_id,
+      minuto: e.minuto ?? null,
+      periodo: e.periodo ?? null,
+      segundo: e.segundo_amarelo ?? 0,
+    })),
     fichas: linhasFicha.map((l) => [l.jogo, l.equipa, l.jogador, l.numero]),
     posicoes,
   };
@@ -355,10 +366,12 @@ export interface AcontecimentoPublico {
   segundoAmarelo?: true;
 }
 
-/** Cronologia pública de um jogo a partir da leitura do torneio (sem consultas). */
+/**
+ * Cronologia pública de um jogo a partir da leitura do torneio (sem consultas), pela ordem do jogo:
+ * parte e minuto; nos penáltis, a ordem de registo (worker/ordem-eventos.ts).
+ */
 export function cronologiaDe(x: Extras, jogoId: number): AcontecimentoPublico[] {
-  return x.eventos
-    .filter((e) => e.jogo === jogoId && e.tipo !== 'anulacao')
+  return ordenarEventos(x.eventos.filter((e) => e.jogo === jogoId && e.tipo !== 'anulacao'))
     .map(({ id, tipo, equipa, jogador, minuto, segundo }) => ({
       id,
       tipo: tipo as AcontecimentoPublico['tipo'],
@@ -371,19 +384,6 @@ export function cronologiaDe(x: Extras, jogoId: number): AcontecimentoPublico[] 
 /** Ficha de jogo pública (só id, equipa e número), pela ordem do número. */
 export function fichasDe(x: Extras, jogoId: number) {
   return x.fichas.filter((f) => f[0] === jogoId).map(([, equipa, jogador, numero]) => ({ equipa, jogador, numero }));
-}
-
-/** Cronologia pública de um jogo, pela ordem em que a mesa registou. */
-export async function lerCronologia(env: Env, jogoId: number, comTeste: boolean): Promise<AcontecimentoPublico[]> {
-  const r = await env.DB.prepare(
-    `SELECT e.id, e.tipo, e.equipa_id AS equipa, e.jogador_id AS jogador, e.minuto, e.segundo_amarelo AS segundoAmarelo FROM eventos e
-     WHERE e.jogo_id = ?1 AND e.tipo <> 'anulacao'${comTeste ? '' : ' AND e.teste = 0'}
-       AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
-     ORDER BY e.id`,
-  )
-    .bind(jogoId)
-    .all<Omit<AcontecimentoPublico, 'segundoAmarelo'> & { segundoAmarelo: number }>();
-  return r.results.map(({ segundoAmarelo, ...a }) => (segundoAmarelo ? { ...a, segundoAmarelo: true as const } : a));
 }
 
 function lerJson(v: string | undefined): unknown {
