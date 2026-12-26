@@ -14,6 +14,8 @@ export interface Equipa {
   cor: string;
   grupo: string | null;
   posicao: number | null;
+  /** Desclassificada pela organização: sem jogos, números nem plantel. */
+  desclassificada?: true;
 }
 export type EstadoJogo = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
 export interface Jogo {
@@ -65,6 +67,8 @@ export interface Grupo {
   provisoria: LinhaDireto[] | null;
   /** Equipas do grupo em jogo agora. */
   emJogo: number[];
+  /** Desclassificadas: à parte, sem números. */
+  desclassificadas?: number[];
 }
 /** Eliminatórias publicadas no admin (null: "em breve"). Os jogos estão em Dados.jogos (pela ref). */
 export interface Eliminatorias {

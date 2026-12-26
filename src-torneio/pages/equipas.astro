@@ -58,6 +58,8 @@ import Icone from '../../src/components/Icone.astro';
       const ordenadas = [...d.equipas].sort(
         (a, b) =>
           (a.grupo ?? '~').localeCompare(b.grupo ?? '~') ||
+          // Desclassificadas no fim do grupo.
+          Number(!!a.desclassificada) - Number(!!b.desclassificada) ||
           (lugar.get(a.id)?.pos ?? 99) - (lugar.get(b.id)?.pos ?? 99) ||
           a.nome.localeCompare(b.nome, 'pt'),
       );
@@ -71,6 +73,17 @@ import Icone from '../../src/components/Icone.astro';
           else a.removeAttribute('href');
           emblema(a.querySelector('.emblema'), e, 56);
           a.querySelector('.nome')!.textContent = e.nome;
+          if (e.desclassificada) {
+            // Desclassificada: a etiqueta, sem lugar nem pontos.
+            a.classList.add('desclassificada');
+            const et = document.createElement('span');
+            et.className = 'etiqueta-desc';
+            et.textContent = 'Desclassificada';
+            a.querySelector('.detalhe')!.replaceChildren(et);
+            a.querySelector('.pontos')!.remove();
+            a.setAttribute('aria-label', `${e.nome}: desclassificada`);
+            return li;
+          }
           const l = lugar.get(e.id);
           const partes = [e.grupo ? `Grupo ${e.grupo}` : null, l ? (l.jogos > 0 ? `${l.pos}.º lugar` : 'ainda sem jogos') : null].filter(Boolean);
           a.querySelector('.detalhe')!.textContent = partes.join(' · ');
@@ -80,13 +93,25 @@ import Icone from '../../src/components/Icone.astro';
           return li;
         }),
       );
-      if (frase) frase.textContent = `${d.equipas.length} equipas e ${d.jogadores.length} jogadores. Toca numa equipa para ver o plantel e os jogos.`;
+      if (frase) frase.textContent = `${d.equipas.filter((e) => !e.desclassificada).length} equipas e ${d.jogadores.length} jogadores. Toca numa equipa para ver o plantel e os jogos.`;
     },
     () => mostrarErro(contentor),
   );
 </script>
 
 <style>
+  .equipas :global(.cartao.desclassificada .nome) {
+    color: var(--texto-2);
+  }
+  .equipas :global(.etiqueta-desc) {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--texto-2);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
   .equipas {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

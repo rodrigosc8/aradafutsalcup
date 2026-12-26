@@ -210,7 +210,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
       substituir(contentor, tabelas);
       desenharQuadro(d, equipas);
       if (frase) {
-        const n = d.equipas.filter((e) => e.grupo).length;
+        const n = d.equipas.filter((e) => e.grupo && !e.desclassificada).length;
         const tamanhos = d.grupos.map((g) => `${g.grupo} com ${g.linhas.length}`).join(', ').replace(/, ([^,]*)$/, ' e $1');
         const algumEmpate = d.grupos.some((g) => g.linhas.some((l) => l.porSortear));
         frase.textContent =

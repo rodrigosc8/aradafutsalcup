@@ -132,7 +132,20 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return tr;
       }),
     );
-    substituir(caixaTabela, [s]);
+    // Desclassificadas: por baixo da classificação, fora da ordenação e sem números.
+    const fora = (g.desclassificadas ?? []).map((id) => equipas.get(id)).filter((e): e is Equipa => !!e);
+    const extra: HTMLElement[] = [];
+    if (fora.length) {
+      const ul = el('ul', 'desclassificadas');
+      ul.setAttribute('aria-label', 'Equipas desclassificadas');
+      for (const e of fora) {
+        const li = el('li');
+        li.append(nomeEquipa(e), el('span', 'selo desclassificada', 'Desclassificada'));
+        ul.append(li);
+      }
+      extra.push(ul);
+    }
+    substituir(caixaTabela, [s, ...extra]);
     notaDireto(document.getElementById('titulo-classificacao'), !!g.provisoria);
 
     // Legenda: quem passa (com a regra publicada) e os selos.
@@ -280,7 +293,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return;
       }
       const equipas = porId(d.equipas);
-      const doGrupo = d.equipas.filter((e) => e.grupo === letra).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+      const doGrupo = d.equipas.filter((e) => e.grupo === letra && !e.desclassificada).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
       const ids = new Set(doGrupo.map((e) => e.id));
       desenharTopo(d, doGrupo);
       desenharTabela(d, equipas);
@@ -293,6 +306,33 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 </script>
 
 <style>
+  .tabela :global(.desclassificadas) {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tabela :global(.desclassificadas li) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--linha);
+    border-radius: 12px;
+    color: var(--texto-2);
+  }
+  .tabela :global(.desclassificadas li > :first-child) {
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+  }
+  .tabela :global(.selo.desclassificada) {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--texto-2);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+  }
   /* Uma só linha (desliza para o lado no telemóvel): a altura é sempre a mesma, a página não salta. */
   .equipas-grupo {
     display: flex;
