@@ -100,6 +100,17 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
         </div>
       </dialog>
 
+      <!-- Jogador suspenso posto na ficha: não bloqueia, quem decide é a organização. -->
+      <dialog class="confirmar-numeros" data-pergunta aria-labelledby="t-pergunta">
+        <h2 id="t-pergunta" data-pergunta-titulo></h2>
+        <p class="pergunta-texto" data-pergunta-texto></p>
+        <p class="pergunta-nota" data-pergunta-nota hidden></p>
+        <div class="botoes-confirmar">
+          <button type="button" class="botao secundario" data-pergunta-cancelar>Cancelar</button>
+          <button type="button" class="botao primario" data-pergunta-continuar>Continuar</button>
+        </div>
+      </dialog>
+
       <div class="rodape-fixo">
         <p class="estado-gravar" data-estado-gravar></p>
         <button type="button" class="botao primario" data-guardar>Guardar</button>
@@ -204,6 +215,16 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   }
   .confirmar-numeros li + li {
     margin-top: 8px;
+  }
+  .pergunta-texto {
+    margin: 0 0 8px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--dourado);
+  }
+  .pergunta-nota {
+    margin: 0 0 16px;
+    opacity: 0.85;
   }
   .botoes-confirmar {
     display: grid;

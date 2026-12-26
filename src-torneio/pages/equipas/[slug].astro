@@ -60,6 +60,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
   import { linhasTaca } from '../../scripts/taca';
   import { foto } from '../../scripts/fotos';
   import { forma, golosEquipa } from '../../../worker/equipa-dados';
+  import { textoSuspenso } from '../../../worker/suspensoes';
 
   const slug = location.pathname.replace(/\/+$/, '').split('/').pop() ?? '';
   const titulo = document.querySelector('[data-titulo]')!;
@@ -233,6 +234,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     caixa.querySelector('img')?.setAttribute('alt', '');
     const ligacao = ligarJogador(document.createDocumentFragment(), j);
     ligacao.append(caixa, elemento('strong', 'nome-jogador', j.nome), dados);
+    // Suspenso por expulsão (art. 8): os jogos que ainda faltam.
+    if (j.suspenso) ligacao.append(elemento('span', 'suspenso', textoSuspenso(j.suspenso)));
     li.append(ligacao);
     return li;
   }
@@ -566,6 +569,19 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     margin: 4px 4px 0;
     font-size: 14px;
     color: var(--texto-2);
+  }
+  .plantel :global(.suspenso) {
+    display: inline-block;
+    align-self: flex-start;
+    width: fit-content;
+    margin: 6px 4px 0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--bordo);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
   }
   .plantel :global(.estatistica) {
     display: inline-flex;

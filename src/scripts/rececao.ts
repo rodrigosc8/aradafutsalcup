@@ -4,6 +4,7 @@
 // - "Guardar" envia a ficha de jogo da equipa (a mesma da mesa) com treinador, delegado e pessoas extra;
 // - o que se está a editar não é apagado pelas atualizações do servidor (só depois de guardar).
 // Tolerância de 10 minutos (regulamento, art. 8): sem check-in 10 min depois da hora do jogo, aviso.
+import { perguntar, textoSuspenso, textoSuspensoCurto, type SuspensaoAviso } from './pergunta';
 import { ouvirDireto } from './direto-admin';
 import { enviarPedidos, type FimEnvio } from './fila';
 import { logo, temLogo } from './logos';
@@ -79,6 +80,8 @@ interface DadosJogo {
   fichas: LinhaFicha[];
   rececao: LinhaRececao[];
   suspensos: number[];
+  /** Os suspensos com o jogo da expulsão (para o aviso). */
+  suspensoes?: SuspensaoAviso[];
   erro?: string;
 }
 interface Linha {
@@ -142,8 +145,6 @@ let jogoAberto: number | null = null;
 let servidor: DadosJogo | null = null;
 let equipaSel: number | null = null;
 const rascunhos = new Map<number, Rascunho>();
-/** Suspenso tocado uma vez: o segundo toque marca mesmo assim. */
-let aConfirmar: number | null = null;
 
 function lerFila(): Pedido[] {
   try {
@@ -481,7 +482,6 @@ function desenhar() {
       }
       b.addEventListener('click', () => {
         equipaSel = x;
-        aConfirmar = null;
         desenhar();
       });
       return b;
@@ -537,13 +537,11 @@ function desenharEquipa() {
       nome.textContent = p.nome;
       const sub = document.createElement('small');
       sub.textContent = suspenso
-        ? aConfirmar === p.id
-          ? 'Suspenso: toca outra vez para marcar mesmo assim'
-          : 'Suspenso (vermelho no jogo anterior)'
+        ? textoSuspensoCurto(d.suspensoes?.find((x) => x.jogador === p.id))
         : [p.numero !== null ? `n.º ${p.numero} no plantel` : 'sem número no plantel', p.posicao].filter(Boolean).join(' · ');
       nome.append(sub);
       esc.append(caixa, nome);
-      esc.addEventListener('click', () => {
+      esc.addEventListener('click', async () => {
         if (r.linhas.has(p.id)) {
           r.linhas.delete(p.id);
           r.confirmados.delete(p.id);
@@ -552,13 +550,10 @@ function desenharEquipa() {
             mostrarErro(`No máximo ${MAX_JOGADORES} jogadores vão a jogo.`);
             return;
           }
-          if (suspenso && aConfirmar !== p.id) {
-            aConfirmar = p.id;
-            desenharEquipa();
+          // Suspenso: aviso com "Continuar"/"Cancelar" (não bloqueia: quem decide é a organização).
+          if (suspenso && !(await perguntar(p.nome, textoSuspenso(d.suspensoes?.find((x) => x.jogador === p.id)), 'Não bloqueia: quem decide é a organização.')))
             return;
-          }
           if (suspenso) r.confirmados.add(p.id);
-          aConfirmar = null;
           r.linhas.set(p.id, { id: p.id, numero: p.numero, capitao: false, gr: p.posicao === 'Guarda-redes' });
         }
         mostrarErro(null);

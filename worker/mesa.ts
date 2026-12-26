@@ -4,7 +4,7 @@ import { comNomesCurtos } from './nomes';
 //   ?jogo=ID   o jogo: relógio, equipas, plantéis, acontecimentos (com os anulados), suspensos, fichas
 //              e a hora do check-in de cada equipa (aviso de tolerância, regulamento art. 8)
 // Os dados de teste (exemplo em "Antes do sorteio"; jogo a fingir também em "Torneio") vêm primeiro, marcados.
-import { lerFichas, suspensosDoJogo } from './fichas';
+import { lerFichas, suspensoesDoJogo } from './fichas';
 import { mvpNaFicha } from './mvp';
 import { desempateDoJogo, lerRelogio } from './relogio';
 import { lerRececao, TOLERANCIA_MIN } from './rececao';
@@ -71,8 +71,12 @@ export async function jogoMesa(env: Env, id: number) {
     // Na mesa, só o nome curto (o completo fica no admin).
     jogadores: comNomesCurtos(jg.results as { id: number; equipa: number; nome: string; nome_curto: string | null; numero: number | null }[]),
     eventos: (ev.results as { anulado: number; segundoAmarelo: number }[]).map((e) => ({ ...e, anulado: !!e.anulado, segundoAmarelo: !!e.segundoAmarelo })),
-    // Suspensos: vermelho (direto ou 2.º amarelo, não anulado) no jogo anterior da mesma equipa.
-    suspensos: await suspensosDoJogo(env, { id: jogo.id, inicio: jogo.inicio, casa: jogo.casa, fora: jogo.fora }),
+    // Suspensos neste jogo (art. 8: 2.º amarelo, o jogo seguinte da equipa; vermelho direto, os 2 seguintes),
+    // com o jogo da expulsão para o aviso.
+    ...(await (async () => {
+      const s = await suspensoesDoJogo(env, { id: jogo.id, casa: jogo.casa, fora: jogo.fora });
+      return { suspensos: [...new Set(s.map((x) => x.jogador))], suspensoes: s };
+    })()),
     // Ficha de jogo de cada equipa (vazia = plantel inteiro).
     fichas,
     mvp: mvpJogador ? { id: mvpJogador.id, equipa: mvpJogador.equipa, nome: mvpJogador.nome, por: mvpPor, em: mvpEm } : null,

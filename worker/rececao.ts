@@ -14,7 +14,7 @@
 //   público); na auditoria ficam só ids, números e se há treinador/delegado (nunca os nomes).
 import * as v from 'valibot';
 import { declaracaoAuditoria, type ResultadoEscrita } from './escrita';
-import { inserirFicha, lerFichasCompletas, suspensosDoJogo, validarFicha } from './fichas';
+import { inserirFicha, lerFichasCompletas, suspensoesDoJogo, suspensosDoJogo, validarFicha } from './fichas';
 import { comNomesCurtos } from './nomes';
 import { agoraIso } from './respostas';
 import type { Env, Utilizador } from './tipos';
@@ -144,7 +144,11 @@ export async function jogoRececao(env: Env, id: number) {
     jogadores,
     fichas: await lerFichasCompletas(env, jogo.id),
     rececao: await lerRececao(env, jogo.id),
-    suspensos: await suspensosDoJogo(env, { id: jogo.id, inicio: jogo.inicio, casa: jogo.casa, fora: jogo.fora }),
+    // Suspensos neste jogo (art. 8), com o jogo da expulsão para o aviso.
+    ...(await (async () => {
+      const s = await suspensoesDoJogo(env, { id: jogo.id, casa: jogo.casa, fora: jogo.fora });
+      return { suspensos: [...new Set(s.map((x) => x.jogador))], suspensoes: s };
+    })()),
   };
 }
 

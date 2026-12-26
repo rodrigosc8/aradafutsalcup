@@ -5,12 +5,13 @@
 //     { jogo_id, equipa_id, apagar: true }                                              volta ao plantel inteiro
 // Regras:
 // - sem ficha, a mesa usa o plantel inteiro; com ficha, só os jogadores da ficha (o servidor recusa os outros);
-// - suspenso (vermelho direto ou 2.º amarelo no jogo anterior da equipa) só entra com confirmação,
+// - suspenso (2.º amarelo: o jogo seguinte da equipa; vermelho direto: os 2 seguintes) só entra com confirmação,
 //   que fica na ficha (suspenso_confirmado) e na auditoria;
 // - com o jogo terminado, só o administrador muda a ficha (como os acontecimentos).
 // - capitão (C) e guarda-redes (GR) vêm da receção (worker/rececao.ts, migração 0013): a mesa não os
 //   muda, e "Guardar ficha" na mesa mantém os de quem continua na ficha.
 // Na auditoria ficam só ids e números (nunca nomes).
+import { suspensoes, suspensosNoJogo, type JogoSuspensao } from './suspensoes';
 import * as v from 'valibot';
 import type { ResultadoEscrita } from './escrita';
 import { agoraIso } from './respostas';
@@ -41,25 +42,43 @@ export interface LinhaFicha {
   suspensoConfirmado: boolean;
 }
 
+/** Um jogador suspenso num jogo: onde foi expulso (para o aviso "expulso em G12") e quantos jogos são. */
+export interface SuspensoNoJogo {
+  jogador: number;
+  expulsoEm: string | null;
+  total: 1 | 2;
+}
+
 /**
- * Suspensos num jogo: jogadores com vermelho (direto ou 2.º amarelo, não anulado) no jogo anterior da
- * mesma equipa (o último que começou antes deste). Jogos reais só contam para jogos reais (e os de teste para os de teste).
+ * Suspensos num jogo (art. 8, regra de 26/12 em suspensoes.ts): 2.º amarelo suspende o jogo seguinte da
+ * equipa; vermelho direto, os 2 seguintes. Expulsões não anuladas. Jogos reais só contam para jogos reais
+ * (e os de teste para os de teste).
  */
-export async function suspensosDoJogo(env: Env, jogo: { id: number; inicio: string; casa: number | null; fora: number | null }): Promise<number[]> {
-  const r = await env.DB.prepare(
-    `SELECT DISTINCT e.jogador_id AS jogador FROM eventos e
-     WHERE e.tipo = 'vermelho' AND e.jogador_id IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
-       AND e.jogo_id IN (
-         SELECT (SELECT p.id FROM jogos p
-                 WHERE (p.casa_id = t.equipa OR p.fora_id = t.equipa) AND p.inicio < ?2 AND p.id <> ?1
-                   AND p.teste = (SELECT teste FROM jogos WHERE id = ?1)
-                 ORDER BY p.inicio DESC LIMIT 1)
-         FROM (SELECT ?3 AS equipa UNION ALL SELECT ?4) t)`,
-  )
-    .bind(jogo.id, jogo.inicio, jogo.casa ?? -1, jogo.fora ?? -1)
-    .all<{ jogador: number }>();
-  return r.results.map((s) => s.jogador);
+export async function suspensoesDoJogo(env: Env, jogo: { id: number; casa: number | null; fora: number | null }): Promise<SuspensoNoJogo[]> {
+  const [jg, ex] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, ref, inicio, casa_id AS casa, fora_id AS fora, estado FROM jogos
+       WHERE teste = (SELECT teste FROM jogos WHERE id = ?1) AND (casa_id IN (?2, ?3) OR fora_id IN (?2, ?3))`,
+    ).bind(jogo.id, jogo.casa ?? -1, jogo.fora ?? -1),
+    env.DB.prepare(
+      `SELECT e.jogo_id AS jogo, e.jogador_id AS jogador, e.equipa_id AS equipa, e.segundo_amarelo AS s FROM eventos e
+       WHERE e.tipo = 'vermelho' AND e.jogador_id IS NOT NULL AND e.equipa_id IN (?2, ?3)
+         AND e.teste = (SELECT teste FROM jogos WHERE id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM eventos a WHERE a.anula_id = e.id)
+       ORDER BY e.id`,
+    ).bind(jogo.id, jogo.casa ?? -1, jogo.fora ?? -1),
+  ]);
+  const expulsoes = (ex.results as { jogo: number; jogador: number; equipa: number; s: number }[]).map((e) => ({ ...e, segundoAmarelo: e.s === 1 }));
+  return suspensosNoJogo(suspensoes(jg.results as unknown as JogoSuspensao[], expulsoes), jogo.id).map((x) => ({
+    jogador: x.jogador,
+    expulsoEm: x.expulsoRef,
+    total: x.total,
+  }));
+}
+
+/** Os ids dos suspensos num jogo. */
+export async function suspensosDoJogo(env: Env, jogo: { id: number; casa: number | null; fora: number | null }): Promise<number[]> {
+  return [...new Set((await suspensoesDoJogo(env, jogo)).map((s) => s.jogador))];
 }
 
 /** As fichas de um jogo (as duas equipas), pela ordem do número. */
