@@ -403,6 +403,8 @@ Por fazer (depois do último jogo de hoje, ~23:15, e só com autorização):
 - MVP do jogo (migração 0015, só colunas): a mesa e o admin escolhem, com o jogo terminado, um jogador da ficha; trocar e tirar com confirmação. Nome completo na mesa, no admin e no boletim final (todos os jogos). No site, só nas eliminatórias (nome curto e equipa, na página do jogo e no "jogo a jogo" do jogador); o dos grupos nunca sai da D1 na leitura pública (teste test/mvp.test.ts).
 - Nagana FC passa a "Nagana" (a pedido da equipa): nome e slug na D1 (`nagana`), 301 de /equipas/nagana-fc, logótipo com o slug novo.
 - Ordem: (1) bookmark + migração 0015; (2) bookmark + nome e slug da Nagana na D1; (3) push (o deploy reinicia o Durable Object e deita fora a cópia pronta com o nome antigo). Cada passo só com autorização.
+- Bookmark antes da migração 0015: `00000454-00000000-0000514c-d32f314649e462853f8e63e5fe7bc436`. Migração 0015 aplicada (colunas mvp_id, mvp_por, mvp_em).
+- Bookmark antes de mudar a Nagana: `00000455-00000002-0000514d-2d859f32c72379705049061773cf0ed2`. Equipa 7: nome "Nagana", slug `nagana`. Push logo a seguir (inclui a cronologia pela ordem do jogo).
 - Ficam com "Nagana FC": as migrações antigas (0004, 0007; histórico, não se mexem) e scripts/fotos.py (pastas das fotos). O regulamento.pdf não refere a equipa.
 
 ## Prioridades
