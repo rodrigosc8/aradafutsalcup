@@ -14,7 +14,8 @@ import { comNomesCurtos } from './nomes';
 import { mvpNaFicha } from './mvp';
 import { ordenarEventos } from './ordem-eventos';
 import * as v from 'valibot';
-import { esquemaRegra, nomeJogo, resolver, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
+import { suspensoes, jogosEmFalta } from './suspensoes';
+import { esquemaRegra, nomeJogo, resolver, vencedorDe, type LinhaRepescagem, type Regra, type Resolucao } from './eliminatorias';
 import { lerRelogio, type Relogio } from './relogio';
 import type { Env } from './tipos';
 
@@ -115,6 +116,8 @@ export interface JogadorPublico {
   golos: number;
   amarelos: number;
   vermelhos: number;
+  /** Suspenso por expulsão: jogos da suspensão que ainda faltam (só com a equipa em prova). */
+  suspenso?: number;
 }
 export interface DadosTorneio {
   equipas: EquipaPublica[];
@@ -175,6 +178,8 @@ export interface Extras {
   fichas: [number, number, number, number | null][];
   /** Posição de cada jogador que a tem. */
   posicoes: Record<number, string>;
+  /** Cartões brancos não anulados (só para o perfil do jogador; nunca na cronologia nem nas contas). */
+  brancos: { jogo: number; jogador: number }[];
 }
 export interface TorneioLido {
   dados: DadosTorneio;
@@ -235,7 +240,11 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   const equipas = (eq.results as unknown as EquipaPublica[]).sort(
     (a, b) => binario(a.grupo, b.grupo) || (a.posicao ?? -1) - (b.posicao ?? -1) || binario(a.nome, b.nome),
   );
-  const eventos = ev.results as unknown as Evento[];
+  const todosEventos = ev.results as unknown as Evento[];
+  // Cartão branco (fair-play, 26/12): não conta para nada (fair-play, classificação, cartões das equipas)
+  // nem entra na cronologia pública; fica à parte e só o perfil do jogador o mostra (extras.brancos).
+  const eventos = todosEventos.filter((e) => e.tipo !== 'branco');
+  const brancos = todosEventos.filter((e) => e.tipo === 'branco' && e.jogador_id !== null).map((e) => ({ jogo: e.jogo_id, jogador: e.jogador_id! }));
   const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
   const regra = lerRegra(config.get('eliminatorias'));
   const sorteio = lerJson(config.get('sorteio-desempate')) as Record<string, number[]> | null;
@@ -351,7 +360,20 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     })),
     fichas: linhasFicha.map((l) => [l.jogo, l.equipa, l.jogador, l.numero]),
     posicoes,
+    brancos,
   };
+  // Suspensões por expulsão (art. 8): a etiqueta "Suspenso · N jogos" com os que ainda faltam.
+  const expulsoes = eventos
+    .filter((e) => e.tipo === 'vermelho' && e.jogador_id !== null && e.equipa_id !== null)
+    .map((e) => ({ jogo: e.jogo_id, jogador: e.jogador_id!, equipa: e.equipa_id!, segundoAmarelo: !!e.segundo_amarelo }));
+  if (expulsoes.length) {
+    const emProva = equipasEmProva(jogos, grupos, regra, resolucao);
+    const faltam = jogosEmFalta(suspensoes(jogos, expulsoes), jogos, emProva);
+    for (const p of jogadores) {
+      const n = faltam.get(p.id);
+      if (n) (p as JogadorPublico).suspenso = n;
+    }
+  }
   return { dados: { equipas, jogos, grupos, jogadores, eliminatorias, taca }, regra, resolucao, sorteio, jogosReais, extras };
 }
 
@@ -528,4 +550,52 @@ export function classificar(
     if (a.jogos > 0 && comparar(a, b) === 0 && !(sorteio.has(a.equipa) && sorteio.has(b.equipa))) a.porSortear = true;
   }
   return ordenadas;
+}
+
+/**
+ * Equipa ainda em prova (para a etiqueta de suspenso): tem um jogo marcado por acabar, ou ainda não ficou
+ * de fora. Fica de fora quem acaba o grupo fora dos lugares de apuramento (e da repescagem, quando
+ * decidida), quem perde um jogo a eliminar (a meia-final dá o jogo do 3.º lugar) e quem já jogou a final
+ * ou o 3.º lugar. Sem regra das eliminatórias, ninguém fica de fora antes de acabar os jogos marcados.
+ */
+export function equipasEmProva(
+  jogos: JogoPublico[],
+  grupos: GrupoPublico[],
+  regra: Regra | null,
+  resolucao: Resolucao | null,
+): (equipa: number) => boolean {
+  const comJogo = new Set<number>();
+  const fora = new Set<number>();
+  for (const j of jogos) {
+    if (j.estado !== 'terminado') {
+      for (const e of [j.casa, j.fora]) if (e !== null) comJogo.add(e);
+      continue;
+    }
+    if (j.fase === 'grupos') continue;
+    if (j.fase === 'final' || j.fase === 'terceiro') {
+      for (const e of [j.casa, j.fora]) if (e !== null) fora.add(e);
+      continue;
+    }
+    const r = vencedorDe(j);
+    if (r && j.fase !== 'meias') fora.add(r.vencido);
+  }
+  if (regra) {
+    for (const g of grupos) {
+      const doGrupo = jogos.filter((j) => j.fase === 'grupos' && j.grupo === g.grupo);
+      if (!doGrupo.length || doGrupo.some((j) => j.estado !== 'terminado')) continue;
+      const rep = resolucao?.repescagem && resolucao.repescagem.grupos.includes(g.grupo) ? resolucao.repescagem : null;
+      g.linhas.forEach((l, i) => {
+        if (i < (regra.apurados[g.grupo] ?? 0)) return;
+        if (rep && i === rep.posicao - 1) {
+          const k = rep.linhas.findIndex((x) => x.equipa === l.equipa);
+          if (!rep.decidida || (k >= 0 && k < rep.quantos)) return;
+        }
+        fora.add(l.equipa);
+      });
+    }
+  } else {
+    // Sem eliminatórias publicadas: em prova só quem ainda tem jogos marcados.
+    return (e) => comJogo.has(e);
+  }
+  return (e) => comJogo.has(e) || !fora.has(e);
 }

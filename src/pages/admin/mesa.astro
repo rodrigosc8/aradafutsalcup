@@ -155,6 +155,17 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
       </div>
     </dialog>
 
+    <!-- Pergunta "Continuar"/"Cancelar": jogador suspenso na ficha; anular um branco depois do jogo -->
+    <dialog class="folha" data-pergunta aria-labelledby="t-pergunta">
+      <h2 id="t-pergunta" data-pergunta-titulo></h2>
+      <p class="pergunta-texto" data-pergunta-texto></p>
+      <p class="folha-nota" data-pergunta-nota hidden></p>
+      <div class="folha-botoes">
+        <button type="button" class="botao primario" data-pergunta-continuar>Continuar</button>
+        <button type="button" class="botao secundario" data-pergunta-cancelar>Cancelar</button>
+      </div>
+    </dialog>
+
     <!-- Terminar: resumo para confirmar -->
     <dialog class="folha" data-fim aria-labelledby="t-fim">
       <h2 id="t-fim">Terminar o jogo?</h2>
@@ -657,6 +668,16 @@ import fonteTitulo from '@fontsource/barlow-condensed/files/barlow-condensed-lat
   }
   .acao.vermelho {
     border-color: var(--vermelho);
+  }
+  .acao.branco {
+    border-color: #fff;
+  }
+  .pergunta-texto {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--dourado);
   }
   .acao.pequena {
     min-height: 48px;

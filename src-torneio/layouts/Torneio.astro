@@ -111,6 +111,11 @@ const { titulo, frase, description, atual, inicio = false, faixa = false, semDad
   :global(.quadrado-cartao.vermelho) {
     background: var(--cartao-vermelho);
   }
+  /* Cartão branco (fair-play): só no perfil do jogador. */
+  :global(.quadrado-cartao.branco) {
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px var(--texto-2);
+  }
   /* Classificação em direto: equipas em jogo com um ponto a pulsar (parado com "reduzir movimento"),
      setas com os lugares ganhos ou perdidos face à definitiva e a nota "Em direto". */
   :global(tr.em-jogo td) {

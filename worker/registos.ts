@@ -10,7 +10,9 @@ import { agoraIso } from './respostas';
 import type { Env, Utilizador } from './tipos';
 
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2 ** 31));
-const TIPOS_EVENTO = ['golo', 'autogolo', 'golo-sem-marcador', 'amarelo', 'vermelho', 'penalti-marcado', 'penalti-falhado'] as const;
+// 'branco': cartão branco (fair-play, migração 0016). Só para um jogador; não conta para nada (fair-play,
+// classificação, cartões das equipas) e no site só aparece no perfil do jogador.
+const TIPOS_EVENTO = ['golo', 'autogolo', 'golo-sem-marcador', 'amarelo', 'vermelho', 'penalti-marcado', 'penalti-falhado', 'branco'] as const;
 
 /** Chave do acontecimento, gerada no telemóvel da mesa (migração 0005). */
 const chave = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{16,64}$/));
@@ -93,6 +95,7 @@ export async function registarEvento(
   if (jogo.estado === 'terminado' && u.perfil !== 'admin') return recusa(409, 'O jogo já terminou: pede a correção ao administrador.');
   if (d.equipa_id !== jogo.casa_id && d.equipa_id !== jogo.fora_id) return recusa(400, 'Essa equipa não joga neste jogo.');
   if (d.tipo === 'golo-sem-marcador' && d.jogador_id !== null) return recusa(400, 'Um golo sem marcador não tem jogador.');
+  if (d.tipo === 'branco' && d.jogador_id === null) return recusa(400, 'O cartão branco é dado a um jogador.');
   if (d.jogador_id !== null) {
     const j = await env.DB.prepare('SELECT 1 AS ok FROM jogadores WHERE id = ?1 AND equipa_id = ?2')
       .bind(d.jogador_id, d.equipa_id)
@@ -105,7 +108,8 @@ export async function registarEvento(
   // Expulsões: cartões do jogador neste jogo (não anulados).
   let tipo: string = d.tipo;
   let segundoAmarelo = 0;
-  if (d.jogador_id !== null) {
+  // O branco não depende de cartões nem de expulsões (fair-play: pode ser dado a qualquer jogador da ficha).
+  if (d.jogador_id !== null && d.tipo !== 'branco') {
     const c = await env.DB.prepare(
       `SELECT sum(e.tipo = 'amarelo') AS amarelos, sum(e.tipo = 'vermelho') AS vermelhos FROM eventos e
        WHERE e.jogo_id = ?1 AND e.jogador_id = ?2 AND e.tipo IN ('amarelo', 'vermelho')

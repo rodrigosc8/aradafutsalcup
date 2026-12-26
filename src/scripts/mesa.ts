@@ -10,6 +10,7 @@ import { logo, temLogo } from './logos';
 import { avisoSessao, pedidoAdmin, semSessao, sessaoValida } from './sessao';
 import { caminhoJogo } from '../../worker/enderecos';
 import { ordenarEventos } from '../../worker/ordem-eventos';
+import { perguntar, textoSuspenso, type SuspensaoAviso } from './pergunta';
 import {
   avisoTolerancia,
   duracaoParte,
@@ -24,7 +25,7 @@ import {
   type Relogio,
 } from '../../worker/relogio-base';
 
-type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado';
+type Tipo = 'golo' | 'autogolo' | 'golo-sem-marcador' | 'amarelo' | 'vermelho' | 'penalti-marcado' | 'penalti-falhado' | 'branco';
 type Estado = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
 interface Equipa {
   id: number;
@@ -75,6 +76,8 @@ interface DadosJogo {
   jogadores: Jogador[];
   eventos: Evento[];
   suspensos: number[];
+  /** Os suspensos com o jogo da expulsão (para o aviso). */
+  suspensoes?: SuspensaoAviso[];
   /** Ficha de jogo de cada equipa (sem linhas de uma equipa = plantel inteiro). */
   fichas: LinhaFicha[];
   /** Hora do check-in de cada equipa (receção). */
@@ -141,6 +144,7 @@ const NOMES_TIPO: Record<Tipo, string> = {
   vermelho: 'Vermelho',
   'penalti-marcado': 'Penálti marcado',
   'penalti-falhado': 'Penálti falhado',
+  branco: 'Cartão branco',
 };
 const PERIODOS: Record<string, string> = {
   primeira: '1.ª parte',
@@ -503,6 +507,8 @@ function desenhar() {
         botao(`Autogolo do ${adv.sigla}`, 'acao pequena', () => escolher('autogolo', adv, eq), terminado),
       );
     }
+    // Cartão branco (fair-play): a mesa durante o jogo; o admin também depois de terminado (sem reabrir).
+    filhos.push(botao('Branco', 'acao pequena branco', () => escolher('branco', eq), terminado && eu?.perfil !== 'admin'));
     // Ficha de jogo: quem vai a jogo e com que número (sem ficha, o plantel inteiro).
     const ficha = fichaDe(v, eq.id);
     const bf = botao(ficha ? `Ficha · ${ficha.length} jogadores` : 'Ficha por entregar', `acao pequena ficha${ficha ? ' entregue' : ''}`, () => abrirFicha(eq), terminado && eu?.perfil !== 'admin');
@@ -537,6 +543,15 @@ function desenhar() {
       oque.append(det);
       li.append(min, oque);
       if (!e.anulado && !terminado) li.append(botao('Anular', 'anular', () => anular(e)));
+      // Jogo terminado: o admin ainda anula um cartão branco (com confirmação).
+      else if (!e.anulado && e.tipo === 'branco' && eu?.perfil === 'admin')
+        li.append(
+          botao('Anular', 'anular', () =>
+            void perguntar('Anular o cartão branco?', `${nomeJogador(jogadorPorId(e.jogador)) || 'Jogador'} · ${eq?.sigla ?? ''}`, 'O jogo já terminou: só o administrador anula.').then(
+              (sim) => sim && anular(e),
+            ),
+          ),
+        );
       else li.append(document.createElement('span'));
       return li;
     }),
@@ -805,7 +820,8 @@ function registar(tipo: Tipo, equipa: Equipa, jogador: Jogador | null, aFavor?: 
   if (!servidor) return;
   const v = vista();
   const chave = novaChave();
-  const minuto = v?.relogio && v.relogio.periodo !== 'penaltis' ? minutoMostrado(v.relogio, agoraServidor()) : null;
+  // Jogo terminado (cartão branco lançado depois pelo admin): sem minuto.
+  const minuto = v?.relogio && v.relogio.periodo !== 'penaltis' && v.estado !== 'terminado' ? minutoMostrado(v.relogio, agoraServidor()) : null;
   juntar({
     id: chave,
     jogo: servidor.jogo.id,
@@ -872,7 +888,9 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   const v = vista();
   const { comAmarelo, expulsos } = cartoes(v);
   // Expulsos neste jogo: não marcam nem batem penáltis (não aparecem); nos cartões, aparecem desativados.
-  const cartao = tipo === 'amarelo' || tipo === 'vermelho';
+  // O branco (fair-play) pode ir a qualquer jogador da ficha, mesmo expulso.
+  const branco = tipo === 'branco';
+  const cartao = tipo === 'amarelo' || tipo === 'vermelho' || branco;
   const plantel = servidor.jogadores.filter((j) => j.equipa === equipa.id && (cartao || !expulsos.has(j.id)));
   // Com ficha: só os da ficha (pelo número), e os outros do plantel atrás de "Outro jogador do plantel".
   const ficha = fichaDe(v, equipa.id);
@@ -885,10 +903,10 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
       botaoJogador(j, marcaDe(j), `jogador${suspensos.has(j.id) || expulsos.has(j.id) ? ' suspenso' : ''}`, () => {
         folha.close();
         registar(tipo, equipa, j, aFavor);
-      }, expulsos.has(j.id)),
+      }, expulsos.has(j.id) && !branco),
     ),
   );
-  // "Outro jogador do plantel": junta-o à ficha e regista. Suspenso: o 1.º toque pede confirmação.
+  // "Outro jogador do plantel": junta-o à ficha e regista. Suspenso: aviso com "Continuar"/"Cancelar".
   const outrosEl = $('[data-folha-outros]');
   const abrirOutros = $<HTMLButtonElement>('[data-folha-outro]');
   outrosEl.hidden = true;
@@ -897,18 +915,12 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   outrosEl.replaceChildren(
     ...outros.map((j) => {
       const suspenso = suspensos.has(j.id);
-      let armado = false;
-      return botaoJogador(j, marcaDe(j), `jogador outro${suspenso || expulsos.has(j.id) ? ' suspenso' : ''}`, (b) => {
-        if (suspenso && !armado) {
-          armado = true;
-          b.classList.add('confirmar');
-          b.querySelector('.susp')!.textContent = 'SUSPENSO · toca outra vez: marcar mesmo assim';
-          return;
-        }
+      return botaoJogador(j, marcaDe(j), `jogador outro${suspenso || expulsos.has(j.id) ? ' suspenso' : ''}`, async () => {
+        if (suspenso && !(await perguntarSuspenso(j))) return;
         folha.close();
         juntarFicha(equipa, j, suspenso);
         registar(tipo, equipa, j, aFavor);
-      }, expulsos.has(j.id));
+      }, expulsos.has(j.id) && !branco);
     }),
   );
   const sem = $<HTMLButtonElement>('[data-folha-sem]');
@@ -916,6 +928,12 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
   sem.hidden = !(tipo === 'golo' || tipo.startsWith('penalti-'));
   sem.textContent = tipo === 'golo' ? 'Golo sem marcador' : 'Sem jogador';
   folha.showModal();
+}
+
+/** Aviso de jogador suspenso posto na ficha: não bloqueia, quem decide é a organização. */
+function perguntarSuspenso(j: Jogador): Promise<boolean> {
+  const s = servidor?.suspensoes?.find((x) => x.jogador === j.id);
+  return perguntar(j.nome, textoSuspenso(s), 'Não bloqueia: quem decide é a organização.');
 }
 
 /** "Outro jogador do plantel": junta à ficha da equipa (com o número do plantel). */
@@ -989,7 +1007,15 @@ function abrirFicha(eq: Equipa) {
         c.checked = naFicha.get(j.id)?.suspensoConfirmado ?? false;
         mesmo.append(c, ' Marcar mesmo assim');
         const mostrar = () => (mesmo.hidden = !caixa.checked);
-        caixa.addEventListener('change', mostrar);
+        // Marcar um suspenso: aviso com "Continuar" (fica marcado "mesmo assim") ou "Cancelar" (sai).
+        caixa.addEventListener('change', async () => {
+          if (caixa.checked && !c.checked) {
+            const sim = await perguntarSuspenso(j);
+            caixa.checked = sim;
+            c.checked = sim;
+          }
+          mostrar();
+        });
         mostrar();
         linha.append(mesmo);
       }

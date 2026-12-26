@@ -91,7 +91,7 @@ describe('Rota /jogadores/<id>', () => {
         .first<{ id: number }>();
     await limparCache(p.id);
     let d = (await (await pedir(`/api/jogador/${p.id}`)).json()) as DadosJogador;
-    expect(d).toMatchObject({ jogador: p.id, fichasEquipa: 0, jogos: [], acontecimentos: [], suspensoProximo: false });
+    expect(d).toMatchObject({ jogador: p.id, fichasEquipa: 0, jogos: [], acontecimentos: [], suspenso: 0 });
 
     await env.DB.prepare("INSERT INTO fichas (jogo_id, equipa_id, jogador_id, numero, criado_em, criado_por) VALUES (?1, ?2, ?3, 7, 'x', 'mesa')")
       .bind(p.jogo, p.equipa, p.id)
@@ -117,13 +117,14 @@ describe('Rota /jogadores/<id>', () => {
     // Os totais da página são os do /api/torneio (a mesma regra).
     const t = (await (await pedir('/api/torneio')).json()) as { jogadores: { id: number; golos: number; amarelos: number; vermelhos: number }[] };
     const doTorneio = t.jogadores.find((x) => x.id === p.id)!;
-    expect(totaisJogador(d)).toEqual({ jogos: 1, golos: doTorneio.golos, amarelos: doTorneio.amarelos, vermelhos: doTorneio.vermelhos });
+    expect(totaisJogador(d)).toEqual({ jogos: 1, golos: doTorneio.golos, amarelos: doTorneio.amarelos, vermelhos: doTorneio.vermelhos, brancos: 0 });
     expect(totaisJogador(d)).toMatchObject({ golos: 2, amarelos: 2, vermelhos: 0 });
-    // Vermelho (2.º amarelo) no último jogo: suspenso no próximo, se houver um por jogar.
+    // Expulso por 2.º amarelo: 1 jogo de suspensão, se a equipa ainda tiver um jogo por jogar (o /api/torneio diz o mesmo).
     const proximo = await env.DB.prepare("SELECT count(*) AS n FROM jogos WHERE (casa_id = ?1 OR fora_id = ?1) AND estado = 'agendado' AND teste = 0")
       .bind(p.equipa)
       .first<{ n: number }>();
-    expect(d.suspensoProximo).toBe(proximo!.n > 0);
+    expect(d.suspenso).toBe(proximo!.n > 0 ? 1 : 0);
+    expect((doTorneio as { suspenso?: number }).suspenso ?? 0).toBe(d.suspenso);
   });
 
   it('jogos sem ficha com golo ou cartão também contam (com semFicha); só ficha sem golos também', async () => {
@@ -151,7 +152,7 @@ describe('Rota /jogadores/<id>', () => {
     const p = await umJogador();
     await limparCache(p.id);
     const corpo = await (await pedir(`/api/jogador/${p.id}`)).text();
-    expect(Object.keys(JSON.parse(corpo)).sort()).toEqual(['acontecimentos', 'fichasEquipa', 'jogador', 'jogos', 'posicao', 'suspensoProximo']);
+    expect(Object.keys(JSON.parse(corpo)).sort()).toEqual(['acontecimentos', 'fichasEquipa', 'jogador', 'jogos', 'posicao', 'suspenso']);
     expect(corpo).not.toContain(p.nome);
   });
 });

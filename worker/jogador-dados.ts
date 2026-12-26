@@ -6,7 +6,8 @@ export const enderecoJogador = (id: number | string) => `/jogadores/${id}`;
 
 export interface AcontecimentoJogador {
   jogo: number;
-  tipo: 'golo' | 'amarelo' | 'vermelho';
+  /** 'branco': cartão branco (fair-play), só aqui no site, sem minuto. */
+  tipo: 'golo' | 'amarelo' | 'vermelho' | 'branco';
   minuto: number | null;
   /** Vermelho por 2.º amarelo (conta como amarelo nas contas, como nos totais do /api/torneio). */
   segundoAmarelo?: true;
@@ -14,8 +15,8 @@ export interface AcontecimentoJogador {
 export interface DadosJogador {
   jogador: number;
   posicao: string | null;
-  /** Vermelho (direto ou 2.º amarelo) no último jogo da equipa: suspenso no próximo jogo por jogar. */
-  suspensoProximo: boolean;
+  /** Suspenso por expulsão: jogos da suspensão que ainda faltam (0: não está suspenso). Art. 8: 2.º amarelo, 1 jogo; vermelho direto, 2. */
+  suspenso: number;
   /** Jogos da equipa com ficha de jogo (0: as presenças ainda não contam). */
   fichasEquipa: number;
   /** Jogos em que esteve na ficha ou teve golo/cartão (os sem ficha com `semFicha`), por ordem. */
@@ -31,6 +32,7 @@ export function totaisJogador(d: Pick<DadosJogador, 'jogos' | 'acontecimentos'>)
     golos: a.filter((x) => x.tipo === 'golo').length,
     amarelos: a.filter((x) => x.tipo === 'amarelo' || (x.tipo === 'vermelho' && x.segundoAmarelo)).length,
     vermelhos: a.filter((x) => x.tipo === 'vermelho' && !x.segundoAmarelo).length,
+    brancos: a.filter((x) => x.tipo === 'branco').length,
   };
 }
 

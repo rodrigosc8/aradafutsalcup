@@ -19,7 +19,11 @@ export function lerJogador(lidos: Pick<TorneioLido, 'dados' | 'extras'>, id: num
   const inicio = new Map(dados.jogos.map((j) => [j.id, j.inicio]));
   const fichas: DadosJogador['jogos'] = extras.fichas.filter((f) => f[2] === id && visiveis.has(f[0])).map(([jogo, , , numero]) => ({ jogo, numero }));
   const naFicha = new Set(fichas.map((f) => f.jogo));
-  const meus = extras.eventos.filter((e) => e.jogador === id && TIPOS_JOGADOR.has(e.tipo) && visiveis.has(e.jogo));
+  const meus = [
+    ...extras.eventos.filter((e) => e.jogador === id && TIPOS_JOGADOR.has(e.tipo) && visiveis.has(e.jogo)),
+    // Cartões brancos: só aqui no site (sem minuto: no jogo a jogo é só o ícone).
+    ...extras.brancos.filter((b) => b.jogador === id && visiveis.has(b.jogo)).map((b) => ({ id: 0, jogo: b.jogo, tipo: 'branco', minuto: null, segundo: 0 })),
+  ];
   // Jogos sem ficha (antes do check-in) em que teve golo ou cartão também contam.
   const semFicha = [...new Set(meus.map((e) => e.jogo))].filter((j) => !naFicha.has(j)).map((jogo) => ({ jogo, numero: null, semFicha: true as const }));
   const jogos = [...fichas, ...semFicha].sort((a, b) => (inicio.get(a.jogo) ?? '').localeCompare(inicio.get(b.jogo) ?? '') || a.jogo - b.jogo);
@@ -30,24 +34,9 @@ export function lerJogador(lidos: Pick<TorneioLido, 'dados' | 'extras'>, id: num
   return {
     jogador: id,
     posicao: extras.posicoes[id] ?? null,
-    suspensoProximo: suspensoNoProximo(lidos, p.equipa, id),
+    suspenso: p.suspenso ?? 0,
     fichasEquipa,
     jogos,
     acontecimentos,
   };
-}
-
-/**
- * Suspenso no próximo jogo da equipa por jogar: vermelho (direto ou 2.º amarelo, não anulado) no jogo
- * anterior da equipa (o último que começou antes desse). A mesma regra de `suspensosDoJogo` (fichas.ts).
- */
-export function suspensoNoProximo(lidos: Pick<TorneioLido, 'dados' | 'extras'>, equipa: number, jogador: number): boolean {
-  const daEquipa = lidos.dados.jogos.filter((j) => j.casa === equipa || j.fora === equipa);
-  const proximo = daEquipa.find((j) => j.estado === 'agendado');
-  if (!proximo) return false;
-  const anterior = daEquipa
-    .filter((j) => j.inicio < proximo.inicio && j.id !== proximo.id)
-    .sort((a, b) => b.inicio.localeCompare(a.inicio) || b.id - a.id)[0];
-  if (!anterior) return false;
-  return lidos.extras.eventos.some((e) => e.jogo === anterior.id && e.jogador === jogador && e.tipo === 'vermelho');
 }

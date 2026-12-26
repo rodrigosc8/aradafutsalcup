@@ -14,7 +14,7 @@ export function getStaticPaths() {
 <Torneio titulo="Jogador" frase=" " atual="cromos" noindex>
   <div slot="cabeca" class="foto-topo">
     <div data-foto></div>
-    <p class="suspenso" data-suspenso hidden>Suspenso no próximo jogo</p>
+    <p class="suspenso" data-suspenso hidden></p>
   </div>
 
   <dl class="numeros" data-numeros aria-label="Números do jogador">
@@ -22,6 +22,7 @@ export function getStaticPaths() {
     <div><dt>Golos</dt><dd data-n="golos">–</dd></div>
     <div><dt>Amarelos</dt><dd data-n="amarelos">–</dd></div>
     <div><dt>Vermelhos</dt><dd data-n="vermelhos">–</dd></div>
+    <div><dt>Brancos</dt><dd data-n="brancos">–</dd></div>
   </dl>
 
   <section class="bloco" aria-labelledby="titulo-jogos">
@@ -38,6 +39,7 @@ export function getStaticPaths() {
   import { foto } from '../../scripts/fotos';
   import { diaLisboa, hrefEquipa, hrefJogo, mostrarErro, nomeEquipa } from '../../scripts/ui';
   import { NOME_LETRA, resultado } from '../../../worker/equipa-dados';
+  import { textoSuspenso } from '../../../worker/suspensoes';
   import { totaisJogador, type DadosJogador } from '../../../worker/jogador-dados';
 
   const id = Number(location.pathname.split('/')[2]);
@@ -91,7 +93,10 @@ export function getStaticPaths() {
     );
     const caixaFoto = document.querySelector('[data-foto]')!;
     if (!caixaFoto.firstChild) caixaFoto.append(foto(p, 96, 'foto-grande'));
-    document.querySelector<HTMLElement>('[data-suspenso]')!.hidden = !extra?.suspensoProximo;
+    // Suspenso por expulsão (art. 8): os jogos que ainda faltam, do /api/torneio (o mesmo do plantel).
+    const susp = document.querySelector<HTMLElement>('[data-suspenso]')!;
+    susp.hidden = !p.suspenso;
+    susp.textContent = p.suspenso ? textoSuspenso(p.suspenso) : '';
     const voltar = document.querySelector('[data-voltar] a');
     if (voltar && e) {
       voltar.setAttribute('href', hrefEquipa(e) ?? '/equipas');
@@ -101,7 +106,7 @@ export function getStaticPaths() {
     if (!extra) return;
 
     const t = totaisJogador(extra);
-    for (const k of ['jogos', 'golos', 'amarelos', 'vermelhos'] as const) document.querySelector(`[data-n="${k}"]`)!.textContent = String(t[k]);
+    for (const k of ['jogos', 'golos', 'amarelos', 'vermelhos', 'brancos'] as const) document.querySelector(`[data-n="${k}"]`)!.textContent = String(t[k]);
 
     const nota = document.querySelector<HTMLElement>('[data-nota]')!;
     const textoNota = extra.fichasEquipa === 0 ? 'As presenças contam a partir do check-in.' : !extra.jogos.length ? 'Ainda não esteve em nenhum jogo.' : '';
@@ -128,11 +133,19 @@ export function getStaticPaths() {
         const golos = acs.filter((x) => x.tipo === 'golo');
         const detalhe = el('span', 'detalhe');
         if (golos.length) detalhe.append(el('span', 'golos-jogo', `⚽ ${golos.map((g) => (g.minuto !== null ? `${g.minuto}'` : '')).filter(Boolean).join(', ') || golos.length}`));
-        for (const c of acs.filter((x) => x.tipo !== 'golo')) {
+        for (const c of acs.filter((x) => x.tipo !== 'golo' && x.tipo !== 'branco')) {
           const q = el('span', `quadrado-cartao${c.segundoAmarelo ? ' duplo' : c.tipo === 'vermelho' ? ' vermelho' : ''}`);
           q.setAttribute('aria-hidden', 'true');
           const s = el('span', 'cartao-jogo');
           s.append(q, c.minuto !== null ? `${c.minuto}'` : '', el('span', 'visually-hidden', c.segundoAmarelo ? ' 2.º amarelo' : c.tipo === 'vermelho' ? ' vermelho' : ' amarelo'));
+          detalhe.append(s);
+        }
+        // Cartão branco (fair-play): só o ícone, sem texto à vista.
+        for (const _ of acs.filter((x) => x.tipo === 'branco')) {
+          const q = el('span', 'quadrado-cartao branco');
+          q.setAttribute('aria-hidden', 'true');
+          const s = el('span', 'cartao-jogo');
+          s.append(q, el('span', 'visually-hidden', ' cartão branco'));
           detalhe.append(s);
         }
         if (golos.length) detalhe.querySelector('.golos-jogo')!.setAttribute('aria-label', `${golos.length} golo${golos.length > 1 ? 's' : ''}`);
@@ -199,9 +212,10 @@ export function getStaticPaths() {
   .suspenso[hidden] {
     display: none;
   }
+  /* 390: Jogos e Golos numa linha, os três cartões na seguinte; 768+: os cinco numa linha. */
   .numeros {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 1px;
     margin: 24px 0 0;
     overflow: hidden;
@@ -211,7 +225,15 @@ export function getStaticPaths() {
   }
   @media (min-width: 768px) {
     .numeros {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 767px) {
+    .numeros div {
+      grid-column: span 2;
+    }
+    .numeros div:nth-child(-n + 2) {
+      grid-column: span 3;
     }
   }
   .numeros div {

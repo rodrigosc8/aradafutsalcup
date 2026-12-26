@@ -91,6 +91,8 @@ export interface Jogador {
   golos: number;
   amarelos: number;
   vermelhos: number;
+  /** Suspenso por expulsão: jogos da suspensão que ainda faltam. */
+  suspenso?: number;
 }
 export interface Dados {
   fase: string;

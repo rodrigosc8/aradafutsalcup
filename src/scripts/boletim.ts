@@ -259,7 +259,7 @@ function preencher(d: DadosBoletim, final: boolean) {
   });
 
   // Disciplina.
-  const cartoes = final ? d.eventos.filter((e) => e.lado && (e.tipo === 'amarelo' || e.tipo === 'vermelho')) : [];
+  const cartoes = final ? d.eventos.filter((e) => e.lado && (e.tipo === 'amarelo' || e.tipo === 'vermelho' || e.tipo === 'branco')) : [];
   const tbD = $('[data-disciplina]');
   const modeloD = tbD.firstElementChild!;
   while (tbD.children.length < cartoes.length) tbD.append(modeloD.cloneNode(true));
@@ -269,7 +269,7 @@ function preencher(d: DadosBoletim, final: boolean) {
     cMin.textContent = c?.minuto != null ? `${c.minuto}'` : '';
     cEq.textContent = c?.lado ? LETRA[c.lado] : '';
     cNum.textContent = c ? num(c.jogador) : '';
-    cTipo.textContent = c ? (c.tipo === 'amarelo' ? 'Amarelo' : c.segundoAmarelo ? 'Vermelho (2.º amarelo)' : 'Vermelho') : '';
+    cTipo.textContent = c ? (c.tipo === 'amarelo' ? 'Amarelo' : c.tipo === 'branco' ? 'Branco' : c.segundoAmarelo ? 'Vermelho (2.º amarelo)' : 'Vermelho') : '';
   });
 
   // Receção e rodapé.
