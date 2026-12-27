@@ -535,7 +535,7 @@ function desenhar() {
       const favor = e.tipo === 'autogolo' ? equipaPorId(e.equipa === j.casa ? j.fora : j.casa) : undefined;
       oque.textContent = `${nomeEvento(e, segundos)} · ${favor ? `a favor de ${favor.sigla}` : eq?.sigla ?? ''}`;
       const det = document.createElement('small');
-      det.textContent = [nomeJogador(jogadorPorId(e.jogador)), e.anulado ? 'anulado' : ''].filter(Boolean).join(' · ');
+      det.textContent = [e.tipo === 'branco' && e.jogador === null ? 'À equipa' : nomeJogador(jogadorPorId(e.jogador)), e.anulado ? 'anulado' : ''].filter(Boolean).join(' · ');
       if (e.porEnviar) {
         const s = document.createElement('span');
         s.className = 'pendente';
@@ -549,7 +549,7 @@ function desenhar() {
       else if (!e.anulado && e.tipo === 'branco' && eu?.perfil === 'admin')
         li.append(
           botao('Anular', 'anular', () =>
-            void perguntar('Anular o cartão branco?', `${nomeJogador(jogadorPorId(e.jogador)) || 'Jogador'} · ${eq?.sigla ?? ''}`, 'O jogo já terminou: só o administrador anula.').then(
+            void perguntar('Anular o cartão branco?', `${e.jogador === null ? 'À equipa' : nomeJogador(jogadorPorId(e.jogador)) || 'Jogador'} · ${eq?.sigla ?? ''}`, 'O jogo já terminou: só o administrador anula.').then(
               (sim) => sim && anular(e),
             ),
           ),
@@ -830,7 +830,7 @@ function registar(tipo: Tipo, equipa: Equipa, jogador: Jogador | null, aFavor?: 
     tipo: 'evento',
     corpo: { chave, jogo_id: servidor.jogo.id, tipo, equipa_id: equipa.id, jogador_id: jogador?.id ?? null, minuto },
   });
-  const quem = jogador ? ` · ${nomeJogador(jogador)}` : '';
+  const quem = jogador ? ` · ${nomeJogador(jogador)}` : tipo === 'branco' ? ' · à equipa' : '';
   // 2.º amarelo do mesmo jogador: a mesa avisa (o servidor regista a expulsão).
   const segundo = tipo === 'amarelo' && jogador !== null && cartoes(v).comAmarelo.has(jogador.id);
   if (segundo) avisar(`2.º amarelo: expulsão · ${nomeJogador(jogador)}`);
@@ -926,9 +926,9 @@ function escolher(tipo: Tipo, equipa: Equipa, aFavor?: Equipa) {
     }),
   );
   const sem = $<HTMLButtonElement>('[data-folha-sem]');
-  // Golo sem marcador (não se sabe quem marcou) e penálti sem jogador.
-  sem.hidden = !(tipo === 'golo' || tipo.startsWith('penalti-'));
-  sem.textContent = tipo === 'golo' ? 'Golo sem marcador' : 'Sem jogador';
+  // Golo sem marcador (não se sabe quem marcou), penálti sem jogador e branco à equipa.
+  sem.hidden = !(tipo === 'golo' || tipo.startsWith('penalti-') || branco);
+  sem.textContent = tipo === 'golo' ? 'Golo sem marcador' : branco ? 'À equipa' : 'Sem jogador';
   folha.showModal();
 }
 

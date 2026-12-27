@@ -182,7 +182,13 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     const taca = linhasTaca(d).find((l) => l.equipa.id === e.id);
     const passados = forma(d.jogos, e.id);
     const cartoes = elemento('span', 'cartoes', '');
-    for (const [classe, n, nome] of [['', soma((j) => j.amarelos), 'amarelos'], [' vermelho', soma((j) => j.vermelhos), 'vermelhos']] as const) {
+    // Brancos (fair-play): os dos jogadores mais os dados à equipa.
+    const brancos = soma((j) => j.brancos ?? 0) + (e.brancos ?? 0);
+    for (const [classe, n, nome] of [
+      ['', soma((j) => j.amarelos), 'amarelos'],
+      [' vermelho', soma((j) => j.vermelhos), 'vermelhos'],
+      [' branco', brancos, 'brancos'],
+    ] as const) {
       const q = elemento('span', `quadrado-cartao${classe}`, '');
       q.setAttribute('aria-hidden', 'true');
       cartoes.append(q, String(n), elemento('span', 'visually-hidden', ` ${nome} `));
@@ -230,6 +236,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     dado(j.golos, 'golo', 'golos');
     dado(j.amarelos, 'cartão amarelo', 'cartões amarelos', 'quadrado-cartao');
     dado(j.vermelhos, 'cartão vermelho', 'cartões vermelhos', 'quadrado-cartao vermelho');
+    dado(j.brancos ?? 0, 'cartão branco', 'cartões brancos', 'quadrado-cartao branco');
     // O nome já está no link: a foto fica sem texto alternativo (não se repete no leitor de ecrã).
     caixa.querySelector('img')?.setAttribute('alt', '');
     const ligacao = ligarJogador(document.createDocumentFragment(), j);
@@ -495,7 +502,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     align-items: center;
     gap: 6px;
   }
-  .numeros :global(.cartoes .quadrado-cartao.vermelho) {
+  .numeros :global(.cartoes .quadrado-cartao.vermelho),
+  .numeros :global(.cartoes .quadrado-cartao.branco) {
     margin-left: 8px;
   }
   .contagem {

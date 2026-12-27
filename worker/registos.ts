@@ -10,7 +10,7 @@ import { agoraIso } from './respostas';
 import type { Env, Utilizador } from './tipos';
 
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2 ** 31));
-// 'branco': cartão branco (fair-play, migração 0016). Só para um jogador; não conta para nada (fair-play,
+// 'branco': cartão branco (fair-play, migração 0016). A um jogador ou à equipa (sem jogador, 27/12); não conta para nada (fair-play,
 // classificação, cartões das equipas) e no site só aparece no perfil do jogador.
 const TIPOS_EVENTO = ['golo', 'autogolo', 'golo-sem-marcador', 'amarelo', 'vermelho', 'penalti-marcado', 'penalti-falhado', 'branco'] as const;
 
@@ -95,7 +95,6 @@ export async function registarEvento(
   if (jogo.estado === 'terminado' && u.perfil !== 'admin') return recusa(409, 'O jogo já terminou: pede a correção ao administrador.');
   if (d.equipa_id !== jogo.casa_id && d.equipa_id !== jogo.fora_id) return recusa(400, 'Essa equipa não joga neste jogo.');
   if (d.tipo === 'golo-sem-marcador' && d.jogador_id !== null) return recusa(400, 'Um golo sem marcador não tem jogador.');
-  if (d.tipo === 'branco' && d.jogador_id === null) return recusa(400, 'O cartão branco é dado a um jogador.');
   if (d.jogador_id !== null) {
     const j = await env.DB.prepare('SELECT 1 AS ok FROM jogadores WHERE id = ?1 AND equipa_id = ?2')
       .bind(d.jogador_id, d.equipa_id)

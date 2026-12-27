@@ -269,7 +269,7 @@ function preencher(d: DadosBoletim, final: boolean) {
     cMin.textContent = c?.minuto != null ? `${c.minuto}'` : '';
     cEq.textContent = c?.lado ? LETRA[c.lado] : '';
     cNum.textContent = c ? num(c.jogador) : '';
-    cTipo.textContent = c ? (c.tipo === 'amarelo' ? 'Amarelo' : c.tipo === 'branco' ? 'Branco' : c.segundoAmarelo ? 'Vermelho (2.º amarelo)' : 'Vermelho') : '';
+    cTipo.textContent = c ? (c.tipo === 'amarelo' ? 'Amarelo' : c.tipo === 'branco' ? (c.jogador === null ? 'Branco · Equipa' : 'Branco') : c.segundoAmarelo ? 'Vermelho (2.º amarelo)' : 'Vermelho') : '';
   });
 
   // Receção e rodapé.

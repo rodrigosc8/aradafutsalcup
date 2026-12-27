@@ -148,11 +148,12 @@ describe('Cartão branco (fair-play)', () => {
   const branco = (jogo: number, quem: { email: string }, jog: number | null = jogador) =>
     escrever('/api/admin/eventos', { jogo_id: jogo, tipo: 'branco', equipa_id: equipa, jogador_id: jog, minuto: null }, quem);
 
-  it('a mesa regista durante o jogo; depois de terminado só o admin (sem reabrir); sempre com jogador', async () => {
+  it('a mesa regista durante o jogo; depois de terminado só o admin (sem reabrir); a um jogador ou à equipa', async () => {
     const [j1, j2] = jogos;
     await env.DB.prepare("UPDATE jogos SET estado = 'a-decorrer' WHERE id = ?1").bind(j1.id).run();
     expect((await branco(j1.id, MESA)).status).toBe(201);
-    expect((await branco(j1.id, MESA, null)).status).toBe(400);
+    // À equipa (sem jogador, 27/12).
+    expect((await branco(j1.id, MESA, null)).status).toBe(201);
     await terminar(j2.id);
     expect((await branco(j2.id, MESA)).status).toBe(409);
     expect((await branco(j2.id, ADMIN)).status).toBe(201);
@@ -168,10 +169,11 @@ describe('Cartão branco (fair-play)', () => {
     expect(r.status).toBe(201);
     const depois = await publico();
     // Sem efeito: cartões do jogador e da equipa, fair-play e classificação iguais.
-    expect(depois.jogadores.find((p) => p.id === jogador)).toEqual(antes.jogadores.find((p) => p.id === jogador));
+    // (só o contador "brancos" do jogador, para o perfil e o plantel da equipa).
+    expect(depois.jogadores.find((p) => p.id === jogador)).toEqual({ ...antes.jogadores.find((p) => p.id === jogador), brancos: 1 });
     expect(depois.jogos.find((x) => x.id === j.id)).toEqual(antes.jogos.find((x) => x.id === j.id));
     expect(depois.grupos).toEqual(antes.grupos);
-    expect(JSON.stringify(depois)).not.toContain('branco');
+    expect(JSON.stringify(depois.jogos)).not.toContain('branco');
     // Cronologia pública e página do jogo: nada.
     const ref = j.ref.toLowerCase();
     await caches.default.delete(`https://aradafutsalcup.pt/api/jogo/${ref}`);

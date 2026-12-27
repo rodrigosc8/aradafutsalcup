@@ -30,6 +30,8 @@ export interface EquipaPublica {
   posicao: number | null;
   /** Desclassificada pela organização (migração 0017): sem jogos, números nem plantel no site. */
   desclassificada?: true;
+  /** Cartões brancos dados à equipa (sem jogador); só se houver. Só na página da equipa. */
+  brancos?: number;
 }
 export interface JogoPublico {
   id: number;
@@ -122,6 +124,8 @@ export interface JogadorPublico {
   vermelhos: number;
   /** Suspenso por expulsão: jogos da suspensão que ainda faltam (só com a equipa em prova). */
   suspenso?: number;
+  /** Cartões brancos (fair-play); só se houver. Só no perfil do jogador e no plantel da equipa. */
+  brancos?: number;
 }
 export interface DadosTorneio {
   equipas: EquipaPublica[];
@@ -150,7 +154,7 @@ interface Evento {
   segundo_amarelo?: number;
 }
 /** Cartão para as contas: o 2.º amarelo (guardado como vermelho, por ser expulsão) conta como amarelo. */
-const cartao = (e: Pick<Evento, 'tipo' | 'segundo_amarelo'>) =>
+export const cartao = (e: Pick<Evento, 'tipo' | 'segundo_amarelo'>) =>
   e.tipo === 'amarelo' || (e.tipo === 'vermelho' && e.segundo_amarelo) ? 'amarelo' : e.tipo === 'vermelho' ? 'vermelho' : null;
 
 /** Filtro das linhas de teste: o público só vê dados reais; a pré-visualização vê também os de teste. */
@@ -184,6 +188,8 @@ export interface Extras {
   posicoes: Record<number, string>;
   /** Cartões brancos não anulados (só para o perfil do jogador; nunca na cronologia nem nas contas). */
   brancos: { jogo: number; jogador: number }[];
+  /** Cartões brancos dados à equipa, sem jogador (para os prémios). */
+  brancosEquipa: { jogo: number; equipa: number }[];
 }
 export interface TorneioLido {
   dados: DadosTorneio;
@@ -271,6 +277,12 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   // nem entra na cronologia pública; fica à parte e só o perfil do jogador o mostra (extras.brancos).
   const eventos = todosEventos.filter((e) => e.tipo !== 'branco');
   const brancos = todosEventos.filter((e) => e.tipo === 'branco' && e.jogador_id !== null).map((e) => ({ jogo: e.jogo_id, jogador: e.jogador_id! }));
+  // Brancos à equipa (sem jogador, 27/12): contam só na página da equipa e nos prémios.
+  const brancosEquipa = todosEventos.filter((e) => e.tipo === 'branco' && e.jogador_id === null && e.equipa_id !== null).map((e) => ({ jogo: e.jogo_id, equipa: e.equipa_id! }));
+  const contar = (ids: number[]) => ids.reduce((m, id) => m.set(id, (m.get(id) ?? 0) + 1), new Map<number, number>());
+  const nBrancosJogador = contar(brancos.map((b) => b.jogador));
+  const nBrancosEquipa = contar(brancosEquipa.map((b) => b.equipa));
+  for (const e of equipas) if (nBrancosEquipa.get(e.id)) e.brancos = nBrancosEquipa.get(e.id);
   const config = new Map((cfg.results as { chave: string; valor: string }[]).map((c) => [c.chave, c.valor]));
   const regra = lerRegra(config.get('eliminatorias'));
   const sorteio = lerJson(config.get('sorteio-desempate')) as Record<string, number[]> | null;
@@ -340,6 +352,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
   ).map((p) => ({
     ...p,
     ...(estat.get(p.id) ?? { golos: 0, amarelos: 0, vermelhos: 0 }),
+    ...(nBrancosJogador.get(p.id) ? { brancos: nBrancosJogador.get(p.id) } : {}),
   }));
 
   // As eliminatórias só usam jogos reais (os dados de teste podem ter as mesmas referências).
@@ -390,6 +403,7 @@ export async function lerTorneioCompleto(env: Env, comTeste: boolean): Promise<T
     fichas: linhasFicha.map((l) => [l.jogo, l.equipa, l.jogador, l.numero]),
     posicoes,
     brancos,
+    brancosEquipa,
   };
   // Suspensões por expulsão (art. 8): a etiqueta "Suspenso · N jogos" com os que ainda faltam.
   const expulsoes = eventos

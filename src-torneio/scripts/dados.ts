@@ -16,6 +16,8 @@ export interface Equipa {
   posicao: number | null;
   /** Desclassificada pela organização: sem jogos, números nem plantel. */
   desclassificada?: true;
+  /** Cartões brancos dados à equipa (sem jogador). */
+  brancos?: number;
 }
 export type EstadoJogo = 'agendado' | 'a-decorrer' | 'intervalo' | 'terminado';
 export interface Jogo {
@@ -97,6 +99,8 @@ export interface Jogador {
   vermelhos: number;
   /** Suspenso por expulsão: jogos da suspensão que ainda faltam. */
   suspenso?: number;
+  /** Cartões brancos (fair-play): só no perfil e no plantel da equipa. */
+  brancos?: number;
 }
 export interface Dados {
   fase: string;
