@@ -43,7 +43,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Eliminatorias, type Equipa, type Linha } from '../scripts/dados';
-  import { tituloGrupo, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, marcarDireto, mostrarErro, nomeFinal, notaDireto, substituir } from '../scripts/ui';
+  import { juntarDesclassificadas, tituloGrupo, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, diaLongo, emblema, linhaJogo, marcarDireto, mostrarErro, nomeFinal, notaDireto, substituir } from '../scripts/ui';
 
   const contentor = document.querySelector('[data-grupos]')!;
   const frase = document.querySelector('[data-frase]');
@@ -70,6 +70,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
     passa: (i: number) => boolean,
     podePassar: (i: number) => boolean,
     direto: { provisoria: boolean; emJogo: Set<number> } = { provisoria: false, emJogo: new Set() },
+    desclassificadas: number[] = [],
   ) {
     const s = clonar<HTMLElement>('modelo-grupo');
     s.id = id;
@@ -102,6 +103,8 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return tr;
       }),
     );
+    // Desclassificadas: no fim, como em /grupos/<letra> (a mesma função).
+    juntarDesclassificadas(corpo, modeloLinha, desclassificadas, equipas);
     notaDireto(h, direto.provisoria);
     return s;
   }
@@ -205,6 +208,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
           (i) => g.apurados !== null && i < g.apurados,
           (i) => g.repescagem !== null && i === g.repescagem - 1,
           { provisoria: !!g.provisoria, emJogo: new Set(g.emJogo ?? []) },
+          g.desclassificadas,
         ),
       );
       substituir(contentor, tabelas);

@@ -82,6 +82,31 @@ const colunas = [
 </section>
 
 <style>
+  /* Equipa desclassificada (juntarDesclassificadas, em src-torneio/scripts/ui.ts): última linha, esbatida. */
+  :global(tr.desclassificada) {
+    opacity: 0.55;
+  }
+  :global(tr.desclassificada td) {
+    color: var(--texto-2);
+  }
+  :global(.selo.desclassificada) {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--texto-2);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    vertical-align: middle;
+  }
+  @media (max-width: 767px) {
+    :global(tr.desclassificada .selo.desclassificada) {
+      padding: 1px 6px;
+      font-size: 10px;
+    }
+  }
   .grupo {
     min-width: 0;
     padding: 18px 20px 10px;

@@ -57,7 +57,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 
 <script>
   import { aoReceber, porId, type Dados, type Equipa } from '../../scripts/dados';
-  import { ligarJogador, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
+  import { juntarDesclassificadas, ligarJogador, caberNome, caberNomesAoRedimensionar, clonar, diaLisboa, emblema, formaRecente, hrefEquipa, hrefJogo, linhaJogo, marcarDireto, mostrarErro, nomeEquipa, nomeFinal, notaDireto, substituir } from '../../scripts/ui';
   import { foto } from '../../scripts/fotos';
   import { formaNoGrupo, jogosDoGrupo, jornadas, letraDeCaminho, numerosGrupo, selos } from '../../../worker/grupo-dados';
 
@@ -132,22 +132,7 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return tr;
       }),
     );
-    // Desclassificadas: na última linha da tabela, esbatidas, fora da ordenação e sem números ("–").
-    for (const id of g.desclassificadas ?? []) {
-      const e = equipas.get(id);
-      if (!e) continue;
-      const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
-      tr.classList.remove('vago', 'apurado', 'pode-passar');
-      tr.classList.add('desclassificada');
-      const celulas = tr.querySelectorAll('td');
-      celulas.forEach((c, k) => k !== 1 && (c.textContent = '–'));
-      const nome = tr.querySelector('.equipa');
-      emblema(nome?.querySelector('.emblema') ?? null, e);
-      nomeFinal(nome, e, e.nome);
-      nome?.append(el('span', 'selo desclassificada', 'Desclassificada'));
-      tr.setAttribute('aria-label', `${e.nome}: desclassificada`);
-      corpo.append(tr);
-    }
+    juntarDesclassificadas(corpo, modeloLinha, g.desclassificadas, equipas);
     substituir(caixaTabela, [s]);
     notaDireto(document.getElementById('titulo-classificacao'), !!g.provisoria);
 
@@ -309,27 +294,6 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 </script>
 
 <style>
-  .tabela :global(tr.desclassificada) {
-    opacity: 0.55;
-  }
-  .tabela :global(tr.desclassificada td) {
-    color: var(--texto-2);
-  }
-  @media (max-width: 767px) {
-    .tabela :global(tr.desclassificada .selo.desclassificada) {
-      padding: 1px 6px;
-      font-size: 10px;
-    }
-  }
-  .tabela :global(.selo.desclassificada) {
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--texto-2);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: none;
-  }
   /* Uma só linha (desliza para o lado no telemóvel): a altura é sempre a mesma, a página não salta. */
   .equipas-grupo {
     display: flex;

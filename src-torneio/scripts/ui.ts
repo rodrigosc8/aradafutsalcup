@@ -311,6 +311,31 @@ export function marcarDireto(tr: HTMLTableRowElement, l: Linha | LinhaDireto, em
   nome.append(marcas);
 }
 
+/**
+ * Equipas desclassificadas numa tabela de classificação (componente TabelaGrupo): na última linha,
+ * esbatidas, com a etiqueta "Desclassificada", "–" em todas as colunas, sem posição e fora da ordenação
+ * e dos apurados. A mesma para /grupos e /grupos/<letra>.
+ */
+export function juntarDesclassificadas(corpo: HTMLElement, modeloLinha: HTMLTableRowElement, ids: number[] | undefined, equipas: Map<number, Equipa>) {
+  for (const id of ids ?? []) {
+    const e = equipas.get(id);
+    if (!e) continue;
+    const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+    tr.classList.remove('vago', 'apurado', 'pode-passar', 'em-jogo');
+    tr.classList.add('desclassificada');
+    tr.querySelectorAll('td').forEach((c, k) => k !== 1 && (c.textContent = '–'));
+    const nome = tr.querySelector('.equipa');
+    emblema(nome?.querySelector('.emblema') ?? null, e);
+    nomeFinal(nome, e, e.nome);
+    const selo = document.createElement('span');
+    selo.className = 'selo desclassificada';
+    selo.textContent = 'Desclassificada';
+    nome?.append(selo);
+    tr.setAttribute('aria-label', `${e.nome}: desclassificada`);
+    corpo.append(tr);
+  }
+}
+
 /** Põe (ou tira) a nota "Em direto · Classificação provisória…" logo a seguir a `depois`. */
 export function notaDireto(depois: Element | null, direto: boolean) {
   if (!depois) return;
