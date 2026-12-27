@@ -42,6 +42,16 @@ const fases = [
       <a href="#t-teste">Dados de teste</a>.
     </p>
 
+    <section class="cartao" data-so-admin data-premios hidden aria-labelledby="t-premios">
+      <h2 id="t-premios">Prémios</h2>
+      <p class="nota" data-premios-hora>…</p>
+      <div class="botoes nao-imprimir">
+        <button type="button" class="botao secundario" data-premios-atualizar>Atualizar</button>
+        <button type="button" class="botao secundario" data-premios-imprimir>Imprimir</button>
+      </div>
+      <div class="premios" data-premios-tabelas></div>
+    </section>
+
     <section class="cartao" data-so-admin hidden aria-labelledby="t-desc">
       <h2 id="t-desc">Equipas desclassificadas</h2>
       <p class="nota">
@@ -227,6 +237,79 @@ const fases = [
 <script src="../../scripts/admin.ts"></script>
 
 <style is:global>
+  .premios .premio {
+    margin-top: 18px;
+  }
+  .premios h3 {
+    margin: 0 0 4px;
+  }
+  .premios table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .premios th,
+  .premios td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgb(0 0 0 / 0.12);
+    text-align: left;
+  }
+  .premios th {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .premios tr.empate td {
+    background: #fff4cc;
+  }
+  .premios td:first-child {
+    white-space: nowrap;
+  }
+  .premios td:not(:nth-child(2)):not(:nth-child(3)) {
+    font-variant-numeric: tabular-nums;
+  }
+  .premios tr.empate td:first-child {
+    font-weight: 700;
+  }
+  /* Telemóvel: as tabelas largas deslizam para o lado. */
+  .premios .premio {
+    overflow-x: auto;
+  }
+  /* Imprimir: só os prémios, A4 limpo. */
+  @media print {
+    @page {
+      size: A4;
+      margin: 12mm;
+    }
+    body.imprimir-premios .admin > *:not([data-premios]),
+    body.imprimir-premios .nao-imprimir {
+      display: none !important;
+    }
+    body.imprimir-premios,
+    body.imprimir-premios .admin,
+    body.imprimir-premios [data-premios] {
+      background: #fff !important;
+      color: #000 !important;
+      box-shadow: none !important;
+      border: 0 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: none !important;
+    }
+    body.imprimir-premios .premios table {
+      font-size: 10pt;
+    }
+    body.imprimir-premios .premio {
+      break-inside: avoid;
+      overflow: visible;
+    }
+    body.imprimir-premios .premios tr.empate td {
+      background: #eee !important;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+  }
   .lista-desc {
     display: grid;
     gap: 8px;

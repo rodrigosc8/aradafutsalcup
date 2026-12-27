@@ -57,6 +57,7 @@ import { jogoMesa, listaMesa } from './mesa';
 import { esquemaFicha, mudarFicha } from './fichas';
 import { esquemaMvp, mudarMvp } from './mvp';
 import { desclassificar, esquemaDesclassificar, listaDesclassificar } from './desclassificar';
+import { lerPremios } from './premios';
 import { esquemaDia, lotesDoDia, registarDia } from './bar-dia';
 import { lerJogador, RE_ID_JOGADOR } from './jogador';
 import { esquemaRececao, jogoRececao, listaRececao, mudarRececao } from './rececao';
@@ -296,6 +297,7 @@ const ROTAS_ADMIN: Record<string, Rota> = {
   '/api/admin/mvp': { metodo: 'POST', perfis: ['admin', 'mesa'] },
   '/api/admin/desclassificar': { metodo: 'POST', perfis: ['admin'] },
   '/api/admin/equipas-desclassificar': { metodo: 'GET', perfis: ['admin'] },
+  '/api/admin/premios': { metodo: 'GET', perfis: ['admin'] },
   '/api/admin/rececao': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/rececao/gravar': { metodo: 'POST', perfis: ['admin', 'mesa', 'rececao'] },
   '/api/admin/boletim': { metodo: 'GET', perfis: ['admin', 'mesa', 'rececao'] },
@@ -484,6 +486,9 @@ async function adminRota(pedido: Request, env: Env, caminho: string): Promise<Re
 
     case '/api/admin/mvp':
       return escrever(env, pedido, u, { esquema: esquemaMvp, executar: (d) => mudarMvp(env, u, d) });
+
+    case '/api/admin/premios':
+      return json(200, await lerPremios(env), { 'Cache-Control': 'private, no-store' });
 
     case '/api/admin/equipas-desclassificar':
       return json(200, await listaDesclassificar(env), { 'Cache-Control': 'private, no-store' });

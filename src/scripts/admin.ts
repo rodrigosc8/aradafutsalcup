@@ -713,6 +713,144 @@ function ligarTaca() {
   });
 }
 
+// ---- Prémios -----------------------------------------------------------------------------------
+
+interface Premios {
+  guardaRedes: { jogador: number; nome: string; equipa: number; jogos: number; cleanSheets: number; sofridos: number; partilhados: number }[];
+  semGuardaRedes: { jogo: string; equipa: number }[];
+  fairPlay: { equipa: number; jogos: number; amarelos: number; vermelhos: number; pontos: number; brancos: number }[];
+  marcadores: { jogador: number; nome: string; equipa: number; golos: number; jogos: number }[];
+  mvps: { jogador: number; nome: string; equipa: number; mvps: number }[];
+  semMvp: string[];
+  taca: { equipa: number; pontos: number }[];
+  brancosJogadores: { jogador: number; nome: string; equipa: number; brancos: number }[];
+  brancosEquipas: { equipa: number; aEquipa: number; dosJogadores: number; total: number }[];
+  equipas: { id: number; nome: string; sigla: string }[];
+}
+
+const decimal = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Tabela de uma categoria. `chave` diz o que conta para o lugar: linhas com a mesma chave ficam com o
+ * mesmo lugar e marcadas "empate" (nada é decidido automaticamente).
+ */
+function tabelaPremio<T>(titulo: string, nota: string, colunas: string[], linhas: T[], chave: (l: T) => string, celulas: (l: T) => (string | number)[]) {
+  const sec = document.createElement('section');
+  sec.className = 'premio';
+  const h = document.createElement('h3');
+  h.textContent = titulo;
+  sec.append(h);
+  if (nota) {
+    const p = document.createElement('p');
+    p.className = 'nota';
+    p.textContent = nota;
+    sec.append(p);
+  }
+  if (!linhas.length) {
+    const p = document.createElement('p');
+    p.className = 'vazio';
+    p.textContent = 'Ainda sem dados.';
+    sec.append(p);
+    return sec;
+  }
+  const t = document.createElement('table');
+  const th = t.createTHead().insertRow();
+  for (const c of ['#', ...colunas]) {
+    const x = document.createElement('th');
+    x.scope = 'col';
+    x.textContent = c;
+    th.append(x);
+  }
+  const corpo = t.createTBody();
+  const chaves = linhas.map(chave);
+  linhas.forEach((l, i) => {
+    const tr = corpo.insertRow();
+    const primeiro = chaves.indexOf(chaves[i]);
+    const empate = chaves.filter((k) => k === chaves[i]).length > 1;
+    if (empate) tr.className = 'empate';
+    tr.insertCell().textContent = `${primeiro + 1}.º${empate ? ' =' : ''}`;
+    for (const v of celulas(l)) tr.insertCell().textContent = String(v);
+  });
+  sec.append(t);
+  if (chaves.some((k, i) => chaves.indexOf(k) !== i)) {
+    const p = document.createElement('p');
+    p.className = 'nota';
+    p.textContent = '"=" é empate: a organização decide.';
+    sec.append(p);
+  }
+  return sec;
+}
+
+function desenharPremios(p: Premios) {
+  const eq = new Map(p.equipas.map((e) => [e.id, e]));
+  const nomeEq = (id: number) => eq.get(id)?.nome ?? '?';
+  const siglas = (l: { jogo: string; equipa: number }[]) => l.map((x) => `${x.jogo} (${eq.get(x.equipa)?.sigla ?? '?'})`).join(', ');
+  // Pontos por jogo como fração reduzida (chave exata para os empates).
+  const mdc = (a: number, b: number): number => (b ? mdc(b, a % b) : a);
+  const fracao = (a: number, b: number) => (b ? `${a / (mdc(a, b) || 1)}/${b / (mdc(a, b) || 1)}` : '–');
+  $('[data-premios-tabelas]').replaceChildren(
+    tabelaPremio(
+      '1. Guarda-redes com mais clean sheets',
+      `Conta para quem está marcado como GR na ficha do jogo; clean sheet = 0 golos sofridos no tempo regulamentar e no prolongamento (os penáltis do desempate não contam). Média = golos sofridos por jogo.${
+        p.guardaRedes.some((g) => g.partilhados) ? ' "partilhado": jogos em que a equipa tinha mais de um GR marcado (contam para todos).' : ''
+      }${p.semGuardaRedes.length ? ` Sem GR marcado na ficha (não dão clean sheet): ${siglas(p.semGuardaRedes)}.` : ''}`,
+      ['Jogador', 'Equipa', 'Jogos GR', 'Clean sheets', 'Sofridos', 'Média'],
+      p.guardaRedes,
+      (g) => String(g.cleanSheets),
+      (g) => [g.nome, nomeEq(g.equipa), `${g.jogos}${g.partilhados ? ` (${g.partilhados} partilhado${g.partilhados === 1 ? '' : 's'})` : ''}`, g.cleanSheets, g.sofridos, g.jogos ? decimal.format(g.sofridos / g.jogos) : '–'],
+    ),
+    tabelaPremio(
+      '2. Fair-play por equipa',
+      'J = jogos. Amarelo 1 ponto (dois amarelos no mesmo jogo: 1 + 1 = 2), vermelho direto 3. Ordem: menos pontos por jogo; no empate, mais brancos (jogadores + equipa). Os brancos não mexem nos pontos.',
+      ['Equipa', 'J', 'Am.', 'Verm.', 'Pts', 'Pts/jogo', 'Brancos'],
+      p.fairPlay,
+      (f) => `${fracao(f.pontos, f.jogos)}|${f.brancos}`,
+      (f) => [nomeEq(f.equipa), f.jogos, f.amarelos, f.vermelhos, f.pontos, f.jogos ? decimal.format(f.pontos / f.jogos) : '–', f.brancos],
+    ),
+    tabelaPremio('3. Melhor marcador', 'Golos (sem autogolos nem penáltis do desempate); jogos em que esteve na ficha.', ['Jogador', 'Equipa', 'Golos', 'Jogos'], p.marcadores, (m) => String(m.golos), (m) => [
+      m.nome,
+      nomeEq(m.equipa),
+      m.golos,
+      m.jogos,
+    ]),
+    tabelaPremio(
+      '4. Mais MVPs',
+      `Todos os jogos, também os dos grupos.${p.semMvp.length ? ` Jogos sem MVP: ${p.semMvp.join(', ')}.` : ''}`,
+      ['Jogador', 'Equipa', 'MVPs'],
+      p.mvps,
+      (m) => String(m.mvps),
+      (m) => [m.nome, nomeEq(m.equipa), m.mvps],
+    ),
+    tabelaPremio('5. Taça do Bar', 'Ranking atual.', ['Equipa', 'Pontos'], p.taca, (l) => String(l.pontos), (l) => [nomeEq(l.equipa), l.pontos]),
+    tabelaPremio('6. Cartões brancos · jogadores', '', ['Jogador', 'Equipa', 'Brancos'], p.brancosJogadores, (b) => String(b.brancos), (b) => [b.nome, nomeEq(b.equipa), b.brancos]),
+    tabelaPremio(
+      '6. Cartões brancos · equipas',
+      'Dados à equipa (sem jogador) e aos jogadores da equipa.',
+      ['Equipa', 'À equipa', 'Dos jogadores', 'Total'],
+      p.brancosEquipas,
+      (b) => String(b.total),
+      (b) => [nomeEq(b.equipa), b.aEquipa, b.dosJogadores, b.total],
+    ),
+  );
+  $('[data-premios-hora]').textContent = `Lido às ${hora.format(new Date())}. Só jogos terminados; jogos anulados e equipa desclassificada de fora.`;
+}
+
+async function carregarPremios() {
+  const { estado, dados } = await pedir<Premios>('/api/admin/premios');
+  if (estado !== 200) throw new Error(`HTTP ${estado}`);
+  desenharPremios(dados);
+}
+
+function ligarPremios() {
+  $('[data-premios-atualizar]').addEventListener('click', () => void carregarPremios().catch((e) => avisar(`Não foi possível ler os prémios: ${(e as Error).message}`)));
+  // Imprimir: só a secção dos prémios, numa página A4 limpa (ver @media print).
+  $('[data-premios-imprimir]').addEventListener('click', () => {
+    document.body.classList.add('imprimir-premios');
+    window.print();
+  });
+  window.addEventListener('afterprint', () => document.body.classList.remove('imprimir-premios'));
+}
+
 // ---- Equipas desclassificadas ------------------------------------------------------------------
 
 interface EquipaDesc {
@@ -799,6 +937,8 @@ async function iniciar() {
   ligarElim();
   await carregarElim().catch((e) => avisar(`Não foi possível ler as eliminatórias: ${(e as Error).message}`));
   await carregarNomes().catch((e) => avisar(`Não foi possível ler os jogadores: ${(e as Error).message}`));
+  ligarPremios();
+  await carregarPremios().catch((e) => avisar(`Não foi possível ler os prémios: ${(e as Error).message}`));
   ligarDesc();
   await carregarDesc().catch((e) => avisar(`Não foi possível ler as equipas: ${(e as Error).message}`));
   ligarTaca();
