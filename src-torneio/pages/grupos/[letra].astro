@@ -132,20 +132,23 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
         return tr;
       }),
     );
-    // Desclassificadas: por baixo da classificação, fora da ordenação e sem números.
-    const fora = (g.desclassificadas ?? []).map((id) => equipas.get(id)).filter((e): e is Equipa => !!e);
-    const extra: HTMLElement[] = [];
-    if (fora.length) {
-      const ul = el('ul', 'desclassificadas');
-      ul.setAttribute('aria-label', 'Equipas desclassificadas');
-      for (const e of fora) {
-        const li = el('li');
-        li.append(nomeEquipa(e), el('span', 'selo desclassificada', 'Desclassificada'));
-        ul.append(li);
-      }
-      extra.push(ul);
+    // Desclassificadas: na última linha da tabela, esbatidas, fora da ordenação e sem números ("–").
+    for (const id of g.desclassificadas ?? []) {
+      const e = equipas.get(id);
+      if (!e) continue;
+      const tr = modeloLinha.cloneNode(true) as HTMLTableRowElement;
+      tr.classList.remove('vago', 'apurado', 'pode-passar');
+      tr.classList.add('desclassificada');
+      const celulas = tr.querySelectorAll('td');
+      celulas.forEach((c, k) => k !== 1 && (c.textContent = '–'));
+      const nome = tr.querySelector('.equipa');
+      emblema(nome?.querySelector('.emblema') ?? null, e);
+      nomeFinal(nome, e, e.nome);
+      nome?.append(el('span', 'selo desclassificada', 'Desclassificada'));
+      tr.setAttribute('aria-label', `${e.nome}: desclassificada`);
+      corpo.append(tr);
     }
-    substituir(caixaTabela, [s, ...extra]);
+    substituir(caixaTabela, [s]);
     notaDireto(document.getElementById('titulo-classificacao'), !!g.provisoria);
 
     // Legenda: quem passa (com a regra publicada) e os selos.
@@ -306,23 +309,17 @@ const modelo = [{ nome: '—', sigla: '', cor: 'var(--linha)', jogos: 0, vitoria
 </script>
 
 <style>
-  .tabela :global(.desclassificadas) {
-    margin: 10px 0 0;
-    padding: 0;
-    list-style: none;
+  .tabela :global(tr.desclassificada) {
+    opacity: 0.55;
   }
-  .tabela :global(.desclassificadas li) {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border: 1px dashed var(--linha);
-    border-radius: 12px;
+  .tabela :global(tr.desclassificada td) {
     color: var(--texto-2);
   }
-  .tabela :global(.desclassificadas li > :first-child) {
-    text-decoration: line-through;
-    text-decoration-thickness: 1px;
+  @media (max-width: 767px) {
+    .tabela :global(tr.desclassificada .selo.desclassificada) {
+      padding: 1px 6px;
+      font-size: 10px;
+    }
   }
   .tabela :global(.selo.desclassificada) {
     padding: 2px 8px;
